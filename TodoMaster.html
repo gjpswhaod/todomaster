@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.0.2 -任務管理工具</title>
+    <title>TodoMaster v8.0.3 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -140,6 +140,7 @@
         /* ===== 時鐘視圖／日曆視圖（v8.0.0）===== */
         .special-view[hidden] { display: none; }
         .clock-view, .cal-view { max-width: 900px; margin: 0 auto; }
+        .home-clock { margin-bottom: 20px; }
         .cv-summary { background: var(--bg-secondary); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
         .cv-now { font-size: 1.3rem; font-weight: 700; margin-bottom: 6px; }
         .cv-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.9rem; color: var(--text-secondary); }
@@ -1404,7 +1405,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.0.2';
+        const APP_VERSION = 'v8.0.3';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // 預設 4 個分類；名稱/emoji/顏色/順序可自訂，也可新增分類（key = c_xxx），皆存在 catalog.categories，
@@ -1810,14 +1811,15 @@
             <div class="task-area">
                 <div class="view-bar" id="viewBar">
                     <div class="view-tabs" role="tablist" aria-label="切換視圖">
-                        <button type="button" class="view-tab" data-view="clock" role="tab" aria-selected="false" title="再點一次回到所有任務">🕐 時鐘視圖</button>
-                        <button type="button" class="view-tab" data-view="calendar" role="tab" aria-selected="false" title="再點一次回到所有任務">📅 日曆視圖</button>
+                        <button type="button" class="view-tab" data-view="clock" role="tab" aria-selected="false" title="首頁：時鐘＋任務卡片">🕐 時鐘視圖</button>
+                        <button type="button" class="view-tab" data-view="calendar" role="tab" aria-selected="false" title="再點一次回到首頁">📅 日曆視圖</button>
                     </div>
                     <div class="running-box">
                         <div class="running-label">▶ 現在執行中：</div>
                         <ul class="running-slot" id="runningSlot"></ul>
                     </div>
                 </div>
+                <div class="home-clock" id="homeClock" hidden></div>
                 <div class="group-pause-bar" id="groupPauseBar" hidden></div>
                 <ul class="task-list" id="taskList"></ul>
                 <div class="special-view" id="specialView" hidden></div>
@@ -3495,7 +3497,7 @@
                     document.addEventListener('visibilitychange', () => { if (!document.hidden) this._autoCompressQuiet(); });
                     // 時鐘視圖：每 30 秒更新指針與剩餘時間（只在顯示時鐘視圖且沒開視窗時）
                     setInterval(() => {
-                        if (this.currentFilter === 'clock' && !document.hidden && !document.querySelector('.modal.active, .cv-ghost')) this.renderClockView(document.getElementById('specialView'));
+                        if (this.currentFilter === 'all' && !document.hidden && !document.querySelector('.modal.active, .cv-ghost')) this.renderClockView(document.getElementById('homeClock'));
                     }, 30000);
                     this._consumeSetupHash();
                     this.cloud.start();
@@ -4350,6 +4352,13 @@
                 const emptyState = document.getElementById('emptyState');
 
                 this.renderViewBar();
+                // 首頁（所有任務）最上方固定顯示時鐘視圖（v8.0.3），下方接原本的任務卡片區
+                const homeClock = document.getElementById('homeClock');
+                if (homeClock) {
+                    homeClock.hidden = this.currentFilter !== 'all';
+                    if (this.currentFilter === 'all') this.renderClockView(homeClock);
+                    else homeClock.innerHTML = '';
+                }
 
                 this.renderGroupPauseBar();
                 if (this._renderSpecialView()) return;
@@ -5206,7 +5215,7 @@
             // 頂部列（v8.0.2）：同步時鐘／日曆 tab 狀態，並把「現在執行中」的任務卡放進 #runningSlot
             renderViewBar() {
                 document.querySelectorAll('.view-tab').forEach(b => {
-                    const on = b.dataset.view === this.currentFilter;
+                    const on = b.dataset.view === (this.currentFilter === 'all' ? 'clock' : this.currentFilter);
                     b.classList.toggle('active', on);
                     b.setAttribute('aria-selected', String(on));
                 });
@@ -5226,9 +5235,9 @@
                 if (!li.classList.contains('subtask')) requestAnimationFrame(() => fitTaskInfo(li));
             }
 
-            // 頂部 tab：切到時鐘／日曆視圖；再點一次已選的 tab 回到所有任務
+            // 頂部 tab（v8.0.3）：時鐘＝首頁（鐘面＋任務卡片）；日曆＝日曆視圖，再點一次回到首頁
             selectViewTab(view) {
-                if (this.currentFilter === view) {
+                if (view === 'clock' || this.currentFilter === view) {
                     const allBtn = document.querySelector('.filter-item[data-filter="all"]');
                     if (allBtn) { this.selectFilterButton(allBtn, 'all'); return; }
                 }
@@ -5484,7 +5493,7 @@
                 const box = document.getElementById('specialView');
                 const taskList = document.getElementById('taskList');
                 const emptyState = document.getElementById('emptyState');
-                const special = view === 'clock' || view === 'calendar';
+                const special = view === 'calendar';
                 if (box) box.hidden = !special;
                 if (!special) { taskList.style.display = ''; return false; }
                 taskList.style.display = 'none';
@@ -5492,8 +5501,7 @@
                 emptyState.style.display = 'none';
                 const pauseBar = document.getElementById('groupPauseBar');
                 if (pauseBar) pauseBar.hidden = true;
-                if (view === 'clock') this.renderClockView(box);
-                else this.renderCalendarView(box);
+                this.renderCalendarView(box);
                 return true;
             }
 
@@ -5521,7 +5529,6 @@
                         return { t, start, end: Math.min(24 * 60, start + Math.max(dur, 5)), dur };
                     })
                     .sort((a, b) => a.start - b.start || b.end - a.end);
-                const untimed = shown.filter(t => timeToMinutes(t.time) === null);
 
                 // 重疊的任務分到內圈（貪婪分道）
                 const laneEnds = [];
@@ -5586,15 +5593,6 @@
                     return `<div class="clock-face${active ? ' current' : ''}"><div class="clock-face-title">${half ? '🌇 下午 12–24' : '🌅 上午 0–12'}</div>${svg}</div>`;
                 };
 
-                const row = (s) => {
-                    const t = s ? s.t : null;
-                    return `<li class="cv-row${t.completed ? ' done' : ''}" data-id="${escapeHtml(t.id)}" data-time="${escapeHtml(t.time || '')}" data-dur="${getTaskPlannedMinutes(t)}">
-                        ${this._viewHandle(t, false)}<span class="cv-dot" style="background:${this._taskColor(t)}"></span>
-                        <span class="cv-time">${s.start !== null ? `${t.time}${s.dur ? `–${minutesToTime(s.start + s.dur)}` : ''}` : '—'}</span>
-                        <span class="cv-title">${t.completed ? '✓ ' : ''}${escapeHtml(t.title)}</span>
-                        <span class="cv-dur">${s.dur ? formatDuration(s.dur) : ''}</span></li>`;
-                };
-
                 box.innerHTML = `
                     <div class="clock-view">
                         <div class="cv-summary">
@@ -5609,12 +5607,8 @@
                             ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
                         </div>
                         <div class="clock-faces">${face(0)}${face(1)}</div>
-                        <ul class="cv-list" data-drop="timed">${timed.map(row).join('') || '<li class="cv-empty">今天沒有指定時刻的任務</li>'}</ul>
-                        ${untimed.length || this.sortMode === 'drag' ? `<div class="cv-sub">未指定時刻（不畫在鐘面上）${this.sortMode === 'drag' ? '・拖到這裡可清除時刻' : ''}</div><ul class="cv-list" data-drop="untimed">${untimed.map(t => row({ t, start: null, dur: getTaskPlannedMinutes(t) })).join('') || '<li class="cv-empty">（無）</li>'}</ul>` : ''}
-                        ${this.sortMode === 'drag' ? '<div class="cv-sub">↕️ 拖曳排序已開啟：按住 ⋮⋮ 拖曳，時刻依前一項「時刻＋預計時間」重新推算，鐘面會跟著更新</div>' : ''}
                     </div>`;
                 box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => this.openEditModal(el.dataset.id)));
-                this._bindViewDrag(box);
             }
 
             // --- 日曆視圖：月曆＋點選某天看任務；含「尚未建立、但依迴圈推算當天會建立」的預估任務 ---
