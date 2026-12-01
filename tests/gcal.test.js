@@ -40,10 +40,10 @@ test.describe('gcalApply', () => {
         const id = lib.gcalTaskId('primary', 'e1');
         assert.equal(app.getTaskById(id).category, 'life');
         assert.deepEqual(plain(app.gcalApply('primary', [ev1], FROM, TO, cfg)), { added: 0, updated: 0, removed: 0 });
-        // TDM 內改名不影響日曆，也不會被同一版活動蓋回
+        // v8.0.4：日曆為準 —— 舊版在 TDM 改過的名稱，同一版活動也會蓋回
         app.getTaskById(id).title = '我改的名字';
-        app.gcalApply('primary', [ev1], FROM, TO, cfg);
-        assert.equal(app.getTaskById(id).title, '我改的名字');
+        assert.equal(app.gcalApply('primary', [ev1], FROM, TO, cfg).updated, 1);
+        assert.equal(app.getTaskById(id).title, 'e1');
         // 日曆改時間 → 覆蓋
         const moved = { ...ev1, summary: '改期', updated: '2026-11-26T05:00:00.000Z', start: { dateTime: '2026-11-28T14:00:00+08:00' }, end: { dateTime: '2026-11-28T14:30:00+08:00' } };
         assert.equal(app.gcalApply('primary', [moved], FROM, TO, cfg).updated, 1);
@@ -61,12 +61,39 @@ test.describe('gcalApply', () => {
         assert.equal(app.gcalApply('primary', [], FROM, TO, cfg).removed, 1);
         assert.deepEqual(app.tasks.map(t => t.id), [lib.gcalTaskId('primary', 'e2')]);
     });
-    test('在 TDM 刪除後不再匯入，除非日曆之後又修改', () => {
+    test('v8.0.4：舊版在 TDM 刪掉的活動（含重複活動的單次）下次同步會回來', () => {
         const app = makeApp(lib, []);
+        const inst = timed('rec1_20261127T010000Z', '2026-11-27T09:00:00+08:00', '2026-11-27T10:00:00+08:00',
+            { recurringEventId: 'rec1', updated: '2026-10-01T00:00:00.000Z' });
+        const id = lib.gcalTaskId('primary', inst.id);
+        app.deletedTasks[id] = Date.parse('2026-11-30T03:00:00.000Z');   // 刪除時間晚於活動最後修改
+        assert.equal(app.gcalApply('primary', [inst], FROM, TO, cfg).added, 1);
+        assert.ok(app.getTaskById(id));
+        assert.equal(id in app.deletedTasks, false);
+    });
+    test('v8.0.4：日曆任務唯讀 —— 不能刪除，不能改名稱／備註／日期／時刻／預計時間，可勾選完成', () => {
+        const app = makeApp(lib, []);
+        app.gcalApply('primary', [ev1], FROM, TO, cfg);
         const id = lib.gcalTaskId('primary', 'e1');
-        app.deletedTasks[id] = Date.parse('2026-11-26T03:00:00.000Z');
-        assert.equal(app.gcalApply('primary', [ev1], FROM, TO, cfg).added, 0);
-        assert.equal(app.gcalApply('primary', [{ ...ev1, updated: '2026-11-26T04:00:00.000Z' }], FROM, TO, cfg).added, 1);
+        assert.equal(app.deleteTask(id), false);
+        assert.ok(app.getTaskById(id));
+        app.updateTask(id, { title: 'x', description: 'y', date: '2026-12-25', time: '20:00', estimatedTime: '10min', category: 'career', completed: true });
+        const t = app.getTaskById(id);
+        assert.deepEqual([t.title, t.description, t.date, t.time, t.estimatedTime], ['e1', '', '2026-11-27', '09:00', '30plus']);
+        assert.equal(t.category, 'career');
+        assert.equal(t.completed, true);
+        // 拖曳排時間：日曆任務不動
+        const r = app.dropReschedule(t, t.date, t.time, { fallback: '12:00' });
+        assert.equal(r.newTime, '09:00');
+        assert.equal(app.getTaskById(id).time, '09:00');
+    });
+    test('v8.0.4：複製日曆任務得到一般任務（可編輯、不會被同步刪掉）', () => {
+        const app = makeApp(lib, []);
+        app.gcalApply('primary', [ev1], FROM, TO, cfg);
+        app.duplicateTask(lib.gcalTaskId('primary', 'e1'));
+        const copy = app.tasks.find(t => t.id !== lib.gcalTaskId('primary', 'e1'));
+        assert.equal(copy.gcal, undefined);
+        assert.equal(app.gcalApply('primary', [ev1], FROM, TO, cfg).removed, 0);
     });
     test('不動其他日曆或一般任務', () => {
         const app = makeApp(lib, [{ id: 'mine', title: 'x', date: '2026-11-27', completed: false }]);

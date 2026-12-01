@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.0.3 -任務管理工具</title>
+    <title>TodoMaster v8.0.4 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -518,6 +518,10 @@
             text-align: right;
         }
 
+        .gcal-lock-badge { font-size: 0.72rem; padding: 1px 6px; border-radius: 8px; background: var(--bg-tertiary); color: var(--text-secondary); white-space: nowrap; flex-shrink: 0; }
+        .gcal-lock-notice { margin-bottom: 12px; padding: 8px 10px; border-radius: 6px; background: var(--bg-tertiary); border-left: 3px solid var(--accent-primary); font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; }
+        .form-group.gcal-locked { opacity: 0.55; pointer-events: none; }
+        .gcal-lock-notice a { color: var(--accent-primary); margin-left: 4px; }
         .reschedule-today-btn {
             display: inline-block;
             margin-top: 6px;
@@ -1405,7 +1409,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.0.3';
+        const APP_VERSION = 'v8.0.4';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // 預設 4 個分類；名稱/emoji/顏色/順序可自訂，也可新增分類（key = c_xxx），皆存在 catalog.categories，
@@ -1689,6 +1693,24 @@
         function isSubtask(task) {
             return !!task.parentId;
         }
+        // Google 日曆匯入的任務（v8.0.4 起唯讀）：不能在 TDM 刪除，名稱／備註／日期／時刻／預計時間等以日曆為準
+        const GCAL_LOCKED_FIELDS = ['title', 'description', 'date', 'time', 'estimatedTime', 'blocks', 'recurring', 'groupId', 'groupOrder', 'groupName'];
+        const GCAL_LOCK_MSG = '📅 日曆活動請至日曆編輯';
+        function isGcalTask(task) {
+            return !!(task && task.gcal);
+        }
+        // 去掉 updates 中日曆任務不可改的欄位（值沒變的照常保留）；回傳 { updates, blocked }
+        function stripGcalLocked(task, updates) {
+            if (!isGcalTask(task) || !updates) return { updates, blocked: false };
+            const out = { ...updates };
+            let blocked = false;
+            for (const k of GCAL_LOCKED_FIELDS) {
+                if (!(k in out)) continue;
+                if (JSON.stringify(out[k] ?? null) !== JSON.stringify(task[k] ?? null)) blocked = true;
+                delete out[k];
+            }
+            return { updates: out, blocked };
+        }
         function isStagedTask(task) {
             return !task.compressed && (!task.date || task.date === '');
         }
@@ -1836,6 +1858,10 @@
         <div class="modal-content">
             <div class="modal-header" id="modalTitle">新增任務</div>
             <form id="taskForm">
+                <div class="gcal-lock-notice" id="gcalLockNotice" style="display: none;">
+                    📅 這是 Google 日曆活動：名稱、備註、日期、時刻、預計時間請至日曆編輯，TDM 也不能刪除。完成勾選、分類、標籤等仍可在這裡改。
+                    <a id="gcalLockLink" href="#" target="_blank" rel="noopener">在 Google 日曆開啟</a>
+                </div>
                 <div class="form-group">
                     <label>任務名稱 *</label>
                     <input type="text" id="taskTitle" required>
@@ -3677,6 +3703,9 @@
             updateTask(id, updates) {
                 const task = this.tasks.find(t => t.id === id);
                 if (task) {
+                    const g = stripGcalLocked(task, updates);
+                    if (g.blocked) this.showNotification(GCAL_LOCK_MSG);
+                    updates = g.updates;
                     Object.assign(task, updates);
                     if (updates.completed && !task.completedAt) {
                         task.completedAt = new Date().toISOString();
@@ -3687,6 +3716,7 @@
             }
 
             deleteTask(id) {
+                if (isGcalTask(this.getTaskById(id))) { this.showNotification(GCAL_LOCK_MSG); return false; }
                 this.tasks = this.tasks.filter(t => t.id !== id && t.parentId !== id);
                 this.saveToStorage();
             }
@@ -4631,7 +4661,7 @@
                 const rescheduleAllBtn = document.getElementById('rescheduleAllBtn');
                 if (rescheduleAllBtn) {
                     rescheduleAllBtn.addEventListener('click', () => {
-                        const overdueTasks = this.tasks.filter(t => isTaskOverdue(t, todayMidnight));
+                        const overdueTasks = this.tasks.filter(t => isTaskOverdue(t, todayMidnight) && !isGcalTask(t));
                         const affectedGroupIds = new Set();
                         overdueTasks.forEach(t => this.rescheduleTaskToToday(t, todayStr, affectedGroupIds));
                         affectedGroupIds.forEach(groupId => this.updateGroupTaskDates(groupId));
@@ -4768,6 +4798,7 @@
                             <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''}>
                             ${task.pinned ? `<span class="task-pin-icon" title="${task.pinned === 'top' ? '已置頂' : '已置底'}">📌</span>` : ''}
                             <span class="task-title">${escapeHtml(active.title)}</span>
+                            ${isGcalTask(task) ? '<span class="gcal-lock-badge" title="Google 日曆活動：名稱、時間、備註請至日曆編輯，TDM 無法刪除">📅 請至日曆編輯</span>' : ''}
                         </div>
                         <div class="task-content">
                             <div class="task-line">
@@ -4814,7 +4845,7 @@
                                     <div class="task-progress-text">${task.completedBlocks || 0}/${task.blocks}</div>
                                 </div>
                             ` : ''}
-                            ${dueStatus.label === '逾期' && !task.completed ? `
+                            ${dueStatus.label === '逾期' && !task.completed && !isGcalTask(task) ? `
                                 <button class="reschedule-today-btn">📅 重新安排到今天</button>
                             ` : ''}
                             ${isStagedTask(task) && !task.completed ? `
@@ -5096,6 +5127,7 @@
             // 3) 移入端：新時刻起與本項重疊或相連的後續任務依序往後推，遇到空檔即停（保留使用者刻意留的空檔）。
             // 子任務、無時刻、已壓縮的任務不位移。回傳 { newTime, shifted }，並直接寫入任務。
             dropReschedule(task, oldDate, oldTime, { prevId = null, nextId = null, fallback = null } = {}) {
+                if (isGcalTask(task)) { this.showNotification(GCAL_LOCK_MSG); return { newTime: task.time || null, shifted: 0 }; }
                 const dur = getTaskPlannedMinutes(task);
                 const shifts = new Map();   // id → 新分鐘數
                 const eff = t => shifts.has(t.id) ? shifts.get(t.id) : timeToMinutes(t.time);
@@ -5106,7 +5138,7 @@
                     let cur = oldMin + dur;
                     for (const n of dayTasks(oldDate).filter(t => eff(t) >= cur).sort((a, b) => eff(a) - eff(b))) {
                         const t = eff(n);
-                        if (t > cur) break;           // 有空檔：連續中斷
+                        if (t > cur || isGcalTask(n)) break;   // 有空檔，或遇到日曆活動（時間固定）：連續中斷
                         cur = t + getTaskPlannedMinutes(n);
                         shifts.set(n.id, Math.max(0, t - dur));
                     }
@@ -5120,7 +5152,7 @@
                 if (newMin !== null && task.date) {
                     let cur = newMin + dur;
                     for (const n of dayTasks(task.date).filter(t => eff(t) >= newMin).sort((a, b) => eff(a) - eff(b))) {
-                        if (eff(n) >= cur) break;     // 有空檔（或剛好相接）：不再往後推
+                        if (eff(n) >= cur || isGcalTask(n)) break;     // 有空檔（或剛好相接）、或遇到日曆活動：不再往後推
                         shifts.set(n.id, cur);
                         cur += getTaskPlannedMinutes(n);
                     }
@@ -5154,7 +5186,7 @@
                     for (const n of list) {
                         const t = effective(n);
                         if (t < cur) continue;        // 重疊：不處理
-                        if (t > cur) break;           // 有空檔：連續中斷
+                        if (t > cur || isGcalTask(n)) break;   // 有空檔，或遇到日曆活動（時間固定）：連續中斷
                         cur = t + getTaskPlannedMinutes(n);
                         shifts.set(n.id, Math.max(0, t + delta));
                     }
@@ -5276,10 +5308,9 @@
                     if (!fields.date) continue;
                     const meta = { calendarId, eventId: ev.id, updated: ev.updated || '', link: ev.htmlLink || '' };
                     const task = this.tasks.find(t => t.id === id);
-                    const evUpdated = Date.parse(ev.updated || '') || 0;
                     if (!task) {
-                        // 在 TDM 刪掉的活動：日曆之後沒再修改就不重新匯入
-                        if (this.deletedTasks[id] && this.deletedTasks[id] >= evUpdated) continue;
+                        // v8.0.4 起日曆活動不能在 TDM 刪除：舊版留下的刪除標記一律作廢，活動照常匯入
+                        //（重新匯入時 updatedAt 會比刪除標記新，雲端合併也會讓它復活）
                         delete this.deletedTasks[id];
                         this.tasks.push({
                             id, ...fields, category, taskType: 'goal', tags: [],
@@ -5288,11 +5319,15 @@
                             completed: false, completedAt: null, order: this.tasks.length, gcal: meta
                         });
                         res.added++;
-                    } else if (!task.gcal || task.gcal.updated !== meta.updated) {
-                        // 日曆有修改 → 覆蓋內容；已完成的任務只更新名稱與說明，不動日期與時間統計
+                    } else {
+                        // 日曆有修改、或舊版在 TDM 改過名稱／時間（v8.0.4 起以日曆為準）→ 覆蓋內容；
+                        // 已完成的任務只更新名稱與說明，不動日期與時間統計
                         const upd = task.completed ? { title: fields.title, description: fields.description } : fields;
-                        Object.assign(task, upd, { gcal: meta });
-                        res.updated++;
+                        const diverged = Object.keys(upd).some(k => (task[k] ?? null) !== (upd[k] ?? null));
+                        if (!task.gcal || task.gcal.updated !== meta.updated || diverged) {
+                            Object.assign(task, upd, { gcal: meta });
+                            res.updated++;
+                        }
                     }
                 }
                 // 日曆上已刪除（或移出同步範圍）的活動：刪除期間內尚未完成的對應任務
@@ -5832,7 +5867,8 @@
             _viewDropDate(id, date) {
                 const task = this.getTaskById(id);
                 if (!task || !date) return this.renderTasks();
-                if (task.date !== date) {
+                if (isGcalTask(task) && task.date !== date) this.showNotification(GCAL_LOCK_MSG);
+                else if (task.date !== date) {
                     const oldDate = task.date, oldTime = task.time || null;
                     this.updateTask(id, { date });
                     this.reflowOnMove(task, oldDate, oldTime, task.time || null);
@@ -6273,7 +6309,11 @@
                                 const oldDate = task ? task.date : null;
                                 const oldTime = task ? task.time : null;
 
-                                if (sectionType === 'staging') {
+                                if (isGcalTask(task)) {
+                                    // 日曆活動：日期與時刻固定，拖到別的區塊只彈回原位
+                                    this.showNotification(GCAL_LOCK_MSG);
+                                    sectionChanged = true;
+                                } else if (sectionType === 'staging') {
                                     if (task && task.date) {
                                         this.updateTask(taskId, { date: '', time: null });
                                         this.showNotification('📥 已移入暫存區');
@@ -6294,7 +6334,7 @@
                                 }
 
                                 // 有具體日期的三個區塊：依落點前一張卡（或時段開始時刻）推算時刻，前後任務連動補位／順延，時間相連不留碎片
-                                if (task) {
+                                if (task && !isGcalTask(task)) {
                                     const dated = !!datedTargets[sectionType];
                                     if (dated) {
                                         const anchor = this.computeDropAnchor(draggingEl);
@@ -6336,9 +6376,32 @@
             openModal(modalId, title = '') {
                 const modal = document.getElementById(modalId);
                 modal.classList.add('active');
+                if (modalId === 'taskModal') this.setGcalFormLock(null);
                 if (title) {
                     document.getElementById('modalTitle').textContent = title;
                 }
+            }
+
+            // 任務表單的日曆唯讀狀態：task 為日曆活動時鎖住名稱／備註／日期／時刻／預計時間／迴圈／群組並顯示提示
+            setGcalFormLock(task) {
+                const locked = isGcalTask(task);
+                const notice = document.getElementById('gcalLockNotice');
+                if (notice) notice.style.display = locked ? '' : 'none';
+                const link = document.getElementById('gcalLockLink');
+                if (link) {
+                    const url = locked && /^https:\/\//.test(task.gcal.link || '') ? task.gcal.link : '';
+                    link.style.display = url ? '' : 'none';
+                    link.href = url || '#';
+                }
+                ['taskTitle', 'taskDescription', 'dateMode', 'taskDate', 'taskTime', 'estimatedTime', 'blockSelect', 'taskRecurring', 'taskGroup']
+                    .forEach(id => {
+                        const el = document.getElementById(id);
+                        if (!el) return;
+                        el.disabled = locked;
+                        // 整個欄位（含快捷日期鈕、分段按鈕）變淡且不能點
+                        const grp = el.closest('.form-group');
+                        if (grp) grp.classList.toggle('gcal-locked', locked);
+                    });
             }
 
             openEditModal(taskId) {
@@ -6432,8 +6495,10 @@
                     this.showNotification('✅ 任務已複製');
                 };
 
-                // 刪除按鈕
-                document.getElementById('deleteTaskBtn').style.display = 'block';
+                this.setGcalFormLock(task);
+
+                // 刪除按鈕（日曆活動不能在 TDM 刪除）
+                document.getElementById('deleteTaskBtn').style.display = isGcalTask(task) ? 'none' : 'block';
                 document.getElementById('deleteTaskBtn').onclick = () => {
                     if (confirm('確定要刪除此任務嗎？')) {
                         this.deleteTask(taskId);
@@ -7270,7 +7335,7 @@
                 const today = localDateStr();
                 const rank = t => !t.date ? 99999 : Math.abs((new Date(t.date) - new Date(today)) / 86400000);
                 return this.tasks
-                    .filter(t => !t.completed && !t.compressed && !isSubtask(t) && String(t.title || '').trim().slice(0, 60) === title)
+                    .filter(t => !t.completed && !t.compressed && !isSubtask(t) && !isGcalTask(t) && String(t.title || '').trim().slice(0, 60) === title)
                     .sort((a, b) => rank(a) - rank(b))[0] || null;
             }
 
@@ -8208,6 +8273,7 @@
                     completedAt: null,
                     order: this.tasks.length
                 };
+                delete newTask.gcal;       // 副本是一般任務，不再對應日曆活動（否則下次同步會被當成日曆上已刪除的活動）
                 delete newTask.seriesId;   // 副本是新系列：否則與原任務共用 seriesId，兩邊「下一次」的固定 id 會互撞
 
                 this.tasks.push(newTask);
