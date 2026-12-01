@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.0.1 -任務管理工具</title>
+    <title>TodoMaster v8.0.2 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1060,12 +1060,53 @@
             font-size: 1.1rem;
         }
 
-        /* 統計資訊 */
-        .stats-container {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        /* 頂部：時鐘／日曆視圖切換 tab ＋ 現在執行中（v8.0.2，取代原本四張統計卡） */
+        .view-bar {
+            display: flex;
+            align-items: flex-start;
             gap: 12px;
             margin-bottom: 20px;
+        }
+        .view-tabs {
+            display: inline-flex;
+            flex-shrink: 0;
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--bg-tertiary);
+            border-radius: 8px;
+            padding: 4px;
+            gap: 4px;
+        }
+        .view-tab {
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            font: inherit;
+            font-size: 0.9rem;
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .view-tab:hover { color: var(--text-primary); background-color: var(--bg-tertiary); }
+        .view-tab.active { background-color: var(--accent-primary); color: #fff; font-weight: 600; }
+        .view-tab:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+        .running-box {
+            flex: 1;
+            min-width: 0;
+            background-color: var(--bg-secondary);
+            border: 1px solid var(--bg-tertiary);
+            border-radius: 8px;
+            padding: 8px 12px;
+        }
+        .running-label { font-size: 0.85rem; font-weight: 600; color: var(--accent-primary); margin-bottom: 6px; }
+        .running-slot { list-style: none; margin: 0; padding: 0; }
+        .running-slot .task-item { margin-bottom: 0; }
+        .running-slot .task-item.running::before { display: none; }   /* 標題列已寫「現在執行中」，卡片不重複標示 */
+        .running-empty { font-size: 0.85rem; color: var(--text-secondary); }
+        @media (max-width: 768px) {
+            .view-bar { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 14px; }
+            .view-tabs { display: flex; }
+            .view-tab { flex: 1; }
         }
 
         .stat-card {
@@ -1363,7 +1404,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.0.1';
+        const APP_VERSION = 'v8.0.2';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // 預設 4 個分類；名稱/emoji/顏色/順序可自訂，也可新增分類（key = c_xxx），皆存在 catalog.categories，
@@ -1467,10 +1508,10 @@
         const AI_TIMEOUT_MS = 25000; // 單一模型最久等待時間，逾時改用下一個模型
         const AI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
         const AI_KEY_STORAGE = 'todoGeminiApiKey';
-        // 一天三時段：分界（分鐘數下界）與拖曳落在該段最前面時的預設時刻
+        // 一天三時段：分界（分鐘數下界）與拖曳落在該段最前面時的預設時刻（v8.0.2：＝該時段開始時刻，早上 08:00–12:00、下午 12:00–18:00、晚上 18:00–24:00）
         const PERIOD_ORDER = ['unspecified', 'morning', 'afternoon', 'evening'];
         const PERIOD_BOUNDS = { morning: 0, afternoon: 12 * 60, evening: 18 * 60 };
-        const PERIOD_DEFAULT_TIME = { unspecified: null, morning: '08:00', afternoon: '13:00', evening: '19:00' };
+        const PERIOD_DEFAULT_TIME = { unspecified: null, morning: '08:00', afternoon: '12:00', evening: '18:00' };
         const PERIOD_LABELS = { unspecified: '🕒 未指定時間', morning: '🌄 早上', afternoon: '🌇 下午', evening: '🌙 晚上' };
 
         const $ = id => document.getElementById(id);
@@ -1688,8 +1729,6 @@
                 <div class="view-grid">
                     <button class="filter-item active" data-filter="all"><span class="filter-icon">📋</span>所有</button>
                     <button class="filter-item" id="statsBtn"><span class="filter-icon">📊</span>統計</button>
-                    <button class="filter-item" data-filter="clock"><span class="filter-icon">🕐</span>時鐘</button>
-                    <button class="filter-item" data-filter="calendar"><span class="filter-icon">📅</span>日曆</button>
                 </div>
                 <button class="filter-item switch-item" id="toggleSortBtn" role="switch" aria-checked="true" title="開：拖曳排序／關：固定排序">
                     <span class="filter-icon">🔄</span>
@@ -1769,7 +1808,16 @@
 
             <!-- 任務區域 -->
             <div class="task-area">
-                <div class="stats-container" id="statsContainer"></div>
+                <div class="view-bar" id="viewBar">
+                    <div class="view-tabs" role="tablist" aria-label="切換視圖">
+                        <button type="button" class="view-tab" data-view="clock" role="tab" aria-selected="false" title="再點一次回到所有任務">🕐 時鐘視圖</button>
+                        <button type="button" class="view-tab" data-view="calendar" role="tab" aria-selected="false" title="再點一次回到所有任務">📅 日曆視圖</button>
+                    </div>
+                    <div class="running-box">
+                        <div class="running-label">▶ 現在執行中：</div>
+                        <ul class="running-slot" id="runningSlot"></ul>
+                    </div>
+                </div>
                 <div class="group-pause-bar" id="groupPauseBar" hidden></div>
                 <ul class="task-list" id="taskList"></ul>
                 <div class="special-view" id="specialView" hidden></div>
@@ -4229,7 +4277,6 @@
                 this.renderGroups();
                 this.renderTags();
                 this.renderTasks();
-                this.updateStats();
                 this.updateSortModeButton();
                 this.updateShowCompletedButton();
             }
@@ -4301,6 +4348,8 @@
             renderTasks() {
                 const taskList = document.getElementById('taskList');
                 const emptyState = document.getElementById('emptyState');
+
+                this.renderViewBar();
 
                 this.renderGroupPauseBar();
                 if (this._renderSpecialView()) return;
@@ -5016,22 +5065,67 @@
                 }, { offset: Number.NEGATIVE_INFINITY }).element;
             }
 
-            // 拖曳落點的時刻推算（v6.2）：在同一時段子清單中，往前找「有時刻」的卡 → 該卡時刻 + 該卡預計耗時。
-            // 找不到（落在子清單最前面、或往前都是未指定時刻的卡）→ 回退為該時段預設時刻，結果保證非 null。
-            computeDropTime(draggingEl) {
+            // 拖曳落點（v8.0.2）：同一時段子清單中，往前找最近一張「有時刻」的主任務卡（不含穿插、子任務）→ 回傳其 id；
+            // 找不到（落在子清單最前面）→ prevId 為 null，由 dropReschedule() 改用該時段開始時刻。拖進未指定時間 → clear。
+            computeDropAnchor(draggingEl) {
                 const period = draggingEl.closest('.section-task-list')?.dataset.period || 'morning';
-                if (period === 'unspecified') return null;   // 拖進未指定時間：清除時刻
+                if (period === 'unspecified') return { clear: true };
                 let node = draggingEl.previousElementSibling;
                 while (node) {
-                    if (node.classList.contains('task-item') && !node.classList.contains('interleaved')) {
+                    if (node.classList.contains('task-item') && !node.classList.contains('interleaved') && !node.classList.contains('subtask')) {
                         const prev = this.getTaskById(node.dataset.taskId);
-                        if (prev && prev.time) {
-                            return minutesToTime(timeToMinutes(prev.time) + getTaskPlannedMinutes(prev));
-                        }
+                        if (prev && prev.time) return { prevId: prev.id, fallback: PERIOD_DEFAULT_TIME[period] };
                     }
                     node = node.previousElementSibling;
                 }
-                return PERIOD_DEFAULT_TIME[period];
+                return { prevId: null, fallback: PERIOD_DEFAULT_TIME[period] };
+            }
+
+            // 拖曳後依落點重排時刻（v8.0.2），讓任務彼此相連、不留碎片空檔：
+            // 1) 移出端：原位置後面「原本連續」的一串任務往前補位 dur；
+            // 2) 新時刻＝前一項（補位後）的結束時刻；沒有前一項 → 下一項時刻－本項預計時間（nextId），再不然用 fallback（時段開始時刻）；
+            // 3) 移入端：新時刻起與本項重疊或相連的後續任務依序往後推，遇到空檔即停（保留使用者刻意留的空檔）。
+            // 子任務、無時刻、已壓縮的任務不位移。回傳 { newTime, shifted }，並直接寫入任務。
+            dropReschedule(task, oldDate, oldTime, { prevId = null, nextId = null, fallback = null } = {}) {
+                const dur = getTaskPlannedMinutes(task);
+                const shifts = new Map();   // id → 新分鐘數
+                const eff = t => shifts.has(t.id) ? shifts.get(t.id) : timeToMinutes(t.time);
+                const dayTasks = date => this.tasks
+                    .filter(t => t.id !== task.id && t.date === date && t.time && !isSubtask(t) && !t.compressed);
+                const oldMin = timeToMinutes(oldTime);
+                if (dur > 0 && oldDate && oldMin !== null) {
+                    let cur = oldMin + dur;
+                    for (const n of dayTasks(oldDate).filter(t => eff(t) >= cur).sort((a, b) => eff(a) - eff(b))) {
+                        const t = eff(n);
+                        if (t > cur) break;           // 有空檔：連續中斷
+                        cur = t + getTaskPlannedMinutes(n);
+                        shifts.set(n.id, Math.max(0, t - dur));
+                    }
+                }
+                const prev = prevId && this.getTaskById(prevId);
+                const next = nextId && this.getTaskById(nextId);
+                let newMin;
+                if (prev && prev.time) newMin = eff(prev) + getTaskPlannedMinutes(prev);
+                else if (next && next.time) newMin = Math.max(0, eff(next) - dur);
+                else newMin = timeToMinutes(fallback);
+                if (newMin !== null && task.date) {
+                    let cur = newMin + dur;
+                    for (const n of dayTasks(task.date).filter(t => eff(t) >= newMin).sort((a, b) => eff(a) - eff(b))) {
+                        if (eff(n) >= cur) break;     // 有空檔（或剛好相接）：不再往後推
+                        shifts.set(n.id, cur);
+                        cur += getTaskPlannedMinutes(n);
+                    }
+                }
+                const newTime = newMin === null ? null : minutesToTime(newMin);
+                if (newTime !== (task.time || null)) this.updateTask(task.id, { time: newTime });
+                let shifted = 0;
+                shifts.forEach((mins, id) => {
+                    const t = this.getTaskById(id);
+                    const v = minutesToTime(mins);
+                    if (t && t.time !== v) { this.updateTask(id, { time: v }); shifted++; }
+                });
+                if (shifted) this.showNotification(`⏱️ 已連動調整 ${shifted} 項任務時間`);
+                return { newTime, shifted };
             }
 
             // 拖曳後連動調整時間（v6.5.2）：「連續」＝前一張結束時刻（time＋預計分鐘）等於下一張開始時刻。
@@ -5109,38 +5203,40 @@
                 }
             }
 
-            updateStats() {
-                const statsContainer = document.getElementById('statsContainer');
-                // 暫存任務不列入任何統計
-                const allTasks = this.tasks.filter(t => !t.compressed && !isStagedTask(t) && !isSubtask(t));
-                const todayStr = localDateStr();
-                const todayMidnight = getTodayMidnight();
+            // 頂部列（v8.0.2）：同步時鐘／日曆 tab 狀態，並把「現在執行中」的任務卡放進 #runningSlot
+            renderViewBar() {
+                document.querySelectorAll('.view-tab').forEach(b => {
+                    const on = b.dataset.view === this.currentFilter;
+                    b.classList.toggle('active', on);
+                    b.setAttribute('aria-selected', String(on));
+                });
+                const slot = document.getElementById('runningSlot');
+                if (!slot) return;
+                slot.innerHTML = '';
+                const task = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
+                if (!task || task.completed) {
+                    slot.innerHTML = '<li class="running-empty">（無）點任務卡上的 ▶️ 或按右鍵即可開始</li>';
+                    return;
+                }
+                const ctx = { isSectionView: false, todayStr: localDateStr(), todayMidnight: getTodayMidnight(), isDraggable: false };
+                const li = isSubtask(task) ? this._createSubtaskCard(task, ctx) : this._createTaskCard(task, ctx);
+                li.draggable = false;
+                li.classList.remove('sortable');
+                slot.appendChild(li);
+                if (!li.classList.contains('subtask')) requestAnimationFrame(() => fitTaskInfo(li));
+            }
 
-                const stats = {
-                    total: allTasks.length,
-                    completed: allTasks.filter(t => t.completed).length,
-                    today: allTasks.filter(t => t.date === todayStr).length,
-                    overdue: allTasks.filter(t => isTaskOverdue(t, todayMidnight)).length
-                };
-
-                statsContainer.innerHTML = `
-                    <div class="stat-card">
-                        <div class="stat-value">${stats.total}</div>
-                        <div class="stat-label">總任務</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-value">${stats.completed}</div>
-                        <div class="stat-label">已完成</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-value">${stats.today}</div>
-                        <div class="stat-label">今天</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-value" style="color: #ff6b6b;">${stats.overdue}</div>
-                        <div class="stat-label">逾期</div>
-                    </div>
-                `;
+            // 頂部 tab：切到時鐘／日曆視圖；再點一次已選的 tab 回到所有任務
+            selectViewTab(view) {
+                if (this.currentFilter === view) {
+                    const allBtn = document.querySelector('.filter-item[data-filter="all"]');
+                    if (allBtn) { this.selectFilterButton(allBtn, 'all'); return; }
+                }
+                document.querySelectorAll('.filter-item, .cat-chip').forEach(b => b.classList.remove('active'));
+                this.currentFilter = view;
+                this.tagFilter = [];
+                this.renderTags();
+                this.renderTasks();
             }
 
             // ===== 連動 Google 日曆（v8.0.0）=====
@@ -5760,20 +5856,20 @@
                 if (!task) return this.renderTasks();
                 const kind = row.parentElement && row.parentElement.dataset.drop;
                 const oldTime = task.time || null;
-                let newTime = oldTime;
-                if (kind === 'untimed') newTime = null;
-                else {
+                let res;
+                if (kind === 'untimed') {
+                    res = oldTime ? this.dropReschedule(task, task.date, oldTime, {}) : { newTime: null, shifted: 0 };
+                } else {
                     const timedSib = dir => { let n = row[dir]; while (n && !(n.dataset && n.dataset.time)) n = n[dir]; return n; };
                     const prev = timedSib('previousElementSibling');
                     const next = timedSib('nextElementSibling');
-                    if (prev) newTime = minutesToTime(timeToMinutes(prev.dataset.time) + Number(prev.dataset.dur || 0));
-                    else if (next) newTime = minutesToTime(Math.max(0, timeToMinutes(next.dataset.time) - getTaskPlannedMinutes(task)));
+                    res = (prev || next)
+                        ? this.dropReschedule(task, task.date, oldTime, { prevId: prev ? prev.dataset.id : null, nextId: next ? next.dataset.id : null, fallback: oldTime })
+                        : { newTime: oldTime, shifted: 0 };
                 }
-                if (newTime !== oldTime) {
-                    this.updateTask(id, { time: newTime });
-                    this.reflowOnMove(task, task.date, oldTime, newTime);
+                if (res.newTime !== oldTime || res.shifted) {
                     this.saveToStorage();
-                    this.showNotification(newTime ? `🕐 時刻改為 ${newTime}` : '🕐 已清除時刻');
+                    if (res.newTime !== oldTime) this.showNotification(res.newTime ? `🕐 時刻改為 ${res.newTime}` : '🕐 已清除時刻');
                 }
                 this.updateUI();
             }
@@ -6122,6 +6218,11 @@
                 });
                 document.getElementById('catalogSaveBtn').addEventListener('click', () => this.saveCatalogModal());
 
+                // 頂部時鐘／日曆視圖 tab（v8.0.2）
+                document.querySelectorAll('.view-tab').forEach(btn => {
+                    btn.addEventListener('click', () => this.selectViewTab(btn.dataset.view));
+                });
+
                 // 統一 dragover 監聽器（只綁定一次，委派處理所有視圖的拖曳重定位）
                 const taskListEl = document.getElementById('taskList');
                 taskListEl.addEventListener('dragover', (e) => {
@@ -6198,15 +6299,14 @@
                                     }
                                 }
 
-                                // 有具體日期的三個區塊：依落點前一張卡推算並寫入時刻，並連動調整前後「原本連續」的任務
+                                // 有具體日期的三個區塊：依落點前一張卡（或時段開始時刻）推算時刻，前後任務連動補位／順延，時間相連不留碎片
                                 if (task) {
                                     const dated = !!datedTargets[sectionType];
-                                    const newTime = dated ? this.computeDropTime(draggingEl) : null;
-                                    if (dated && newTime !== (task.time || null)) {
-                                        this.updateTask(taskId, { time: newTime });
-                                        sectionChanged = true;
-                                    }
-                                    if (this.reflowOnMove(task, oldDate, oldTime, dated ? newTime : null)) sectionChanged = true;
+                                    if (dated) {
+                                        const anchor = this.computeDropAnchor(draggingEl);
+                                        const { newTime, shifted } = this.dropReschedule(task, oldDate, oldTime, anchor.clear ? {} : anchor);
+                                        if (shifted || newTime !== (oldTime || null)) sectionChanged = true;
+                                    } else if (this.reflowOnMove(task, oldDate, oldTime, null)) sectionChanged = true;
                                 }
                             }
                         }
