@@ -5,7 +5,7 @@
 此資料夾用於 **Claude Code 維護和開發 TodoMaster 應用**。
 
 **主應用**：`TodoMaster.html`  
-**版本**：8.2.1 (2026-12-05)  
+**版本**：8.2.2 (2026-12-05)  
 **狀態**：✅ 穩定版本  
 **責任方**：Claude Code
 
@@ -188,6 +188,15 @@ Claude Code 作為 AI 協助工具，根據使用者的功能要求，進行以�
 
 > 精簡原則：只詳列近期版本；舊版僅留一行摘要。完整內容可查 `git log` / `git show <commit>:README.md`，或本機 `backups/UPDATE_v*.md`。新增版本時，把最舊的詳列項目濃縮成一行摘要即可。
 
+### v8.2.2 (2026-12-05) - 清理程式碼
+- 🧹 功能不變，只整理程式碼（`TodoMaster.html` 淨減約 190 行）
+- **刪除未使用**：「穿插」顯示與拖放的殘留程式（`isGroupInterleave()` 自 v8.1.0 起永遠回傳 false，連帶 `_placeInterleaved`／`_saveInterleavePaths`／`rearrangeInterleaved`／`dropInterleaved`、`.interleaved` 樣式與拖放判斷都不會執行）；沒有呼叫的 `setGroupInterleave()`、`addTag()`、`isGroupPaused()`、`linkifyText()`、`INTENSITY_LEVELS`；沒用到的 `.stat-card` 樣式與兩個 span id。舊資料搬遷 `migrateInterleaveToReward()` 保留；任務上殘留的 `interPath`／`interList` 欄位不影響運作
+- **重複定義**：三個函式內重複宣告的 `const $ = id => …` 刪除，改用全域 `$()`；全檔 `document.getElementById(...)` 統一寫成 `$(...)`；重複的 CSS 規則（`.period-header`、`.subtask-row .task-title`、`.intensity-btn`）合併；放錯位置的 `escapeHtml` 註解歸位
+- **簡化**：新增 `localTimeStr(date)`（→ `HH:MM`），取代 4 處重複的時:分組字串
+- 🐛 順手修正 `dateAtMidnight()` 改用本地時間解析日期（原本 `new Date('YYYY-MM-DD')` 當 UTC，在 UTC− 時區會差一天；台灣不受影響）
+- 🧪 測試 95 項全過；瀏覽器實測新增／勾選完成／批次修改／日曆／統計／分類編輯／拖曳改時刻，與 v8.2.1 行為一致、無錯誤
+- 備份：`backups/TodoMaster_v8.2.1_2026-12-05.html`
+
 ### v8.2.1 (2026-12-05) - 獎勵進度不互蓋
 - 🐛 修正：完成 10 分鐘任務後，大獎勵進度（例如 1/4）不見。原因是獎勵進度整包存在一起、同步時以較新的一包為準，另一台還沒同步到（或剛開 App 第一次同步還沒完成）的裝置一寫入，就把別台的進度蓋掉；v8.2.0 每個 10 分鐘任務都會寫入，所以更常發生
 - 改成各裝置分開記錄、顯示時加總（詳見「🎁 獎勵任務」段的資料說明）；原本的進度當作起點保留
@@ -246,14 +255,11 @@ Claude Code 作為 AI 協助工具，根據使用者的功能要求，進行以�
 - 🧪 新增 `tests/weekdays.test.js`、`tests/gcal.test.js`
 - 備份：`backups/TodoMaster_v7.2.2_2026-11-26.html`
 
-### v7.2.2 (2026-11-21) - 強度選擇UI
-- 🎚️ 強度切換改為卡片上只顯示一個按鈕（目前強度），點擊依序輪換 普通 → 高強度 → 救命 → 普通，修正手機上三按鈕並排跑版
-- 備份：`backups/TodoMaster_v7.2.1_2026-11-21.html`
-
 ### 舊版摘要（一行一版）
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| v7.2.2 | 11-21 | 強度切換改為卡片上單一按鈕輪換（普通 → 高強度 → 救命），修正手機跑版 |
 | v7.2.1 | 11-19 | 強度選擇：救命版／普通版／高強度三版名稱與備註（`intensityEnabled`／`variants`） |
 | v7.1.1 | 11-01 | 穿插任務記住位置（`interPath`／`interList`）、↕️ 重新排列穿插（v8.1.0 起穿插由獎勵任務取代） |
 | v7.1.0 | 11-01 | 群組「穿插」開關（未完成群組任務一對一穿插在 block 任務後）、卡片 ▶️ 進行按鈕 |
@@ -289,22 +295,23 @@ Claude Code 作為 AI 協助工具，根據使用者的功能要求，進行以�
 
 ## 文件結構
 
-**TodoMaster.html** 包含三部分（共約 4025 行）：
+**TodoMaster.html** 包含三部分（共約 9650 行，v8.2.2）：
 
-1. **HTML** (前 ~1240 行)
+1. **HTML** (`<body>` 約 750 行，另有大量由 JS 產生)
    - 側邊欄菜單（視圖、分類、標籤、選項、雲端同步、備份檔）
    - 主內容區（頂部列：視圖 tab＋現在執行中 `renderViewBar()`；任務列表）
    - 模態框：新增/編輯任務、標籤管理、完成時間詢問、Block 計時、時間統計
 
-2. **CSS** (~800 行)
+2. **CSS** (~1430 行)
    - 暗黑主題變數（`--bg-primary`, `--accent-primary` 等）
    - 響應式設計：768px 作為手機/桌面斷點
    - `100svh` 支援 iOS 安全視口
 
-3. **JavaScript** (~2790 行)
+3. **JavaScript** (~7400 行)
    - `TodoApp` 類：任務 CRUD、UI 渲染、事件處理
    - `localStorage` 持久化
-   - 任務類型系統（積累型/目標型/超前型）
+   - 任務類型系統（累積型／任務型；v8.2.0 起移除超前型）
+   - 共用小工具：`$(id)`＝`document.getElementById`（全域，勿在函式內重複宣告）、`localDateStr`／`localTimeStr`／`addDaysToDate`／`timeToMinutes`／`minutesToTime`
    - 暫存區（`isStagedTask`）、當天時刻排序（`computeDropTime` / `timeToMinutes` / `minutesToTime`）
    - `renderTasks` / `renderStats` 拆分為 `_` 前綴私有 helper（`_createTaskCard` / `_buildSectionScaffold` / `_collectStatsData` / `_renderDailyTrend` 等）
    - dragover 委派監聽器（`setupEventListeners()` 內綁定一次）

@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.2.1 -任務管理工具</title>
+    <title>TodoMaster v8.2.2 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -616,7 +616,6 @@
         #taskList.searching .time-section.collapsed > :not(.time-section-header),
         #taskList.searching .period-group.collapsed > :not(.period-header) { display: block; }
         #taskList.searching .collapsed .section-chevron { transform: none; }
-        .period-header { cursor: pointer; }
         .period-header:hover { opacity: 1; }
         .period-header:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
         .section-time-total {
@@ -630,6 +629,7 @@
         .section-task-list { list-style: none; padding: 0; margin: 0; min-height: 36px; }
         .period-group { margin-bottom: 2px; }
         .period-header {
+            cursor: pointer;
             font-size: 0.68rem;
             font-weight: 600;
             color: var(--text-secondary);
@@ -675,23 +675,20 @@
         .ai-diff li { white-space: pre-wrap; }
         .ai-card:not(.upd) .ai-diff { display: none; }
         .subtask-row { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
-        .subtask-row .task-title { flex: 1; font-size: 0.9rem; }
+        .subtask-row .task-title { flex: 1; font-size: 0.9rem; cursor: pointer; }
         .subtask-time { color: var(--text-secondary); font-size: 0.8rem; white-space: nowrap; }
-        .subtask-row .task-title { cursor: pointer; }
         .subtask-del { background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 0 4px; }
         .subtask-del:hover { color: #ff6b6b; }
         .subtask-add-btn { background: var(--bg-tertiary); border: 1px solid var(--border-color, #555); color: var(--text-primary); border-radius: 6px; width: 26px; height: 26px; cursor: pointer; line-height: 1; flex-shrink: 0; margin-left: 6px; }
         .subtask-add-btn:hover { background: var(--accent-primary); color: #fff; }
         .task-item.drag-hidden { display: none; }
         /* 穿插任務（v7.1.0）：縮排一級，跟在 block 任務後方 */
-        .task-item.interleaved { margin-left: 28px; border-left: 3px solid var(--accent-primary); }
         .task-run-btn { background: var(--bg-tertiary); border: 1px solid var(--border-color, #555); color: var(--text-primary); border-radius: 6px; width: 26px; height: 26px; cursor: pointer; line-height: 1; flex-shrink: 0; margin-left: 6px; padding: 0; font-size: 0.8rem; }
         .task-run-btn:hover { background: var(--accent-primary); }
         .intensity-switch { display: inline-flex; border: 1px solid var(--border-color, #555); border-radius: 6px; overflow: hidden; margin-left: 6px; flex-shrink: 0; }
-        .intensity-btn { background: var(--bg-tertiary); color: var(--text-secondary); border: none; padding: 2px 8px; font-size: 0.75rem; cursor: pointer; }
+        .intensity-btn { background: var(--bg-tertiary); color: var(--text-secondary); border: none; padding: 2px 8px; font-size: 0.75rem; cursor: pointer; white-space: nowrap; }
         .intensity-btn + .intensity-btn { border-left: 1px solid var(--border-color, #555); }
         .intensity-btn.active { background: var(--accent-primary); color: #fff; }
-        .intensity-btn { white-space: nowrap; }
         .task-blocks.linked .task-block { pointer-events: none; }
 
         .task-item.completed {
@@ -1171,14 +1168,6 @@
             .view-tab { flex: 1; }
         }
 
-        .stat-card {
-            background-color: var(--bg-secondary);
-            border: 1px solid var(--bg-tertiary);
-            border-radius: 8px;
-            padding: 16px;
-            text-align: center;
-        }
-
         .stat-value {
             font-size: 1.8rem;
             font-weight: 600;
@@ -1466,7 +1455,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.2.1';
+        const APP_VERSION = 'v8.2.2';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1705,7 +1694,7 @@
                 out.planned += planned;
                 out.actual += actual;
                 const item = { title: t.title, type: normTaskType(t.taskType) === 'accumulative' ? '累積型' : '任務型', planned, actual,
-                    time: tc ? tc.label : '', plan: plan.label, done: doneDay + (hour !== null ? ` ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '') };
+                    time: tc ? tc.label : '', plan: plan.label, done: doneDay + (hour !== null ? ` ${localTimeStr(at)}` : '') };
                 out.items.push(item);
                 if (tc) {
                     if (tc.kind === 'more') { out.acc.more += tc.minutes; out.acc.moreList.push(item); }
@@ -1789,7 +1778,6 @@
         const PERIOD_LABELS = { unspecified: '🕒 未指定時間', morning: '🌄 早上', afternoon: '🌇 下午', evening: '🌙 晚上' };
 
         const $ = id => document.getElementById(id);
-        // 任意值 → 可安全放進 innerHTML 的字串（null/undefined 視為空字串）
         // 桌面版：標題以外資訊的自然（不換行）寬度超過卡片內容寬 75% → 加 info-wrap，資訊換到標題下一行
         function fitTaskInfo(li) {
             const c = li.querySelector(':scope > .task-content');
@@ -1833,7 +1821,6 @@
             _fitTimer = setTimeout(() => document.querySelectorAll('.task-item:not(.subtask)').forEach(fitTaskInfo), 150);
         });
 
-        const INTENSITY_LEVELS = ['min', 'normal', 'high'];
         const INTENSITY_LABEL = { min: '🆘 救命版', normal: '普通版', high: '🔥 高強度' };
         // 取得任務目前強度對應的名稱／備註（普通版即 task.title/description）
         function getActiveVariant(task) {
@@ -1844,17 +1831,10 @@
             return { title: task.title, description: task.description };
         }
 
+        // 任意值 → 可安全放進 innerHTML 的字串（null/undefined 視為空字串）
         function escapeHtml(v) {
             const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
             return String(v ?? '').replace(/[&<>"']/g, m => map[m]);
-        }
-        // 純文字 → 安全 HTML，並把 http(s):// 網址轉為可點擊連結（結尾標點不納入連結）
-        function linkifyText(v) {
-            return escapeHtml(v).replace(/https?:\/\/[^\s<>"]+/g, m => {
-                const trail = (m.match(/(?:[.,;:!?)\]、，。；：！？）」』]|&#039;|&quot;)+$/) || [''])[0];
-                const url = trail ? m.slice(0, -trail.length) : m;
-                return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="desc-link">${url}</a>${trail}`;
-            });
         }
         // 備註 Markdown → 安全 HTML（輕量版：標題、粗斜體、刪除線、行內碼、程式碼區塊、清單、引用、連結；先跳脫再轉換）
         function renderMarkdown(src) {
@@ -1938,9 +1918,8 @@
         }
         function dateAtMidnight(dateStr) {
             if (!dateStr || dateStr === '9999-12-31') return null;
-            const d = new Date(dateStr);
-            d.setHours(0, 0, 0, 0);
-            return d;
+            const [y, m, d] = dateStr.split('-').map(Number);
+            return new Date(y, m - 1, d);   // 以本地時間解析（new Date('YYYY-MM-DD') 會當成 UTC）
         }
         function isTaskOverdue(task, todayMidnight) {
             const due = dateAtMidnight(task.date);
@@ -1952,8 +1931,8 @@
             return '✅';
         }
         function bindEnterToClick(inputId, btnId) {
-            document.getElementById(inputId).onkeypress = (e) => {
-                if (e.key === 'Enter') document.getElementById(btnId).click();
+            $(inputId).onkeypress = (e) => {
+                if (e.key === 'Enter') $(btnId).click();
             };
         }
 
@@ -1991,6 +1970,10 @@
             return h * 60 + m;
         }
         // 分鐘數 → 'HH:MM'（夾在 00:00 ~ 23:59）
+        // Date → 'HH:MM'（本地時間）
+        function localTimeStr(date = new Date()) {
+            return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+        }
         function minutesToTime(mins) {
             const v = Math.max(0, Math.min(23 * 60 + 59, Math.round(mins)));
             return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
@@ -2024,12 +2007,12 @@
                 </div>
                 <button class="filter-item switch-item" id="toggleSortBtn" role="switch" aria-checked="true" title="開：拖曳排序／關：固定排序">
                     <span class="filter-icon">🔄</span>
-                    <span id="sortModeText">拖曳排序</span>
+                    <span>拖曳排序</span>
                     <span class="side-switch" aria-hidden="true"></span>
                 </button>
                 <button class="filter-item switch-item" id="toggleCompletedBtn" role="switch" aria-checked="false" title="開：隱藏已完成／關：顯示已完成">
                     <span class="filter-icon">✅</span>
-                    <span id="completedVisibilityText">隱藏已完成</span>
+                    <span>隱藏已完成</span>
                     <span class="side-switch" aria-hidden="true"></span>
                 </button>
                 <button class="filter-item switch-item" id="toggleSelectBtn" role="switch" aria-checked="false" title="開：可勾選多個任務，統一修改標籤／類型／群組／時間／完成狀態">
@@ -2963,7 +2946,7 @@
                 const st = new Date(ev.start.dateTime);
                 const en = ev.end && ev.end.dateTime ? new Date(ev.end.dateTime) : st;
                 fields.date = localDateStr(st);
-                fields.time = `${String(st.getHours()).padStart(2, '0')}:${String(st.getMinutes()).padStart(2, '0')}`;
+                fields.time = localTimeStr(st);
                 const dur = Math.max(0, Math.round((en - st) / 60000));
                 if (dur <= 10) { fields.estimatedTime = '10min'; fields.blocks = null; }
                 else if (dur <= 30) { fields.estimatedTime = '30min'; fields.blocks = null; }
@@ -3477,7 +3460,7 @@
             }
 
             renderStatus() {
-                const el = document.getElementById('cloudSyncStatus');
+                const el = $('cloudSyncStatus');
                 if (!el) return;
                 let cls = '';
                 let text;
@@ -3886,7 +3869,7 @@
                     document.addEventListener('visibilitychange', () => { if (!document.hidden) this._autoCompressQuiet(); });
                     // 時鐘視圖：每 30 秒更新指針與剩餘時間（只在顯示時鐘視圖且沒開視窗時）
                     setInterval(() => {
-                        if (this.currentFilter === 'all' && !document.hidden && !document.querySelector('.modal.active, .cv-ghost')) this.renderClockView(document.getElementById('homeClock'));
+                        if (this.currentFilter === 'all' && !document.hidden && !document.querySelector('.modal.active, .cv-ghost')) this.renderClockView($('homeClock'));
                     }, 30000);
                     this._consumeSetupHash();
                     this.cloud.start();
@@ -4204,11 +4187,11 @@
                 const sub = this.getTaskById(subId);
                 if (!sub) return;
                 const estimate = getTaskPlannedMinutes(sub);
-                const modal = document.getElementById('blockTimeModal');
-                document.getElementById('blockTimeModalTitle').textContent = `子任務完成：${sub.title}`;
-                document.getElementById('blockTimeModalHint').textContent = `預計：${estimate} 分鐘`;
-                document.getElementById('blockTimeInput').value = '';
-                document.getElementById('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${estimate}分)`;
+                const modal = $('blockTimeModal');
+                $('blockTimeModalTitle').textContent = `子任務完成：${sub.title}`;
+                $('blockTimeModalHint').textContent = `預計：${estimate} 分鐘`;
+                $('blockTimeInput').value = '';
+                $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${estimate}分)`;
                 const subParent = this.getTaskById(sub.parentId);
                 const needOut = countsAsBlock(sub) && !isGcalTask(subParent);
                 this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, subParent && subParent.nextStepNotes);
@@ -4232,9 +4215,9 @@
                     closeModal('blockTimeModal');
                     this.updateUI();
                 };
-                document.getElementById('blockTimeUseEstimateBtn').onclick = () => finish(estimate);
-                document.getElementById('blockTimeConfirmBtn').onclick = () => {
-                    const val = parseInt(document.getElementById('blockTimeInput').value);
+                $('blockTimeUseEstimateBtn').onclick = () => finish(estimate);
+                $('blockTimeConfirmBtn').onclick = () => {
+                    const val = parseInt($('blockTimeInput').value);
                     finish(isNaN(val) || val < 0 ? estimate : val);
                 };
                 modal.onclick = e => { if (e.target === modal) cancel(); };
@@ -4285,16 +4268,6 @@
                 return this.tasks.find(t => t.id === id);
             }
 
-            // ===== 標籤管理 =====
-            addTag(name) {
-                if (!this.tags.includes(name)) {
-                    this.tags.push(name);
-                    // 這個名稱若曾被改名/刪除，寫入「目前有效」紀錄，避免同步時又被套用舊紀錄移除
-                    if (this.catalog.tagRenames[name]) this.catalog.tagRenames[name] = { to: name, at: this._now() };
-                    this.saveToStorage();
-                }
-            }
-
             _now() { return this.cloud ? this.cloud.now() : Date.now(); }
 
             // ===== 名稱目錄：分類／群組／標籤統一編輯（v6.6.0；v6.6.1 加新增、emoji、拖曳排序）=====
@@ -4308,12 +4281,6 @@
             groupEmoji(groupId) {
                 const g = this.catalog.groups[groupId];
                 return (g && g.emoji) || '🔁';
-            }
-
-            // 穿插（v7.1.0）：開啟後，群組內未完成任務自動穿插在「所有任務」視圖的 30min／多 blocks 任務後方
-            // v8.1.0 起穿插由「獎勵任務」取代：一律不再穿插（舊資料於啟動時搬進獎勵群組）
-            isGroupInterleave() {
-                return false;
             }
 
             // ===== 獎勵任務（v8.1.0）=====
@@ -4426,10 +4393,10 @@
 
             // 必填的產出欄位：空白時提示並回傳 null；選填時回傳去頭尾空白的文字
             _takeOutput(textareaId, hintId, required) {
-                const el = document.getElementById(textareaId);
+                const el = $(textareaId);
                 const text = (el && el.value || '').trim();
                 if (required && !text) {
-                    const hint = hintId && document.getElementById(hintId);
+                    const hint = hintId && $(hintId);
                     if (hint) hint.hidden = false;
                     if (el && el.focus) el.focus();
                     this.showNotification('✍️ 請先寫下本次產出和下一步建議');
@@ -4440,11 +4407,11 @@
 
             // 產出欄位的標籤與提示（必填／選填），開視窗時清空
             _setupOutputField(textareaId, labelId, hintId, required, prevNotes) {
-                const el = document.getElementById(textareaId);
+                const el = $(textareaId);
                 el.value = '';
                 el.placeholder = prevNotes ? `上次：${String(prevNotes).split('\n').pop().slice(0, 60)}` : '這個 block 產出了什麼？下一步要做什麼？';
-                document.getElementById(labelId).textContent = required ? '本次產出和下一步建議 *（必填，填完才能領獎勵）' : '本次產出和下一步建議（選填）';
-                document.getElementById(hintId).hidden = true;
+                $(labelId).textContent = required ? '本次產出和下一步建議 *（必填，填完才能領獎勵）' : '本次產出和下一步建議（選填）';
+                $(hintId).hidden = true;
             }
 
             rewardProgressHtml(st) {
@@ -4460,7 +4427,7 @@
 
             // 首頁進度列：今日 block、大獎勵進度、存摺
             renderRewardBar() {
-                const bar = document.getElementById('rewardBar');
+                const bar = $('rewardBar');
                 if (!bar || !bar.classList) return;
                 const show = this.currentFilter === 'all' || this.currentFilter === 'group:' + REWARD_GROUP_ID;
                 bar.hidden = !show;
@@ -4484,7 +4451,6 @@
                 }
                 const reward = this.drawReward();
                 this._rewardCtx = { mode, minutes, big, taskId, needOutput, mini, rewardId: reward ? reward.id : null };
-                const $ = id => document.getElementById(id);
                 const task = taskId ? this.getTaskById(taskId) : null;
                 $('rewardTitle').textContent = mode === 'spend' ? '🎁 使用存摺獎勵'
                     : mini ? `⏱️ 湊滿 ${MINI_PER_REWARD} 個 10 分鐘任務！` : big ? `🏆 完成第 ${REWARD_BIG_EVERY} 個 block！大獎勵到手` : '🎉 完成一個 block！';
@@ -4576,7 +4542,6 @@
                     dev['out' + ctx.minutes]++;
                     this._saveRewardDev(dev);
                 }
-                const $ = id => document.getElementById(id);
                 $('rewardOutputWrap').hidden = true;
                 $('rewardUseBtn').hidden = true;
                 $('rewardSaveBtn').hidden = true;
@@ -4644,13 +4609,6 @@
                 return next;
             }
 
-            setGroupInterleave(groupId, on) {
-                this.catalog.groups[groupId] = { ...(this.catalog.groups[groupId] || {}), interleave: !!on, at: this._now() };
-                this.saveToStorage();
-                this.showNotification(on ? '🔀 已開啟穿插' : '已關閉穿插');
-                this.updateUI();
-            }
-
             tagText(tag) {
                 const m = this.catalog.tagMeta[tag];
                 return m && m.emoji ? `${m.emoji} ${tag}` : tag;
@@ -4682,7 +4640,7 @@
 
             // 側欄分類按鈕（依 CATEGORY_META 順序動態產生，與標籤相同的並排小方塊；再點一次回到所有任務）與表單分類下拉
             renderCategories() {
-                const list = document.getElementById('categoryFilterList');
+                const list = $('categoryFilterList');
                 list.innerHTML = '';
                 Object.keys(CATEGORY_META).forEach(k => {
                     const f = `category:${k}`;
@@ -4701,7 +4659,7 @@
                     };
                     list.appendChild(btn);
                 });
-                const sel = document.getElementById('category');
+                const sel = $('category');
                 const cur = sel.value || 'career';
                 sel.innerHTML = Object.keys(CATEGORY_META).map(k => `<option value="${escapeHtml(k)}">${escapeHtml(categoryText(k))}</option>`).join('');
                 sel.value = CATEGORY_META[cur] ? cur : 'career';
@@ -4751,7 +4709,7 @@
                 const tagRows = this.sortedTags().map(tag =>
                     this._catalogRowHtml('tags', tag, { emoji: (this.catalog.tagMeta[tag] && this.catalog.tagMeta[tag].emoji) || '', name: tag })).join('');
 
-                const body = document.getElementById('catalogBody');
+                const body = $('catalogBody');
                 body.innerHTML = sectionHtml('categories', '分類', catRows)
                     + sectionHtml('tags', '標籤', tagRows)
                     + sectionHtml('groups', '迴圈群組', groupRows);
@@ -4827,7 +4785,7 @@
             }
 
             saveCatalogModal() {
-                const body = document.getElementById('catalogBody');
+                const body = $('catalogBody');
                 const now = this._now();
                 const cat = this.catalog;
 
@@ -5039,7 +4997,7 @@
             }
 
             renderTags() {
-                const tagContainer = document.getElementById('tagContainer');
+                const tagContainer = $('tagContainer');
                 tagContainer.innerHTML = '';
 
                 const tags = this.sortedTags();
@@ -5071,7 +5029,7 @@
                 });
 
                 // 更新模態框中的標籤複選框
-                const tagCheckboxes = document.getElementById('tagCheckboxes');
+                const tagCheckboxes = $('tagCheckboxes');
                 tagCheckboxes.innerHTML = '';
 
                 tags.forEach(tag => {
@@ -5099,16 +5057,16 @@
             // 標籤下拉的摘要文字（顯示已選標籤）
             updateTagSummary() {
                 const picked = [...document.querySelectorAll('.tag-checkbox:checked')].map(el => el.value);
-                document.getElementById('tagSummary').textContent = picked.length ? `已選 ${picked.length} 項：${picked.join('、')}` : '未選擇';
+                $('tagSummary').textContent = picked.length ? `已選 ${picked.length} 項：${picked.join('、')}` : '未選擇';
             }
 
             renderTasks() {
-                const taskList = document.getElementById('taskList');
-                const emptyState = document.getElementById('emptyState');
+                const taskList = $('taskList');
+                const emptyState = $('emptyState');
 
                 this.renderViewBar();
                 // 首頁（所有任務）最上方固定顯示時鐘視圖（v8.0.3），下方接原本的任務卡片區
-                const homeClock = document.getElementById('homeClock');
+                const homeClock = $('homeClock');
                 if (homeClock) {
                     homeClock.hidden = this.currentFilter !== 'all';
                     if (this.currentFilter === 'all') this.renderClockView(homeClock);
@@ -5146,15 +5104,9 @@
                 const sections = ctx.isSectionView ? this._buildSectionScaffold(ctx) : null;
                 const totals = ctx.isSectionView ? this._computeSectionTotals(ctx) : null;
 
-                const interQueues = new Map();   // groupId → 開啟穿插的未完成任務（已依 groupOrder 排序）
                 filtered.forEach(task => {
                     // 壓縮任務：不顯示卡片，只在時間統計呈現
                     if (task.compressed) return;
-                    if (ctx.isSectionView && task.groupId && !task.completed && !isStagedTask(task) && this.isGroupInterleave(task.groupId)) {
-                        if (!interQueues.has(task.groupId)) interQueues.set(task.groupId, []);
-                        interQueues.get(task.groupId).push(task);
-                        return;
-                    }
                     const li = this._createTaskCard(task, ctx);
                     this._placeCard(li, task, sections, ctx);
                     // 子任務緊接在主任務下方（同一清單）
@@ -5162,8 +5114,6 @@
                         .filter(sub => this.showCompleted || !sub.completed)
                         .forEach(sub => li.parentElement.appendChild(this._createSubtaskCard(sub, ctx)));
                 });
-
-                if (interQueues.size) this._placeInterleaved(interQueues, sections, ctx);
 
                 if (ctx.isSectionView) {
                     this._finalizeSections(totals, sections);
@@ -5173,130 +5123,16 @@
                 // dragover / drop 監聽器統一由 setupEventListeners 綁定一次，此處不重複綁定
             }
 
-            // 穿插（v7.1.1）：穿插任務記住位置（interPath＝上方卡片 id 由近到遠、interList＝所在清單），
-            // block 完成後仍留在原位；只有無錨點者（新任務、按 ↕️ 重排、錨點全失效）才依 block 一對一配對
-            _placeInterleaved(queues, sections, ctx) {
-                const lists = [sections.overdue, ...PERIOD_ORDER.map(p => sections.today[p]),
-                    ...PERIOD_ORDER.map(p => sections.tomorrow[p]), ...PERIOD_ORDER.map(p => sections.dayafter[p]), sections.later];
-                const makeCards = task => {
-                    const li = this._createTaskCard(task, ctx);
-                    li.classList.add('interleaved');
-                    li.dataset.interGroup = task.groupId;
-                    const runBtn = li.querySelector('.task-run-btn');
-                    if (runBtn) {
-                        const btn = document.createElement('button');
-                        btn.type = 'button';
-                        btn.className = 'task-run-btn task-rearrange-btn';
-                        btn.title = '重新排列穿插任務';
-                        btn.textContent = '↕️';
-                        btn.addEventListener('click', e => { e.stopPropagation(); this.rearrangeInterleaved(task.groupId); });
-                        runBtn.before(btn);
-                    }
-                    const subs = this.getSubtasks(task.id)
-                        .filter(sub => this.showCompleted || !sub.completed)
-                        .map(sub => this._createSubtaskCard(sub, ctx));
-                    return [li, ...subs];
-                };
-                const lastOf = li => { let n = li; while (n.nextElementSibling && n.nextElementSibling.classList.contains('subtask')) n = n.nextElementSibling; return n; };
-                // 錨點卡之後已插入的穿插卡也要跳過，新卡接在最後
-                const endOf = li => { let n = lastOf(li); while (n.nextElementSibling && n.nextElementSibling.classList.contains('interleaved')) n = lastOf(n.nextElementSibling); return n; };
-                // 已完成的卡片不當錨點（完成後會沉到清單下方，穿插任務應留在原位）；'HEAD' 代表清單最上方
-                const topCard = (list, id) => [...list.children].find(el => el.classList.contains('task-item') && !el.classList.contains('subtask')
-                    && !el.classList.contains('completed') && el.dataset.taskId === id);
-                const headTails = new Map();
-
-                for (const queue of queues.values()) {
-                    queue.sort((a, b) => (a.groupOrder ?? 999) - (b.groupOrder ?? 999));
-                    const loose = [];
-                    // 1) 有錨點者：插在 interPath 中第一個仍存在的卡片之後
-                    for (const task of queue) {
-                        const list = task.interList && lists.find(l => l && l.id === task.interList);
-                        let anchor = null;
-                        if (list && Array.isArray(task.interPath)) {
-                            for (const id of task.interPath) {
-                                if (id === 'HEAD') { anchor = 'HEAD'; break; }
-                                anchor = topCard(list, id); if (anchor) break;
-                            }
-                        }
-                        if (!anchor) { loose.push(task); continue; }
-                        if (anchor === 'HEAD') {
-                            const nodes = makeCards(task);
-                            const prev = headTails.get(list);
-                            if (prev) { let t = prev; nodes.reverse().forEach(n => t.after(n)); }
-                            else list.prepend(...nodes);
-                            headTails.set(list, lastOf(nodes.find(n => !n.classList.contains('subtask'))));
-                            continue;
-                        }
-                        const tail = endOf(anchor);
-                        makeCards(task).reverse().forEach(n => tail.after(n));
-                    }
-                    // 2) 無錨點者：依 block 一對一配對（跳過已有穿插卡跟隨的 block）；多出的接最後一個 block 後
-                    if (!loose.length) continue;
-                    let tail = null, i = 0;
-                    const insertAfter = task => makeCards(task).reverse().forEach(n => tail.after(n));
-                    for (const list of lists) {
-                        if (!list) continue;
-                        const blocks = [...list.children].filter(el => el.classList.contains('task-item') && !el.classList.contains('subtask')
-                            && !el.classList.contains('interleaved') && !el.classList.contains('completed')
-                            && (el.classList.contains('time-30min') || el.classList.contains('time-30plus')));
-                        for (const b of blocks) {
-                            tail = endOf(b);
-                            const hasFollower = lastOf(b).nextElementSibling?.classList.contains('interleaved');
-                            if (!hasFollower && i < loose.length) insertAfter(loose[i++]);
-                        }
-                        if (blocks.length) tail = endOf(blocks[blocks.length - 1]);
-                    }
-                    if (i === 0 && !tail) {
-                        loose.forEach(task => {
-                            const nodes = makeCards(task);
-                            this._placeCard(nodes[0], task, sections, ctx);
-                            nodes.slice(1).forEach(n => nodes[0].parentElement.appendChild(n));
-                        });
-                        continue;
-                    }
-                    while (i < loose.length) insertAfter(loose[i++]);
-                }
-                this._saveInterleavePaths();
-            }
-
-            // 依目前 DOM 排列記錄每張穿插卡的錨點（僅在變動時寫入）
-            _saveInterleavePaths() {
-                let dirty = false;
-                document.querySelectorAll('#taskList .task-item.interleaved').forEach(li => {
-                    const task = this.getTaskById(li.dataset.taskId);
-                    const list = li.parentElement;
-                    if (!task || !list) return;
-                    const path = [];
-                    let n = li.previousElementSibling;
-                    for (; n && path.length < 8; n = n.previousElementSibling) {
-                        if (n.classList.contains('task-item') && !n.classList.contains('subtask') && !n.classList.contains('completed') && n.dataset.taskId) path.push(n.dataset.taskId);
-                    }
-                    if (!n) path.push('HEAD');
-                    if (task.interList !== list.id || JSON.stringify(task.interPath || []) !== JSON.stringify(path)) {
-                        task.interPath = path; task.interList = list.id; dirty = true;
-                    }
-                });
-                if (dirty) this.saveToStorage();
-            }
-
-            // ↕️：清除該群組穿插任務的記憶位置，依 block 重新配對
-            rearrangeInterleaved(groupId) {
-                this.tasks.forEach(t => { if (t.groupId === groupId) { delete t.interPath; delete t.interList; } });
-                this.saveToStorage();
-                this.showNotification('↕️ 已重新排列穿插任務');
-                this.updateUI();
-            }
-
             // 現在時間藍線（v6.5.3）：插在「今天」任務之間；時刻 >= 現在的任務在線下方，其餘（含未指定時刻）在線上方
             _placeNowLine() {
                 document.querySelectorAll('#taskList .now-line').forEach(el => el.remove());
                 const cards = PERIOD_ORDER.flatMap(p => {
-                    const ol = document.getElementById(`taskList-today-${p}`);
+                    const ol = $(`taskList-today-${p}`);
                     return ol ? [...ol.querySelectorAll(':scope > .task-item:not(.subtask)')] : [];
                 });
                 if (cards.length === 0) return;
                 const d = new Date();
-                const nowStr = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                const nowStr = localTimeStr(d);
                 const line = document.createElement('li');
                 line.className = 'now-line';
                 line.setAttribute('aria-label', `現在時間 ${nowStr}`);
@@ -5321,7 +5157,7 @@
 
             // 建立三區塊視圖骨架，回傳各 section 的 <ol> 元素 map，並綁定「全部重新安排到今天」按鈕
             _buildSectionScaffold({ todayStr, todayMidnight }) {
-                document.getElementById('taskList').innerHTML = `
+                $('taskList').innerHTML = `
                     <div class="time-section" id="section-staging" data-section="staging">
                         <div class="time-section-header">📥 暫存區<span class="section-time-total" id="section-staging-count"></span></div>
                         <ol class="task-list section-task-list" id="taskList-staging"></ol>
@@ -5372,18 +5208,18 @@
                 });
 
                 const periodMap = dayKey => Object.fromEntries(
-                    PERIOD_ORDER.map(p => [p, document.getElementById(`taskList-${dayKey}-${p}`)]));
+                    PERIOD_ORDER.map(p => [p, $(`taskList-${dayKey}-${p}`)]));
 
                 const sections = {
-                    staging: document.getElementById('taskList-staging'),
-                    overdue: document.getElementById('taskList-overdue'),
+                    staging: $('taskList-staging'),
+                    overdue: $('taskList-overdue'),
                     today: periodMap('today'),
                     tomorrow: periodMap('tomorrow'),
                     dayafter: periodMap('dayafter'),
-                    later: document.getElementById('taskList-later')
+                    later: $('taskList-later')
                 };
 
-                const rescheduleAllBtn = document.getElementById('rescheduleAllBtn');
+                const rescheduleAllBtn = $('rescheduleAllBtn');
                 if (rescheduleAllBtn) {
                     rescheduleAllBtn.addEventListener('click', () => {
                         const overdueTasks = this.tasks.filter(t => isTaskOverdue(t, todayMidnight) && !isGcalTask(t));
@@ -5497,7 +5333,7 @@
                 this.selectMode = !!on;
                 if (!on) this.selectedIds.clear();
                 document.body.classList.toggle('select-mode', this.selectMode);
-                const btn = document.getElementById('toggleSelectBtn');
+                const btn = $('toggleSelectBtn');
                 if (btn) btn.setAttribute('aria-checked', this.selectMode ? 'true' : 'false');
                 this.renderTasks();
                 this.updateBatchBar();
@@ -5535,17 +5371,17 @@
             }
 
             updateBatchBar() {
-                const bar = document.getElementById('batchBar');
+                const bar = $('batchBar');
                 if (!bar || !bar.classList) return;
                 bar.hidden = !this.selectMode;
                 // 已不存在／不能選的 id 清掉
                 for (const id of [...this.selectedIds]) if (!this.isBatchSelectable(this.getTaskById(id))) this.selectedIds.delete(id);
                 const n = this.selectedIds.size;
-                document.getElementById('batchCount').textContent = `已選 ${n} 項`;
-                document.getElementById('batchEditBtn').disabled = n === 0;
+                $('batchCount').textContent = `已選 ${n} 項`;
+                $('batchEditBtn').disabled = n === 0;
                 if (!bar.dataset.bound) {
                     bar.dataset.bound = '1';
-                    document.getElementById('batchAllBtn').onclick = () => {
+                    $('batchAllBtn').onclick = () => {
                         document.querySelectorAll('.task-item[data-task-id]').forEach(li => {
                             const t = this.getTaskById(li.dataset.taskId);
                             if (li.offsetParent !== null && this.isBatchSelectable(t)) {
@@ -5557,9 +5393,9 @@
                         });
                         this.updateBatchBar();
                     };
-                    document.getElementById('batchClearBtn').onclick = () => { this.selectedIds.clear(); this.renderTasks(); this.updateBatchBar(); };
-                    document.getElementById('batchExitBtn').onclick = () => this.setSelectMode(false);
-                    document.getElementById('batchEditBtn').onclick = () => this.openBatchModal();
+                    $('batchClearBtn').onclick = () => { this.selectedIds.clear(); this.renderTasks(); this.updateBatchBar(); };
+                    $('batchExitBtn').onclick = () => this.setSelectMode(false);
+                    $('batchEditBtn').onclick = () => this.openBatchModal();
                 }
             }
 
@@ -5570,8 +5406,8 @@
                 const keep = opt('', '— 不變更 —');
                 const groups = this.allGroupIds(true).filter(id => id !== REWARD_GROUP_ID);
                 const tags = this.sortedTags();
-                document.getElementById('batchTitle').textContent = `✏️ 批次修改 ${ids.length} 個任務`;
-                document.getElementById('batchBody').innerHTML = `
+                $('batchTitle').textContent = `✏️ 批次修改 ${ids.length} 個任務`;
+                $('batchBody').innerHTML = `
                     <div class="wr-note" style="margin:0 0 12px;">只會修改你有設定的欄位，其餘維持原狀。</div>
                     <div class="batch-row"><label>分類</label><select id="bCategory" class="form-select">${keep}${Object.keys(CATEGORY_META).map(k => opt(k, categoryText(k))).join('')}</select></div>
                     <div class="batch-row"><label>任務類型</label><select id="bType" class="form-select">${keep}${Object.entries(TASK_TYPE_OPTIONS).map(([k, v]) => opt(k, v)).join('')}</select></div>
@@ -5582,7 +5418,6 @@
                     <div class="batch-row"><label>時刻</label><select id="bTimeMode" class="form-select">${keep}${opt('set', '指定時刻')}${opt('clear', '清除時刻')}</select><input type="time" id="bTime" class="form-input" hidden></div>
                     <div class="batch-row"><label>預計時間</label><select id="bEst" class="form-select">${keep}${Object.entries(TIME_OPTIONS).map(([k, v]) => opt(k, v)).join('')}</select><input type="number" id="bBlocks" class="form-input" min="2" max="20" value="2" title="block 數" hidden></div>
                     <div class="batch-row"><label>完成狀態</label><select id="bDone" class="form-select">${keep}${opt('done', '✅ 標為完成（實際用時＝預計）')}${opt('undone', '↩️ 標為未完成')}</select></div>`;
-                const $ = id => document.getElementById(id);
                 $('bDateMode').onchange = () => { $('bDate').hidden = $('bDateMode').value !== 'scheduled'; if (!$('bDate').value) $('bDate').value = localDateStr(); };
                 $('bTimeMode').onchange = () => { $('bTime').hidden = $('bTimeMode').value !== 'set'; };
                 $('bEst').onchange = () => { $('bBlocks').hidden = $('bEst').value !== '30plus'; };
@@ -5963,7 +5798,7 @@
             // 把任務卡放進正確的容器：section 視圖依 暫存/逾期/日期 分派，其他視圖直接進 #taskList
             _placeCard(li, task, sections, { isSectionView, todayStr, todayMidnight, tomorrowStr, dayAfterStr }) {
                 if (!isSectionView) {
-                    document.getElementById('taskList').appendChild(li);
+                    $('taskList').appendChild(li);
                     return;
                 }
                 let key;
@@ -5987,7 +5822,7 @@
                     { id: 'section-tomorrow-total', t: totals.tomorrow },
                     { id: 'section-dayafter-total', t: totals.dayafter }
                 ].forEach(({ id, t }) => {
-                    const el = document.getElementById(id);
+                    const el = $(id);
                     if (el) el.textContent = t.total > 0 ? `已預定${formatDuration(t.total)}，完成${formatDuration(t.completed)}，剩餘${formatDuration(t.total - t.completed)}` : '';
                 });
 
@@ -5995,14 +5830,14 @@
                 ['staging', 'overdue', 'later'].forEach(sec => {
                     if (!sections[sec]) return;
                     const n = sections[sec].children.length;
-                    const countEl = document.getElementById(`section-${sec}-count`);
+                    const countEl = $(`section-${sec}-count`);
                     if (countEl) countEl.textContent = n > 0 ? `（${n} 項）` : '';
-                    const section = document.getElementById(`section-${sec}`);
+                    const section = $(`section-${sec}`);
                     if (section) section.style.display = n === 0 ? 'none' : '';
                 });
                 // 今天/明天/後天：三段皆空才隱藏整個日期區塊，單一時段即使 0 筆也保留為拖放目標
                 ['today', 'tomorrow', 'dayafter'].forEach(sec => {
-                    const section = document.getElementById(`section-${sec}`);
+                    const section = $(`section-${sec}`);
                     const count = PERIOD_ORDER.reduce((n, p) => n + (sections[sec][p]?.children.length || 0), 0);
                     if (section) section.style.display = count === 0 ? 'none' : '';
                 });
@@ -6042,14 +5877,14 @@
                 }, { offset: Number.NEGATIVE_INFINITY }).element;
             }
 
-            // 拖曳落點（v8.0.2）：同一時段子清單中，往前找最近一張「有時刻」的主任務卡（不含穿插、子任務）→ 回傳其 id；
+            // 拖曳落點（v8.0.2）：同一時段子清單中，往前找最近一張「有時刻」的主任務卡（不含子任務）→ 回傳其 id；
             // 找不到（落在子清單最前面）→ prevId 為 null，由 dropReschedule() 改用該時段開始時刻。拖進未指定時間 → clear。
             computeDropAnchor(draggingEl) {
                 const period = draggingEl.closest('.section-task-list')?.dataset.period || 'morning';
                 if (period === 'unspecified') return { clear: true };
                 let node = draggingEl.previousElementSibling;
                 while (node) {
-                    if (node.classList.contains('task-item') && !node.classList.contains('interleaved') && !node.classList.contains('subtask')) {
+                    if (node.classList.contains('task-item') && !node.classList.contains('subtask')) {
                         const prev = this.getTaskById(node.dataset.taskId);
                         if (prev && prev.time) return { prevId: prev.id, fallback: PERIOD_DEFAULT_TIME[period] };
                     }
@@ -6137,28 +5972,12 @@
                 return shifts.size;
             }
 
-            // 穿插卡被拖放：只依 DOM 中該群組穿插卡的新順序，重新分配這幾張卡原有的 groupOrder，
-            // 不動 block 任務與日期／時刻；重繪後自動恢復 block-穿插-block 排列
-            dropInterleaved(el) {
-                const gid = el.dataset.interGroup;
-                const tasks = [...document.querySelectorAll('#taskList .task-item.interleaved')]
-                    .filter(c => c.dataset.interGroup === gid)
-                    .map(c => this.getTaskById(c.dataset.taskId)).filter(Boolean);
-                const slots = tasks.map(t => t.groupOrder ?? 999).sort((a, b) => a - b);
-                tasks.forEach((t, i) => { t.groupOrder = slots[i]; });
-                this.tasks.forEach(t => { if (t.groupId === gid) { delete t.interPath; delete t.interList; } });
-                this.saveToStorage();
-                this.updateGroupTaskDates(gid);
-                this.showNotification('✅ 穿插順序已更新');
-                this.updateUI();
-            }
-
             saveTaskOrder() {
                 // 三區塊視圖下從各 section list 收集任務
                 const isSectionView = this.currentFilter === 'all' && document.querySelector('.section-task-list');
                 const taskItems = isSectionView
-                    ? document.querySelectorAll('.section-task-list .task-item:not(.subtask):not(.interleaved)')
-                    : document.querySelectorAll('#taskList .task-item:not(.subtask):not(.interleaved)');
+                    ? document.querySelectorAll('.section-task-list .task-item:not(.subtask)')
+                    : document.querySelectorAll('#taskList .task-item:not(.subtask)');
                 const groupId = this._filterValue('group');
                 const isGroupView = groupId !== null;
 
@@ -6189,7 +6008,7 @@
                     b.classList.toggle('active', on);
                     b.setAttribute('aria-selected', String(on));
                 });
-                const slot = document.getElementById('runningSlot');
+                const slot = $('runningSlot');
                 if (!slot) return;
                 slot.innerHTML = '';
                 const task = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
@@ -6372,7 +6191,7 @@
             }
 
             renderGcalStatus() {
-                const el = document.getElementById('gcalStatus');
+                const el = $('gcalStatus');
                 if (!el) return;
                 const cfg = this.gcalConfig();
                 let text;
@@ -6384,7 +6203,7 @@
                     text = `📅 Google 日曆：已連動${mins === null ? '' : mins < 1 ? ' · 剛剛' : ` · ${mins} 分鐘前`}`;
                 }
                 el.textContent = text;
-                const now = document.getElementById('gcalSyncNowBtn');
+                const now = $('gcalSyncNowBtn');
                 if (now) now.style.display = cfg.enabled && cfg.clientId ? '' : 'none';
             }
 
@@ -6463,16 +6282,16 @@
             // renderTasks() 開頭呼叫：目前是特殊視圖就畫在 #specialView 並回傳 true（任務清單隱藏）
             _renderSpecialView() {
                 const view = this.currentFilter;
-                const box = document.getElementById('specialView');
-                const taskList = document.getElementById('taskList');
-                const emptyState = document.getElementById('emptyState');
+                const box = $('specialView');
+                const taskList = $('taskList');
+                const emptyState = $('emptyState');
                 const special = view === 'calendar';
                 if (box) box.hidden = !special;
                 if (!special) { taskList.style.display = ''; return false; }
                 taskList.style.display = 'none';
                 taskList.innerHTML = '';
                 emptyState.style.display = 'none';
-                const pauseBar = document.getElementById('groupPauseBar');
+                const pauseBar = $('groupPauseBar');
                 if (pauseBar) pauseBar.hidden = true;
                 this.renderCalendarView(box);
                 return true;
@@ -6852,17 +6671,17 @@
                 this.updateWeekdayPickerState();
             }
             updateWeekdayPickerState() {
-                const isGroup = document.getElementById('taskGroup').checked;
+                const isGroup = $('taskGroup').checked;
                 document.querySelectorAll('#recurWeekdays .weekday-chip').forEach(b => { b.disabled = isGroup; });
-                const hint = document.getElementById('recurWeekdayHint');
+                const hint = $('recurWeekdayHint');
                 if (hint) hint.dataset.group = isGroup ? '1' : '';
                 if (hint) hint.textContent = isGroup ? '群組任務依群組順序輪流，不適用「每週內重複」。'
                     : '點選星期後，只在這些星期出現；「迴圈間隔」當作週期（7＝每週、14＝每兩週）。例：週期 7 天、選一和三 → 週三完成後建立到下週一。';
             }
 
             updateDate() {
-                const dateDisplay = document.getElementById('dateDisplay');
-                const versionDisplay = document.getElementById('versionDisplay');
+                const dateDisplay = $('dateDisplay');
+                const versionDisplay = $('versionDisplay');
                 if (!dateDisplay) return;
                 const now = new Date();
                 const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
@@ -6872,13 +6691,13 @@
             }
 
             updateSortModeButton() {
-                const btn = document.getElementById('toggleSortBtn');
+                const btn = $('toggleSortBtn');
                 if (!btn) return;
                 btn.setAttribute('aria-checked', this.sortMode === 'drag' ? 'true' : 'false');   // 開＝拖曳排序，關＝固定排序
             }
 
             updateShowCompletedButton() {
-                const btn = document.getElementById('toggleCompletedBtn');
+                const btn = $('toggleCompletedBtn');
                 if (!btn) return;
                 btn.setAttribute('aria-checked', this.showCompleted ? 'false' : 'true');   // 開＝隱藏已完成
             }
@@ -6898,8 +6717,8 @@
             // ===== 事件設置 =====
             // 菜單 / 側欄收合切換
             setupSidebarToggle() {
-                const menuToggleBtn = document.getElementById('menuToggleBtn');
-                const sidebarCloseBtn = document.getElementById('sidebarCloseBtn');
+                const menuToggleBtn = $('menuToggleBtn');
+                const sidebarCloseBtn = $('sidebarCloseBtn');
                 const sidebar = document.querySelector('.sidebar');
 
                 if (window.innerWidth <= 768) {
@@ -6930,8 +6749,8 @@
 
             setupEventListeners() {
                 // 任務名稱搜尋：即時過濾（只重繪任務清單，統計卡不受影響）；Esc 或 ✕ 清空
-                const searchInput = document.getElementById('taskSearchInput');
-                const searchClear = document.getElementById('taskSearchClear');
+                const searchInput = $('taskSearchInput');
+                const searchClear = $('taskSearchClear');
                 const setSearch = value => {
                     this.searchQuery = value;
                     searchClear.hidden = !value;
@@ -6951,61 +6770,61 @@
                 });
 
                 // 新增任務
-                document.getElementById('addTaskBtn').addEventListener('click', () => {
+                $('addTaskBtn').addEventListener('click', () => {
                     this.currentEditingTask = null;
                     this.openModal('taskModal', '新增任務');
-                    document.getElementById('taskForm').reset();
-                    document.getElementById('deleteTaskBtn').style.display = 'none';
-                    document.getElementById('duplicateTaskBtn').style.display = 'none';
-                    document.getElementById('actualTimeGroup').style.display = 'none';
-                    document.getElementById('nextStepNotesGroup').style.display = 'none';
-                    document.getElementById('taskRecurring').checked = false;
+                    $('taskForm').reset();
+                    $('deleteTaskBtn').style.display = 'none';
+                    $('duplicateTaskBtn').style.display = 'none';
+                    $('actualTimeGroup').style.display = 'none';
+                    $('nextStepNotesGroup').style.display = 'none';
+                    $('taskRecurring').checked = false;
                     this.setPickedWeekdays([]);
-                    document.getElementById('recurringOptions').style.display = 'none';
-                    document.getElementById('taskIntensity').checked = false;
-                    document.getElementById('intensityOptions').style.display = 'none';
-                    document.getElementById('taskGroup').checked = false;
-                    document.getElementById('groupOptions').style.display = 'none';
-                    document.getElementById('taskReward').checked = false;
-                    document.getElementById('rewardWeightInput').value = 1;
+                    $('recurringOptions').style.display = 'none';
+                    $('taskIntensity').checked = false;
+                    $('intensityOptions').style.display = 'none';
+                    $('taskGroup').checked = false;
+                    $('groupOptions').style.display = 'none';
+                    $('taskReward').checked = false;
+                    $('rewardWeightInput').value = 1;
                     this.applyRewardFormMode(false);
 
                     // 設置日期默認為今天並選中「具體日期」模式
                     const today = localDateStr();
-                    document.getElementById('dateMode').value = 'scheduled';
-                    document.getElementById('taskDate').value = today;
-                    document.getElementById('dateInputGroup').style.display = 'block';
-                    document.getElementById('taskTime').value = '';
+                    $('dateMode').value = 'scheduled';
+                    $('taskDate').value = today;
+                    $('dateInputGroup').style.display = 'block';
+                    $('taskTime').value = '';
 
                     // 設置預計時間為 10min 並隱藏 block 選擇
-                    document.getElementById('estimatedTime').value = '10min';
-                    document.getElementById('blockSelectGroup').style.display = 'none';
+                    $('estimatedTime').value = '10min';
+                    $('blockSelectGroup').style.display = 'none';
 
                     // 預設任務類型為 goal
-                    document.getElementById('taskType').value = 'goal';
-                    document.getElementById('pinned').value = '';
-                    document.getElementById('category').value = 'career';
-                    document.getElementById('recurringMode').value = 'fixed';
-                    document.getElementById('groupCycleMode').value = 'uniform';
+                    $('taskType').value = 'goal';
+                    $('pinned').value = '';
+                    $('category').value = 'career';
+                    $('recurringMode').value = 'fixed';
+                    $('groupCycleMode').value = 'uniform';
 
                     // 依目前視圖預填：分類／標籤／群組
                     const viewCat = this._filterValue('category');
-                    if (viewCat !== null && CATEGORY_META[viewCat]) document.getElementById('category').value = viewCat;
+                    if (viewCat !== null && CATEGORY_META[viewCat]) $('category').value = viewCat;
                     this._prefillTags = this.currentFilter === 'tags' ? [...this.tagFilter] : null;
                     this.renderTags();   // reset() 後重建標籤勾選並同步摘要（避免殘留上次編輯的顯示）
                     this._prefillTags = null;
                     const viewGroup = this._filterValue('group');
                     if (viewGroup === REWARD_GROUP_ID) {
-                        document.getElementById('taskReward').checked = true;
+                        $('taskReward').checked = true;
                         this.applyRewardFormMode(true);
                     } else if (viewGroup !== null) {
-                        document.getElementById('taskRecurring').checked = true;
-                        document.getElementById('recurringOptions').style.display = 'block';
-                        document.getElementById('taskGroup').checked = true;
-                        document.getElementById('groupOptions').style.display = 'block';
+                        $('taskRecurring').checked = true;
+                        $('recurringOptions').style.display = 'block';
+                        $('taskGroup').checked = true;
+                        $('groupOptions').style.display = 'block';
                         this.updateWeekdayPickerState();
                         this.updateGroupSelect(null);
-                        const gs = document.getElementById('groupSelect');
+                        const gs = $('groupSelect');
                         gs.value = viewGroup;
                         if (gs.onchange) gs.onchange();
                         // 新任務排在群組最後：日期＝最後一項日期＋週期（而非預設今天，否則前面的任務全會逾期）
@@ -7016,50 +6835,50 @@
                         if (last) {
                             const individual = (active[0].groupCycleMode || 'uniform') === 'individual';
                             const interval = (individual ? last : active[0]).recurring.interval || 1;
-                            document.getElementById('recurringDays').value = interval;
+                            $('recurringDays').value = interval;
                             if (last.date && last.date !== '9999-12-31') {
-                                document.getElementById('taskDate').value = addDaysToDate(last.date, last.recurring.interval || 1);
+                                $('taskDate').value = addDaysToDate(last.date, last.recurring.interval || 1);
                             }
                         }
                     }
                 });
 
                 // 提交任務表單
-                document.getElementById('taskForm').addEventListener('submit', (e) => {
+                $('taskForm').addEventListener('submit', (e) => {
                     e.preventDefault();
                     this.saveTask();
                     closeModal('taskModal');
                 });
 
                 // 預計時間選項
-                document.getElementById('estimatedTime').addEventListener('change', (e) => {
-                    const blockSelectGroup = document.getElementById('blockSelectGroup');
+                $('estimatedTime').addEventListener('change', (e) => {
+                    const blockSelectGroup = $('blockSelectGroup');
                     blockSelectGroup.style.display = e.target.value === '30plus' ? 'block' : 'none';
                 });
 
                 // Block 數量即時試算
                 const updateBlockCalc = () => {
-                    const n = parseInt(document.getElementById('blockSelect').value) || 2;
+                    const n = parseInt($('blockSelect').value) || 2;
                     const mins = n * BLOCK_MINUTES;
-                    document.getElementById('blockTimeCalc').textContent = `= ${mins} 分鐘（${formatDuration(mins)}）`;
+                    $('blockTimeCalc').textContent = `= ${mins} 分鐘（${formatDuration(mins)}）`;
                 };
-                document.getElementById('blockSelect').addEventListener('input', updateBlockCalc);
+                $('blockSelect').addEventListener('input', updateBlockCalc);
 
                 // 遞迴選項
-                document.getElementById('taskIntensity').addEventListener('change', (e) => {
-                    document.getElementById('intensityOptions').style.display = e.target.checked ? 'block' : 'none';
+                $('taskIntensity').addEventListener('change', (e) => {
+                    $('intensityOptions').style.display = e.target.checked ? 'block' : 'none';
                 });
-                document.getElementById('taskReward').addEventListener('change', (e) => this.applyRewardFormMode(e.target.checked));
-                document.getElementById('taskRecurring').addEventListener('change', (e) => {
-                    document.getElementById('recurringOptions').style.display = e.target.checked ? 'block' : 'none';
+                $('taskReward').addEventListener('change', (e) => this.applyRewardFormMode(e.target.checked));
+                $('taskRecurring').addEventListener('change', (e) => {
+                    $('recurringOptions').style.display = e.target.checked ? 'block' : 'none';
                 });
 
                 // 迴圈雙向推算：截止日期 ↔ 重複次數
                 let _recurringCalcLock = false;
                 const getRecurringBase = () => {
-                    const interval = parseInt(document.getElementById('recurringDays').value) || 1;
-                    const weekdays = document.getElementById('taskGroup').checked ? [] : this.getPickedWeekdays();
-                    return { startDate: document.getElementById('taskDate').value, interval, rec: { interval, weekdays } };
+                    const interval = parseInt($('recurringDays').value) || 1;
+                    const weekdays = $('taskGroup').checked ? [] : this.getPickedWeekdays();
+                    return { startDate: $('taskDate').value, interval, rec: { interval, weekdays } };
                 };
                 const daysDiff = (a, b) => {
                     if (!a || !b) return null;
@@ -7069,45 +6888,45 @@
                 const syncUntilDateFromCount = () => {
                     if (_recurringCalcLock) return;
                     const { startDate, rec } = getRecurringBase();
-                    const count = parseInt(document.getElementById('recurringCount').value);
+                    const count = parseInt($('recurringCount').value);
                     if (!startDate || !count || count < 1) return;
                     _recurringCalcLock = true;
-                    document.getElementById('recurringUntilDate').value = advanceRecurDate(startDate, rec, count - 1);
+                    $('recurringUntilDate').value = advanceRecurDate(startDate, rec, count - 1);
                     _recurringCalcLock = false;
                 };
                 const syncCountFromUntilDate = () => {
                     if (_recurringCalcLock) return;
                     const { startDate, rec } = getRecurringBase();
-                    const untilDate = document.getElementById('recurringUntilDate').value;
+                    const untilDate = $('recurringUntilDate').value;
                     if (!startDate || !untilDate) return;
                     const diff = daysDiff(startDate, untilDate);
                     if (diff === null || diff < 0) return;
                     _recurringCalcLock = true;
-                    document.getElementById('recurringCount').value = countRecurUntil(startDate, rec, untilDate);
+                    $('recurringCount').value = countRecurUntil(startDate, rec, untilDate);
                     _recurringCalcLock = false;
                 };
                 const resyncRecurringFields = () => {
-                    if (document.getElementById('recurringCount').value) syncUntilDateFromCount();
-                    else if (document.getElementById('recurringUntilDate').value) syncCountFromUntilDate();
+                    if ($('recurringCount').value) syncUntilDateFromCount();
+                    else if ($('recurringUntilDate').value) syncCountFromUntilDate();
                 };
-                document.getElementById('recurringCount').addEventListener('input', syncUntilDateFromCount);
-                document.getElementById('recurringUntilDate').addEventListener('change', syncCountFromUntilDate);
-                document.getElementById('recurringDays').addEventListener('input', resyncRecurringFields);
-                document.getElementById('taskDate').addEventListener('change', resyncRecurringFields);
+                $('recurringCount').addEventListener('input', syncUntilDateFromCount);
+                $('recurringUntilDate').addEventListener('change', syncCountFromUntilDate);
+                $('recurringDays').addEventListener('input', resyncRecurringFields);
+                $('taskDate').addEventListener('change', resyncRecurringFields);
                 // 每週內重複：點選星期（v8.0.0）；有勾星期且間隔不到 7 天時，自動改成 7（每週）
                 document.querySelectorAll('#recurWeekdays .weekday-chip').forEach(chip => {
                     chip.addEventListener('click', () => {
                         chip.classList.toggle('active');
-                        const daysInput = document.getElementById('recurringDays');
+                        const daysInput = $('recurringDays');
                         if (this.getPickedWeekdays().length && (parseInt(daysInput.value) || 1) < 7) daysInput.value = 7;
                         resyncRecurringFields();
                     });
                 });
-                document.getElementById('taskGroup').addEventListener('change', () => { this.updateWeekdayPickerState(); resyncRecurringFields(); });
+                $('taskGroup').addEventListener('change', () => { this.updateWeekdayPickerState(); resyncRecurringFields(); });
 
                 // 任務群組選項
-                document.getElementById('taskGroup').addEventListener('change', (e) => {
-                    const groupOptions = document.getElementById('groupOptions');
+                $('taskGroup').addEventListener('change', (e) => {
+                    const groupOptions = $('groupOptions');
                     groupOptions.style.display = e.target.checked ? 'block' : 'none';
                     if (e.target.checked) {
                         const currentGroupId = this.currentEditingTask?.groupId || null;
@@ -7116,23 +6935,23 @@
                 });
 
                 // 標籤下拉：勾選時更新摘要
-                document.getElementById('tagCheckboxes').addEventListener('change', () => this.updateTagSummary());
+                $('tagCheckboxes').addEventListener('change', () => this.updateTagSummary());
 
                 // 日期模式選項
-                document.getElementById('dateMode').addEventListener('change', (e) => {
-                    const dateInputGroup = document.getElementById('dateInputGroup');
+                $('dateMode').addEventListener('change', (e) => {
+                    const dateInputGroup = $('dateInputGroup');
                     const dateMode = e.target.value;
 
                     if (dateMode === 'scheduled') {
                         dateInputGroup.style.display = 'block';
-                        const taskDateInput = document.getElementById('taskDate');
+                        const taskDateInput = $('taskDate');
                         if (!taskDateInput.value) {
                             taskDateInput.value = localDateStr();
                         }
                     } else {
                         dateInputGroup.style.display = 'none';
-                        document.getElementById('taskDate').value = '';
-                        document.getElementById('taskTime').value = '';
+                        $('taskDate').value = '';
+                        $('taskTime').value = '';
                     }
                 });
 
@@ -7141,7 +6960,7 @@
 
                 // 表單下拉選單 → 並排按鈕
                 ['dateMode', 'pinned', 'estimatedTime', 'taskType', 'category', 'recurringMode', 'groupCycleMode']
-                    .forEach(id => this.enhanceSegmented(document.getElementById(id)));
+                    .forEach(id => this.enhanceSegmented($(id)));
 
                 // 過濾器
                 document.querySelectorAll('.filter-item').forEach(btn => {
@@ -7197,7 +7016,7 @@
                         else this.openCatalogModal(btn.dataset.edit);
                     });
                 });
-                document.getElementById('catalogSaveBtn').addEventListener('click', () => this.saveCatalogModal());
+                $('catalogSaveBtn').addEventListener('click', () => this.saveCatalogModal());
 
                 // 頂部時鐘／日曆視圖 tab（v8.0.2）
                 document.querySelectorAll('.view-tab').forEach(btn => {
@@ -7205,7 +7024,7 @@
                 });
 
                 // 統一 dragover 監聽器（只綁定一次，委派處理所有視圖的拖曳重定位）
-                const taskListEl = document.getElementById('taskList');
+                const taskListEl = $('taskList');
                 taskListEl.addEventListener('dragover', (e) => {
                     const draggingEl = document.querySelector('.task-item.dragging');
                     if (!draggingEl) return;
@@ -7234,8 +7053,6 @@
                 document.addEventListener('drop', (e) => {
                     const dragSub = document.querySelector('.task-item.subtask.dragging');
                     if (dragSub) { this.dropSubtask(dragSub); return; }
-                    const dragInter = document.querySelector('.task-item.interleaved.dragging');
-                    if (dragInter) { this.dropInterleaved(dragInter); return; }
                     const canDrop = this.sortMode === 'drag' || this.currentFilter.startsWith('group:');
                     const isSectionView = this.currentFilter === 'all';
 
@@ -7296,8 +7113,7 @@
                             }
                         }
                         this.saveTaskOrder();
-                        // 有穿插卡時一律重繪，讓穿插任務跟著 block 任務重新排列
-                        if (sectionChanged || document.querySelector('#taskList .task-item.interleaved')) this.updateUI();
+                        if (sectionChanged) this.updateUI();
                     } else if (canDrop) {
                         this.saveTaskOrder();
                     }
@@ -7311,7 +7127,7 @@
             // 收合側欄（手機：關閉 overlay；桌面：收合並記住狀態），供側欄內按鈕與選擇視圖/分類後共用
             closeSidebarOverlay() {
                 const sidebar = document.querySelector('.sidebar');
-                const menuToggleBtn = document.getElementById('menuToggleBtn');
+                const menuToggleBtn = $('menuToggleBtn');
                 if (!sidebar) return;
 
                 if (window.innerWidth <= 768) {
@@ -7325,36 +7141,36 @@
             }
 
             openModal(modalId, title = '') {
-                const modal = document.getElementById(modalId);
+                const modal = $(modalId);
                 modal.classList.add('active');
                 if (modalId === 'taskModal') this.setGcalFormLock(null);
                 if (title) {
-                    document.getElementById('modalTitle').textContent = title;
+                    $('modalTitle').textContent = title;
                 }
             }
 
             // 任務表單的獎勵任務模式（v8.1.0）：勾選後隱藏日期、釘選、迴圈／群組（存檔時固定為不限期、無迴圈、獎勵群組）
             applyRewardFormMode(on) {
-                document.getElementById('rewardOptions').style.display = on ? 'block' : 'none';
+                $('rewardOptions').style.display = on ? 'block' : 'none';
                 ['dateMode', 'pinned', 'taskRecurring'].forEach(id => {
-                    const grp = document.getElementById(id).closest('.form-group');
+                    const grp = $(id).closest('.form-group');
                     if (grp) grp.style.display = on ? 'none' : '';
                 });
-                const rec = document.getElementById('taskRecurring');
+                const rec = $('taskRecurring');
                 if (on) {
                     rec.checked = false;
-                    document.getElementById('taskGroup').checked = false;
-                    document.getElementById('groupOptions').style.display = 'none';
+                    $('taskGroup').checked = false;
+                    $('groupOptions').style.display = 'none';
                 }
-                document.getElementById('recurringOptions').style.display = !on && rec.checked ? 'block' : 'none';
+                $('recurringOptions').style.display = !on && rec.checked ? 'block' : 'none';
             }
 
             // 任務表單的日曆唯讀狀態：task 為日曆活動時鎖住名稱／備註／日期／時刻／預計時間／迴圈／群組並顯示提示
             setGcalFormLock(task) {
                 const locked = isGcalTask(task);
-                const notice = document.getElementById('gcalLockNotice');
+                const notice = $('gcalLockNotice');
                 if (notice) notice.style.display = locked ? '' : 'none';
-                const link = document.getElementById('gcalLockLink');
+                const link = $('gcalLockLink');
                 if (link) {
                     const url = locked && /^https:\/\//.test(task.gcal.link || '') ? task.gcal.link : '';
                     link.style.display = url ? '' : 'none';
@@ -7362,7 +7178,7 @@
                 }
                 ['taskTitle', 'taskDescription', 'dateMode', 'taskDate', 'taskTime', 'estimatedTime', 'blockSelect', 'taskRecurring', 'taskGroup', 'taskReward']
                     .forEach(id => {
-                        const el = document.getElementById(id);
+                        const el = $(id);
                         if (!el) return;
                         el.disabled = locked;
                         // 整個欄位（含快捷日期鈕、分段按鈕）變淡且不能點
@@ -7378,15 +7194,15 @@
                 this.openModal('taskModal', '編輯任務');
 
                 const task = this.currentEditingTask;
-                document.getElementById('taskTitle').value = task.title;
-                document.getElementById('taskDescription').value = task.description || '';
+                $('taskTitle').value = task.title;
+                $('taskDescription').value = task.description || '';
                 const _v = task.variants || {};
-                document.getElementById('taskIntensity').checked = !!task.intensityEnabled;
-                document.getElementById('intensityOptions').style.display = task.intensityEnabled ? 'block' : 'none';
-                document.getElementById('variantMinTitle').value = (_v.min && _v.min.title) || '';
-                document.getElementById('variantMinDesc').value = (_v.min && _v.min.description) || '';
-                document.getElementById('variantHighTitle').value = (_v.high && _v.high.title) || '';
-                document.getElementById('variantHighDesc').value = (_v.high && _v.high.description) || '';
+                $('taskIntensity').checked = !!task.intensityEnabled;
+                $('intensityOptions').style.display = task.intensityEnabled ? 'block' : 'none';
+                $('variantMinTitle').value = (_v.min && _v.min.title) || '';
+                $('variantMinDesc').value = (_v.min && _v.min.description) || '';
+                $('variantHighTitle').value = (_v.high && _v.high.title) || '';
+                $('variantHighDesc').value = (_v.high && _v.high.description) || '';
 
                 // 設置日期模式
                 let dateMode = 'scheduled';
@@ -7395,72 +7211,72 @@
                 } else if (task.date === '9999-12-31') {
                     dateMode = 'unlimited';
                 }
-                document.getElementById('dateMode').value = dateMode;
-                document.getElementById('taskDate').value = task.date || '';
-                document.getElementById('taskTime').value = task.time || '';
-                document.getElementById('dateInputGroup').style.display = dateMode === 'scheduled' ? 'block' : 'none';
+                $('dateMode').value = dateMode;
+                $('taskDate').value = task.date || '';
+                $('taskTime').value = task.time || '';
+                $('dateInputGroup').style.display = dateMode === 'scheduled' ? 'block' : 'none';
 
                 // 設置釘選狀態
-                document.getElementById('pinned').value = task.pinned || '';
+                $('pinned').value = task.pinned || '';
 
                 // 設置預計時間和 blocks
-                document.getElementById('estimatedTime').value = task.estimatedTime;
+                $('estimatedTime').value = task.estimatedTime;
 
                 // 設置任務類型
                 const taskTypeVal = normTaskType(task.taskType);
-                document.getElementById('taskType').value = taskTypeVal;
-                const blockSelectGroup = document.getElementById('blockSelectGroup');
+                $('taskType').value = taskTypeVal;
+                const blockSelectGroup = $('blockSelectGroup');
                 if (task.estimatedTime === '30plus') {
                     blockSelectGroup.style.display = 'block';
                     if (task.blocks) {
-                        document.getElementById('blockSelect').value = task.blocks;
-                        document.getElementById('blockSelect').dispatchEvent(new Event('input'));
+                        $('blockSelect').value = task.blocks;
+                        $('blockSelect').dispatchEvent(new Event('input'));
                     }
                 } else {
                     blockSelectGroup.style.display = 'none';
                 }
 
-                document.getElementById('category').value = task.category;
+                $('category').value = task.category;
 
-                document.getElementById('taskRecurring').checked = task.recurring && task.recurring.enabled;
-                document.getElementById('recurringOptions').style.display = task.recurring && task.recurring.enabled ? 'block' : 'none';
+                $('taskRecurring').checked = task.recurring && task.recurring.enabled;
+                $('recurringOptions').style.display = task.recurring && task.recurring.enabled ? 'block' : 'none';
                 if (task.recurring) {
-                    document.getElementById('recurringDays').value = task.recurring.interval || 1;
-                    document.getElementById('recurringUntilDate').value = task.recurring.untilDate || '';
-                    document.getElementById('recurringCount').value = task.recurring.repeatCount || '';
+                    $('recurringDays').value = task.recurring.interval || 1;
+                    $('recurringUntilDate').value = task.recurring.untilDate || '';
+                    $('recurringCount').value = task.recurring.repeatCount || '';
                     this.setPickedWeekdays(recurWeekdays(task.recurring));
                 } else {
                     this.setPickedWeekdays([]);
                 }
-                document.getElementById('recurringMode').value = getRecurMode(task);
+                $('recurringMode').value = getRecurMode(task);
 
-                document.getElementById('taskGroup').checked = !!task.groupId;
-                document.getElementById('groupOptions').style.display = task.groupId ? 'block' : 'none';
+                $('taskGroup').checked = !!task.groupId;
+                $('groupOptions').style.display = task.groupId ? 'block' : 'none';
                 this.updateWeekdayPickerState();
 
                 // 更新群組選擇
                 this.updateGroupSelect(task.groupId);
                 // 獎勵任務（v8.1.0）
-                document.getElementById('taskReward').checked = isRewardTask(task);
-                document.getElementById('rewardWeightInput').value = rewardWeight(task);
+                $('taskReward').checked = isRewardTask(task);
+                $('rewardWeightInput').value = rewardWeight(task);
                 this.applyRewardFormMode(isRewardTask(task));
 
-                document.getElementById('actualTimeGroup').style.display = 'block';
-                document.getElementById('actualTime').value = task.actualTime || '';
+                $('actualTimeGroup').style.display = 'block';
+                $('actualTime').value = task.actualTime || '';
 
                 // 顯示下一步建議欄位（如果有實際時間或已完成）
                 if (task.actualTime || task.completed) {
-                    document.getElementById('nextStepNotesGroup').style.display = 'block';
-                    document.getElementById('editNextStepNotes').value = task.nextStepNotes || '';
+                    $('nextStepNotesGroup').style.display = 'block';
+                    $('editNextStepNotes').value = task.nextStepNotes || '';
                 } else {
-                    document.getElementById('nextStepNotesGroup').style.display = 'none';
+                    $('nextStepNotesGroup').style.display = 'none';
                 }
 
                 this.renderTags();
 
                 // 複製按鈕
-                document.getElementById('duplicateTaskBtn').style.display = 'block';
-                document.getElementById('duplicateTaskBtn').onclick = () => {
+                $('duplicateTaskBtn').style.display = 'block';
+                $('duplicateTaskBtn').onclick = () => {
                     this.duplicateTask(taskId);
                     closeModal('taskModal');
                     this.showNotification('✅ 任務已複製');
@@ -7469,8 +7285,8 @@
                 this.setGcalFormLock(task);
 
                 // 刪除按鈕（日曆活動不能在 TDM 刪除）
-                document.getElementById('deleteTaskBtn').style.display = isGcalTask(task) ? 'none' : 'block';
-                document.getElementById('deleteTaskBtn').onclick = () => {
+                $('deleteTaskBtn').style.display = isGcalTask(task) ? 'none' : 'block';
+                $('deleteTaskBtn').onclick = () => {
                     if (confirm('確定要刪除此任務嗎？')) {
                         this.deleteTask(taskId);
                         this.updateUI();
@@ -7481,9 +7297,9 @@
             }
 
             updateGroupSelect(currentGroupId) {
-                const groupSelect = document.getElementById('groupSelect');
-                const newGroupNameGroup = document.getElementById('newGroupNameGroup');
-                const groupOrderDisplay = document.getElementById('groupOrderDisplay');
+                const groupSelect = $('groupSelect');
+                const newGroupNameGroup = $('newGroupNameGroup');
+                const groupOrderDisplay = $('groupOrderDisplay');
 
                 // 所有現有群組（含編輯視窗新增、尚無任務的群組），依自訂順序
                 const groups = this.allGroupIds();
@@ -7502,8 +7318,8 @@
 
                 // 週期／下次日期模式下拉：沿用群組第一個任務的設定；新群組只重設週期，保留使用者已選的下次日期模式
                 const setGroupModes = (first) => {
-                    document.getElementById('groupCycleMode').value = first?.groupCycleMode || 'uniform';
-                    if (first) document.getElementById('recurringMode').value = getRecurMode(first);
+                    $('groupCycleMode').value = first?.groupCycleMode || 'uniform';
+                    if (first) $('recurringMode').value = getRecurMode(first);
                 };
 
                 // 監聽選擇變化
@@ -7545,20 +7361,20 @@
                 this.pendingCompleteTask = { taskId, originalState };
 
                 // 設置預計時間提示
-                const estimateTimeHint = document.getElementById('estimateTimeHint');
+                const estimateTimeHint = $('estimateTimeHint');
                 const estimateTime = getTaskPlannedMinutes(task);
 
                 estimateTimeHint.textContent = `預計時間：${estimateTime} 分鐘`;
 
                 // 初始化輸入框
-                document.getElementById('completeTimeInput').value = '';
+                $('completeTimeInput').value = '';
                 // 本次產出和下一步建議（v8.1.0）：block 任務必填（日曆活動除外），填完才進入獎勵
                 const needOut = countsAsBlock(task) && !isGcalTask(task);
                 this._setupOutputField('nextStepNotes', 'nextStepLabel', 'nextStepHint', needOut, task.nextStepNotes);
-                document.getElementById('completeTimeInput').focus();
+                $('completeTimeInput').focus();
 
                 // 設置按鈕事件
-                document.getElementById('useEstimateBtn').onclick = () => {
+                $('useEstimateBtn').onclick = () => {
                     const out = this._takeOutput('nextStepNotes', 'nextStepHint', needOut);
                     if (out === null) return;
                     this.pendingCompleteTask = null;
@@ -7566,8 +7382,8 @@
                     this.completeTaskWithTime(taskId, estimateTime, out);
                 };
 
-                document.getElementById('confirmCompleteBtn').onclick = () => {
-                    const actualTime = document.getElementById('completeTimeInput').value.trim();
+                $('confirmCompleteBtn').onclick = () => {
+                    const actualTime = $('completeTimeInput').value.trim();
                     const time = actualTime ? parseInt(actualTime) : estimateTime;   // 未填寫時使用預計時間
                     if (isNaN(time) || time < 0) {
                         alert('請輸入有效的時間（正整數）');
@@ -7584,7 +7400,7 @@
                 bindEnterToClick('completeTimeInput', 'confirmCompleteBtn');
 
                 // 點擊背景視為取消，與「取消」按鈕行為一致（恢復任務未完成狀態）
-                const originalModal = document.getElementById('completeTimeModal');
+                const originalModal = $('completeTimeModal');
                 originalModal.onclick = (e) => {
                     if (e.target === originalModal) {
                         this.cancelCompleteTime();
@@ -7595,7 +7411,7 @@
             }
 
             completeTaskWithTime(taskId, actualTime, output = null) {
-                const nextStepNotes = output ?? (document.getElementById('nextStepNotes')?.value?.trim() || '');
+                const nextStepNotes = output ?? ($('nextStepNotes')?.value?.trim() || '');
                 const task = this.getTaskById(taskId);
                 const timeBalance = this.calcTimeBalance(task, actualTime);
 
@@ -7626,11 +7442,11 @@
                 if (!task) return;
                 const totalBlocks = task.blocks;
 
-                document.getElementById('blockTimeModalTitle').textContent = `Block ${newCompleted}/${totalBlocks} 完成！`;
-                document.getElementById('blockTimeModalHint').textContent = `本段預計：${BLOCK_MINUTES} 分鐘（25 分鐘專注＋5 分鐘獎勵）`;
-                document.getElementById('blockTimeInput').value = '';
-                document.getElementById('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${BLOCK_MINUTES}分)`;
-                document.getElementById('blockTimeModal').onclick = null;
+                $('blockTimeModalTitle').textContent = `Block ${newCompleted}/${totalBlocks} 完成！`;
+                $('blockTimeModalHint').textContent = `本段預計：${BLOCK_MINUTES} 分鐘（25 分鐘專注＋5 分鐘獎勵）`;
+                $('blockTimeInput').value = '';
+                $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${BLOCK_MINUTES}分)`;
+                $('blockTimeModal').onclick = null;
                 const needOut = !isGcalTask(task);
                 this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, task.nextStepNotes);
 
@@ -7665,9 +7481,9 @@
                 // 產出存到該任務，標上第幾段，與前幾段串接
                 const updatesNotes = text => this._saveOutputToTask(this.getTaskById(taskId), text, `【Block ${newCompleted}/${totalBlocks}】`);
 
-                document.getElementById('blockTimeUseEstimateBtn').onclick = () => confirmBlock(BLOCK_MINUTES);
-                document.getElementById('blockTimeConfirmBtn').onclick = () => {
-                    const val = parseInt(document.getElementById('blockTimeInput').value);
+                $('blockTimeUseEstimateBtn').onclick = () => confirmBlock(BLOCK_MINUTES);
+                $('blockTimeConfirmBtn').onclick = () => {
+                    const val = parseInt($('blockTimeInput').value);
                     confirmBlock(isNaN(val) || val < 0 ? BLOCK_MINUTES : val);
                 };
                 bindEnterToClick('blockTimeInput', 'blockTimeConfirmBtn');
@@ -8051,8 +7867,8 @@
             }
 
             _wrLoading(start, end) {
-                document.getElementById('wrTitle').textContent = `🧠 週報：${start.slice(5)}（日）～${end.slice(5)}（六）`;
-                document.getElementById('wrBody').innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-secondary);">⏳ 正在整理上週的紀錄並請 Gemini 分析…</div>';
+                $('wrTitle').textContent = `🧠 週報：${start.slice(5)}（日）～${end.slice(5)}（六）`;
+                $('wrBody').innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-secondary);">⏳ 正在整理上週的紀錄並請 Gemini 分析…</div>';
             }
 
             showWeeklyReport(r) {
@@ -8066,8 +7882,8 @@
                 const periodDist = WR_PERIODS.map(([n, a, b]) => `${n}（${a}–${b} 點）${st.periods[n].count} 個`).join('、');
                 const lateWarn = st.lateNight >= 2 || (st.count && st.lateNight / st.count >= 0.25)
                     ? `<div class="wr-note" style="color:#ffa94d;">⚠️ 有 ${st.lateNight} 個任務在 23:00–05:00 完成，可能是作息混亂或在趕工</div>` : '';
-                document.getElementById('wrTitle').textContent = `🧠 週報：${r.start.slice(5)}（日）～${r.end.slice(5)}（六）`;
-                document.getElementById('wrBody').innerHTML = `
+                $('wrTitle').textContent = `🧠 週報：${r.start.slice(5)}（日）～${r.end.slice(5)}（六）`;
+                $('wrBody').innerHTML = `
                     <div class="sd-grid">
                         <div class="sd-box"><div class="sd-title">完成任務</div><div class="sd-val">${st.count}</div><div class="sd-sub">${st.nonContinuous ? `另有 ${st.nonContinuous} 個非連續` : '計時任務'}</div></div>
                         <div class="sd-box"><div class="sd-title">預估 → 實際</div><div class="sd-val">${st.planned}→${st.actual}</div><div class="sd-sub">分鐘</div></div>
@@ -8084,7 +7900,7 @@
                     <div class="wr-section"><h4>🤖 AI 洞察與建議</h4>
                         ${r.ai ? `<div class="wr-ai">${renderMarkdown(r.ai)}</div>` : `<div class="wr-note">${escapeHtml(r.aiError || '尚未產生')}</div>`}
                         <div class="wr-note">產生時間：${new Date(r.generatedAt).toLocaleString('zh-TW', { hour12: false })}。AI 分析會把上週已完成任務的名稱與時間送到 Google Gemini（免費版內容可能被用於改善產品）。</div></div>`;
-                document.getElementById('wrRegenBtn').onclick = async () => {
+                $('wrRegenBtn').onclick = async () => {
                     if (this._wrBusy) return;
                     this._wrLoading(r.start, r.end);
                     this.showWeeklyReport(await this.generateWeeklyReport(r.start, r.end));
@@ -8094,12 +7910,12 @@
 
             openStatsModal() {
                 this.openModal('statsModal');
-                document.getElementById('openWeeklyReportBtn').onclick = () => { closeModal('statsModal'); this.openWeeklyReport(); };
+                $('openWeeklyReportBtn').onclick = () => { closeModal('statsModal'); this.openWeeklyReport(); };
 
                 const statsPeriodBtns = [
-                    { btn: document.getElementById('todayStatsBtn'), period: 'today' },
-                    { btn: document.getElementById('weekStatsBtn'), period: 'week' },
-                    { btn: document.getElementById('monthStatsBtn'), period: 'month' }
+                    { btn: $('todayStatsBtn'), period: 'today' },
+                    { btn: $('weekStatsBtn'), period: 'week' },
+                    { btn: $('monthStatsBtn'), period: 'month' }
                 ];
                 statsPeriodBtns.forEach(({ btn, period }) => {
                     btn.onclick = () => this.setStatsPeriod(period, statsPeriodBtns);
@@ -8205,12 +8021,12 @@
             // 匯入入口：能選資料夾的瀏覽器先跳視窗讓使用者選來源；否則直接開系統檔案選擇器（本身就會問要從哪個位置選）
             openBackupImport() {
                 if (typeof window.showDirectoryPicker !== 'function') {
-                    document.getElementById('importFileInput').click();
+                    $('importFileInput').click();
                     return;
                 }
                 this._backupFiles = [];
-                document.getElementById('backupListBox').style.display = 'none';
-                document.getElementById('backupLoadBtn').disabled = true;
+                $('backupListBox').style.display = 'none';
+                $('backupLoadBtn').disabled = true;
                 this.openModal('backupImportModal');
             }
 
@@ -8240,17 +8056,17 @@
             _renderBackupList(folderName, files) {
                 const when = ms => {
                     const d = new Date(ms);
-                    return `${localDateStr(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+                    return `${localDateStr(d)} ${localTimeStr(d)}`;
                 };
                 this._backupFiles = files;
-                document.getElementById('backupListSummary').textContent = files.length
+                $('backupListSummary').textContent = files.length
                     ? `資料夾「${folderName}」裡有 ${files.length} 個 .json 檔（新到舊），選一個載入：`
                     : `資料夾「${folderName}」裡沒有 .json 備份檔，請重新選擇資料夾。`;
-                document.getElementById('backupList').innerHTML = files.map((f, i) =>
+                $('backupList').innerHTML = files.map((f, i) =>
                     `<label class="conf-opt"><input type="radio" name="backupFile" value="${i}"${i === 0 ? ' checked' : ''}>` +
                     `<div><b>${escapeHtml(f.name)}</b><br><span class="backup-file-meta">${when(f.lastModified)} · ${Math.max(1, Math.round(f.size / 1024))} KB</span></div></label>`).join('');
-                document.getElementById('backupLoadBtn').disabled = files.length === 0;
-                document.getElementById('backupListBox').style.display = '';
+                $('backupLoadBtn').disabled = files.length === 0;
+                $('backupListBox').style.display = '';
             }
 
             async loadSelectedBackup() {
@@ -8349,20 +8165,20 @@
                         `<div class="conf-kind">${escapeHtml(KIND_TEXT[c.kind] || '')}</div>${fields}${more}</div>`;
                 }).join('');
                 const hidden = conflicts.length > MAX_TASKS ? `<div class="sync-help">…另有 ${conflicts.length - MAX_TASKS} 個衝突任務未列出，處理方式會一併套用。</div>` : '';
-                document.getElementById('conflictTitle').textContent = '⚠️ ' + opts.title;
-                document.getElementById('conflictSummary').textContent =
+                $('conflictTitle').textContent = '⚠️ ' + opts.title;
+                $('conflictSummary').textContent =
                     `有 ${conflicts.length} 個任務在「${L}」和「${R}」兩邊都被修改過、內容不一樣，程式無法自己判斷該留哪一份。請看下面的差異，選一種處理方式。`;
-                document.getElementById('conflictList').innerHTML = rows + hidden;
+                $('conflictList').innerHTML = rows + hidden;
                 const OPTIONS = [
                     ['fields', '🔀 交叉補充（推薦）', '兩邊的修改都盡量保留：各改不同欄位就全部留下；同一欄位兩邊都改時取較晚修改者；一邊刪除、一邊修改時保留任務。'],
                     ['newest', '🆕 完全取新版', '每個衝突任務整筆用「最後修改」的那一份，較舊的整份丟棄。'],
                     ['remote', `☁️ 以${R}為準`, `衝突任務全部用${R}的版本（${L}在這些任務上的修改會丟掉）。`],
                     ['local', `💻 以${L}為準`, `衝突任務全部用${L}的版本（${R}在這些任務上的內容會被覆蓋）。`]
                 ];
-                document.getElementById('conflictOptions').innerHTML = OPTIONS.map(([v, label, desc], i) =>
+                $('conflictOptions').innerHTML = OPTIONS.map(([v, label, desc], i) =>
                     `<label class="conf-opt"><input type="radio" name="conflictMode" value="${v}"${i === 0 ? ' checked' : ''}>` +
                     `<div><b>${escapeHtml(label)}</b><br><span class="dup-note">${escapeHtml(desc)}</span></div></label>`).join('');
-                const modal = document.getElementById('conflictModal');
+                const modal = $('conflictModal');
                 let done = false;
                 const finish = fn => {
                     if (done) return;
@@ -8371,11 +8187,11 @@
                     closeModal('conflictModal');
                     fn();
                 };
-                document.getElementById('conflictApplyBtn').onclick = () => {
+                $('conflictApplyBtn').onclick = () => {
                     const mode = document.querySelector('input[name="conflictMode"]:checked')?.value || 'fields';
                     finish(() => opts.onApply(mode));
                 };
-                document.getElementById('conflictLaterBtn').onclick = () => finish(() => opts.onLater());
+                $('conflictLaterBtn').onclick = () => finish(() => opts.onLater());
                 modal.onclick = e => { if (e.target === modal) finish(() => opts.onLater()); };   // 點視窗外＝稍後再說
                 this.openModal('conflictModal');
             }
@@ -8439,11 +8255,11 @@
             openAiModal() {
                 this.openModal('aiModal');
                 this._aiShowKeySetup(!this._aiKey());
-                if (this._aiKey()) document.getElementById('aiInput').focus();
+                if (this._aiKey()) $('aiInput').focus();
             }
 
             _aiSetMsg(text, cls = '') {
-                const msg = document.getElementById('aiMsg');
+                const msg = $('aiMsg');
                 msg.textContent = text;
                 msg.className = 'sync-msg' + (cls ? ' ' + cls : '');
             }
@@ -8795,8 +8611,8 @@
             }
 
             async runAiParse() {
-                const input = document.getElementById('aiInput');
-                const btn = document.getElementById('aiParseBtn');
+                const input = $('aiInput');
+                const btn = $('aiParseBtn');
                 const text = input.value.trim();
                 if (!text) { this._aiSetMsg('請先描述想新增的任務', 'err'); return; }
                 if (!this._aiKey()) { this._aiShowKeySetup(true); return; }
@@ -8823,7 +8639,7 @@
                 // 下拉選項與「新增／編輯任務」視窗一致（共用 DATE_MODE_OPTIONS 等常數）；選取值由 fill() 依模式填入
                 const opts = (map, label) => Object.keys(map)
                     .map(k => `<option value="${k}">${escapeHtml(label(map[k]))}</option>`).join('');
-                const box = document.getElementById('aiPreview');
+                const box = $('aiPreview');
                 box.innerHTML = drafts.map((d, i) => {
                     const rec = d.recurring;
                     const recText = rec ? `🔁 每${rec.interval}天${rec.repeatCount ? ` 共${rec.repeatCount}次` : ''}${rec.untilDate ? ` 至 ${rec.untilDate}` : ''}` : '';
@@ -8905,7 +8721,7 @@
             }
 
             _aiUpdateAddBtn() {
-                const btn = document.getElementById('aiAddSelectedBtn');
+                const btn = $('aiAddSelectedBtn');
                 let add = 0, upd = 0;
                 document.querySelectorAll('#aiPreview .ai-card').forEach(card => {
                     if (!card.querySelector('.ai-f-on').checked) return;
@@ -9011,8 +8827,8 @@
                 this.saveToStorage();
                 this.updateUI();
                 this.showNotification(updated ? `✨ 已新增 ${taskDatas.length} 項、更新 ${updated} 項任務` : `✨ 已加入 ${taskDatas.length} 項任務`);
-                document.getElementById('aiInput').value = '';
-                document.getElementById('aiPreview').innerHTML = '';
+                $('aiInput').value = '';
+                $('aiPreview').innerHTML = '';
                 this.aiDrafts = [];
                 this._aiUpdateAddBtn();
                 this._aiSetMsg('');
@@ -9144,10 +8960,10 @@
 
                 // 若區間內有逾期重新安排的損失記錄，即使沒有已完成任務，仍須往下渲染每日趨勢圖
                 if (stats.tasks.length === 0 && nonContinuousTasks.length === 0 && !hasOverdueLossInRange) {
-                    document.getElementById('statsTable').innerHTML = '<div style="text-align: center; color: var(--text-secondary); padding: 20px;">暫無完成任務</div>';
-                    document.getElementById('nonContinuousCount').textContent = '';
-                    document.getElementById('categoryBreakdown').innerHTML = '';
-                    document.getElementById('dailyTrendChart').innerHTML = '';
+                    $('statsTable').innerHTML = '<div style="text-align: center; color: var(--text-secondary); padding: 20px;">暫無完成任務</div>';
+                    $('nonContinuousCount').textContent = '';
+                    $('categoryBreakdown').innerHTML = '';
+                    $('dailyTrendChart').innerHTML = '';
                     return;
                 }
 
@@ -9193,7 +9009,7 @@
 
             // 耗時控制／計畫安排摘要（v8.2.0）
             _renderStatsDefs(stats) {
-                const el = document.getElementById('statsDefs');
+                const el = $('statsDefs');
                 if (!el) return;
                 if (!stats.tasks.length) { el.innerHTML = ''; return; }
                 const sum = (kind) => stats.tasks.filter(t => t.timeCtl && t.timeCtl.kind === kind).reduce((a, t) => a + t.timeCtl.minutes, 0);
@@ -9217,15 +9033,15 @@
             }
 
             _renderStatsSummary(stats, totalTimeBalance) {
-                document.getElementById('totalPlanned').textContent = stats.plannedTime + '分';
-                document.getElementById('totalActual').textContent = stats.actualTime + '分';
-                document.getElementById('totalDiff').textContent = `${totalTimeBalance > 0 ? '+' : ''}${totalTimeBalance}分`;
+                $('totalPlanned').textContent = stats.plannedTime + '分';
+                $('totalActual').textContent = stats.actualTime + '分';
+                $('totalDiff').textContent = `${totalTimeBalance > 0 ? '+' : ''}${totalTimeBalance}分`;
             }
 
             // 逐任務時間收支表：僅「今天」模式呈現（本週／本月不建立即丟的字串）
             _renderStatsTable(stats, nonContinuousTasks, period) {
-                const statsTable = document.getElementById('statsTable');
-                const ncEl = document.getElementById('nonContinuousCount');
+                const statsTable = $('statsTable');
+                const ncEl = $('nonContinuousCount');
                 if (period !== 'today') {
                     statsTable.innerHTML = '';
                     ncEl.textContent = '';
@@ -9281,7 +9097,7 @@
                     byCategory[t.category].count++;
                 });
 
-                const catEl = document.getElementById('categoryBreakdown');
+                const catEl = $('categoryBreakdown');
                 const catKeys = Object.keys(byCategory);
                 if (catKeys.length >= 2) {
                     let catHtml = `<div style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:8px;">分類分析</div>
@@ -9306,7 +9122,7 @@
 
             // 每日趨勢圖（本週／本月模式）：預定時間／實際時間折線圖，日期名稱融入當日提前/準時/超時 emoji
             _renderDailyTrend(stats, period, startDateStr) {
-                const trendEl = document.getElementById('dailyTrendChart');
+                const trendEl = $('dailyTrendChart');
                 if (period === 'week' || period === 'month') {
                     const dayStats = {};
                     const dayOf = key => (dayStats[key] ??= { actual: 0, planned: 0, balance: 0, hasAhead: false });
@@ -9451,74 +9267,74 @@
             }
 
             saveTask() {
-                const title = document.getElementById('taskTitle').value.trim();
+                const title = $('taskTitle').value.trim();
                 if (!title) {
                     alert('請輸入任務名稱');
                     return;
                 }
 
                 // 處理日期
-                const dateMode = document.getElementById('dateMode').value;
+                const dateMode = $('dateMode').value;
                 let date = '';
                 if (dateMode === 'scheduled') {
-                    date = document.getElementById('taskDate').value;
+                    date = $('taskDate').value;
                 } else if (dateMode === 'unlimited') {
                     date = '9999-12-31'; // 標記為不限期
                 }
                 // 未排程 (unscheduled) 時 date 保持為空字符串
 
                 // 當天時刻（僅具體日期適用）
-                const time = (dateMode === 'scheduled') ? (document.getElementById('taskTime').value || null) : null;
+                const time = (dateMode === 'scheduled') ? ($('taskTime').value || null) : null;
 
-                const estimatedTime = document.getElementById('estimatedTime').value;
+                const estimatedTime = $('estimatedTime').value;
                 let blocks = null;
                 if (estimatedTime === '30plus') {
-                    blocks = parseInt(document.getElementById('blockSelect').value);
+                    blocks = parseInt($('blockSelect').value);
                 }
 
                 const taskData = {
                     title,
-                    description: document.getElementById('taskDescription').value.trim(),
+                    description: $('taskDescription').value.trim(),
                     date,
                     time,
                     estimatedTime,
                     blocks,
                     completedBlocks: 0,
                     blockTimes: [],
-                    category: document.getElementById('category').value,
-                    taskType: document.getElementById('taskType').value || 'goal',
+                    category: $('category').value,
+                    taskType: $('taskType').value || 'goal',
                     tags: Array.from(document.querySelectorAll('.tag-checkbox:checked')).map(el => el.value),
                     recurring: null,
                     groupId: null,
                     groupOrder: null,
-                    actualTime: document.getElementById('actualTime').value ? parseInt(document.getElementById('actualTime').value) : null,
+                    actualTime: $('actualTime').value ? parseInt($('actualTime').value) : null,
                     nextStepNotes: null,
-                    pinned: document.getElementById('pinned').value || null,
-                    intensityEnabled: document.getElementById('taskIntensity').checked,
+                    pinned: $('pinned').value || null,
+                    intensityEnabled: $('taskIntensity').checked,
                     variants: {
-                        min: { title: document.getElementById('variantMinTitle').value.trim(), description: document.getElementById('variantMinDesc').value.trim() },
-                        high: { title: document.getElementById('variantHighTitle').value.trim(), description: document.getElementById('variantHighDesc').value.trim() }
+                        min: { title: $('variantMinTitle').value.trim(), description: $('variantMinDesc').value.trim() },
+                        high: { title: $('variantHighTitle').value.trim(), description: $('variantHighDesc').value.trim() }
                     }
                 };
 
-                if (document.getElementById('taskRecurring').checked) {
+                if ($('taskRecurring').checked) {
                     // 保留既有 recurring 的其他欄位（尤其 completedCount），只覆寫表單控制的三項
                     // anchorDate＝「依原定排程」的基準日：表單儲存的日期即為新的排程基準（重新安排到今天、拖曳不會改它）
                     const prevRec = this.currentEditingTask?.recurring || {};
                     taskData.recurring = {
                         ...prevRec,
                         enabled: true,
-                        interval: parseInt(document.getElementById('recurringDays').value),
-                        untilDate: document.getElementById('recurringUntilDate').value || null,
-                        repeatCount: parseInt(document.getElementById('recurringCount').value) || null,
-                        mode: document.getElementById('recurringMode').value === 'auto' ? 'auto' : 'fixed',
+                        interval: parseInt($('recurringDays').value),
+                        untilDate: $('recurringUntilDate').value || null,
+                        repeatCount: parseInt($('recurringCount').value) || null,
+                        mode: $('recurringMode').value === 'auto' ? 'auto' : 'fixed',
                         anchorDate: (date && date !== '9999-12-31') ? date : null,
-                        weekdays: (!document.getElementById('taskGroup').checked && this.getPickedWeekdays().length) ? this.getPickedWeekdays() : null
+                        weekdays: (!$('taskGroup').checked && this.getPickedWeekdays().length) ? this.getPickedWeekdays() : null
                     };
                 }
 
-                if (document.getElementById('taskGroup').checked) {
-                    const groupSelect = document.getElementById('groupSelect').value;
+                if ($('taskGroup').checked) {
+                    const groupSelect = $('groupSelect').value;
                     let groupId;
                     let groupName;
 
@@ -9528,7 +9344,7 @@
                         groupName = this.groupDisplayName(groupId);
                     } else {
                         // 建立新群組
-                        groupName = document.getElementById('newGroupName').value.trim();
+                        groupName = $('newGroupName').value.trim();
                         groupId = groupName;
                         if (!groupName) {
                             alert('請輸入群組名稱或選擇既有群組');
@@ -9542,7 +9358,7 @@
 
                     taskData.groupId = groupId;
                     taskData.groupName = groupName;
-                    taskData.groupCycleMode = document.getElementById('groupCycleMode').value || 'uniform';
+                    taskData.groupCycleMode = $('groupCycleMode').value || 'uniform';
                     // 編輯既有任務且群組未更換時，保留原本的 groupOrder；其餘情況排到最後
                     if (this.currentEditingTask && this.currentEditingTask.groupId === groupId) {
                         taskData.groupOrder = this.currentEditingTask.groupOrder;
@@ -9552,13 +9368,13 @@
                 }
 
                 // 獎勵任務（v8.1.0）：放進內建「🎁 獎勵任務」群組，不限期、無迴圈、無時刻
-                if (document.getElementById('taskReward').checked && !isGcalTask(this.currentEditingTask)) {
+                if ($('taskReward').checked && !isGcalTask(this.currentEditingTask)) {
                     const editing = this.currentEditingTask;
                     Object.assign(taskData, {
                         date: '9999-12-31', time: null, recurring: null, pinned: null,
                         groupId: REWARD_GROUP_ID, groupName: REWARD_GROUP_NAME,
                         groupOrder: editing && editing.groupId === REWARD_GROUP_ID ? editing.groupOrder : this.nextGroupOrder(REWARD_GROUP_ID, editing?.id),
-                        rewardWeight: rewardWeight({ rewardWeight: document.getElementById('rewardWeightInput').value })
+                        rewardWeight: rewardWeight({ rewardWeight: $('rewardWeightInput').value })
                     });
                     delete taskData.groupCycleMode;
                 } else if (this.currentEditingTask && isRewardTask(this.currentEditingTask)) {
@@ -9588,8 +9404,8 @@
 
                     // 保留或更新「下一步建議」
                     // 以外層群組是否顯示判斷（textarea 本身永遠不隱藏；隱藏時其值可能是上一個編輯任務留下的）
-                    if (document.getElementById('nextStepNotesGroup').style.display !== 'none') {
-                        taskData.nextStepNotes = document.getElementById('editNextStepNotes').value.trim() || null;
+                    if ($('nextStepNotesGroup').style.display !== 'none') {
+                        taskData.nextStepNotes = $('editNextStepNotes').value.trim() || null;
                     } else {
                         taskData.nextStepNotes = this.currentEditingTask.nextStepNotes || null;
                     }
@@ -9705,10 +9521,6 @@
                     .sort((a, b) => (a.groupOrder ?? 999) - (b.groupOrder ?? 999));
             }
 
-            isGroupPaused(groupId) {
-                return this._pausableGroupTasks(groupId).some(t => t.paused);
-            }
-
             setRecurringPaused(scope, id, paused) {
                 const today = localDateStr();
                 if (scope === 'group') {
@@ -9753,7 +9565,7 @@
             }
 
             renderGroupPauseBar() {
-                const bar = document.getElementById('groupPauseBar');
+                const bar = $('groupPauseBar');
                 if (!bar) return;
                 const groupId = this._filterValue('group');
                 if (groupId === REWARD_GROUP_ID) {
@@ -9774,10 +9586,10 @@
             }
 
             renderGroups() {
-                const container = document.getElementById('groupContainer');
+                const container = $('groupContainer');
                 if (!container) return;
 
-                const filterList = document.getElementById('groupFilterList');
+                const filterList = $('groupFilterList');
                 filterList.innerHTML = '';
 
                 // 區塊永遠顯示（標題右側有 ＋），沒有群組時顯示提示
@@ -9813,7 +9625,7 @@
         let app;
 
         function closeModal(modalId) {
-            const modal = document.getElementById(modalId);
+            const modal = $(modalId);
             modal.classList.remove('active');
         }
 
