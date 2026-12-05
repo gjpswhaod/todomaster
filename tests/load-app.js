@@ -49,7 +49,8 @@ const EXPORTS = [
     'detectConflicts', 'mergeFieldValue', 'mergeTaskFields', 'resolveConflictTask', 'mergeStates',
     'encodeSetupPayload', 'decodeSetupPayload',
     'REWARD_GROUP_ID', 'REWARD_BANK_MAX', 'isRewardTask', 'countsAsBlock', 'rewardUnitsDone', 'rewardWeight',
-    'pickWeighted', 'normalizeRewardState', 'rewardBankTotal', 'appendNote'
+    'pickWeighted', 'normalizeRewardState', 'rewardBankTotal', 'appendNote',
+    'timeControlOf', 'planStatusOf', 'timeBalanceOf', 'weekRangeFor', 'buildWeeklyStats', 'applyCatalogToTasks', 'countsAsMini'
 ];
 
 function loadApp() {

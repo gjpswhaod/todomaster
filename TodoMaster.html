@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.1.0 -任務管理工具</title>
+    <title>TodoMaster v8.2.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -804,6 +804,34 @@
         .catalog-handle { cursor: grab; touch-action: none; user-select: none; padding: 4px 2px; color: var(--text-secondary); flex: none; }
         .catalog-section { margin-bottom: 8px; }
         .catalog-add { margin-top: 2px; }
+        /* v8.2.0 時間統計摘要／AI 週報／批次選取 */
+        .sd-head { font-size: 0.85rem; color: var(--text-secondary); margin: 4px 0 6px; }
+        .sd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
+        .sd-box { background: var(--bg-tertiary); border-radius: 6px; padding: 8px; text-align: center; }
+        .sd-title { font-size: 0.8rem; color: var(--text-secondary); }
+        .sd-val { font-size: 1.1rem; font-weight: 600; margin: 2px 0; }
+        .sd-sub { font-size: 0.72rem; color: var(--text-secondary); }
+        .wr-section { margin-bottom: 14px; }
+        .wr-section h4 { margin: 0 0 6px; font-size: 0.95rem; }
+        .wr-section ul { margin: 0; padding-left: 20px; font-size: 0.88rem; }
+        .wr-ai { background: var(--bg-tertiary); border-radius: 6px; padding: 10px 12px; font-size: 0.9rem; line-height: 1.6; }
+        .wr-ai h3 { font-size: 0.95rem; margin: 8px 0 4px; }
+        .wr-ai ul, .wr-ai ol { padding-left: 20px; margin: 4px 0; }
+        .wr-note { font-size: 0.78rem; color: var(--text-secondary); margin-top: 6px; }
+        .task-select { width: 20px; height: 20px; accent-color: var(--accent-primary); flex-shrink: 0; cursor: pointer; }
+        body.select-mode .task-item:not(.subtask) .task-checkbox { display: none; }
+        body.select-mode .task-item.selected { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+        body.select-mode .task-item.unselectable { opacity: 0.45; }
+        #batchBar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 900; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center;
+            background: var(--bg-secondary); border: 1px solid var(--accent-primary); border-radius: 10px; padding: 8px 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); max-width: calc(100vw - 24px); }
+        #batchBar[hidden] { display: none; }
+        @media (max-width: 768px) { #batchBar { left: 8px; right: 8px; bottom: 8px; transform: none; max-width: none; gap: 6px; padding: 8px; } }
+        .batch-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+        .batch-row > label { min-width: 72px; font-size: 0.88rem; color: var(--text-secondary); }
+        .batch-row select, .batch-row input { flex: 1; min-width: 120px; }
+        .batch-tag { border: 1px dashed var(--text-secondary); border-radius: 12px; padding: 2px 10px; font-size: 0.82rem; background: none; color: var(--text-primary); cursor: pointer; }
+        .batch-tag.add { border-style: solid; border-color: #51cf66; color: #51cf66; }
+        .batch-tag.remove { border-style: solid; border-color: #ff6b6b; color: #ff6b6b; text-decoration: line-through; }
         .catalog-empty { color: var(--text-secondary); font-size: 0.85em; margin-bottom: 6px; }
         #catalogBody { max-height: 60vh; overflow-y: auto; }
 
@@ -1438,7 +1466,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.1.0';
+        const APP_VERSION = 'v8.2.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1468,6 +1496,11 @@
         function countsAsBlock(task) {
             return !!task && !isRewardTask(task) && (task.estimatedTime === '30min' || task.estimatedTime === '30plus');
         }
+        // 10 分鐘任務（v8.2.0）＝1/3 個 block：湊滿 3 個給一次小獎勵，不算進大獎勵進度；日曆活動、獎勵任務不算
+        const MINI_PER_REWARD = 3;
+        function countsAsMini(task) {
+            return !!task && !isRewardTask(task) && !task.gcal && task.estimatedTime === '10min';
+        }
         // 這個任務目前「完成了幾段」：多 blocks＝已完成段數（整個勾完＝全部），其餘＝勾完算 1。與 task.rewardUnits（已領過幾段）比較，取消再勾不會重複給
         function rewardUnitsDone(task) {
             if (task.estimatedTime === '30plus' && task.blocks > 1) return Math.max(task.completedBlocks || 0, task.completed ? task.blocks : 0);
@@ -1491,7 +1524,9 @@
             const src = s && typeof s === 'object' ? s : {};
             const bank = Array.isArray(src.bank) ? src.bank.map(Number).filter(m => m === REWARD_SMALL_MIN || m === REWARD_BIG_MIN) : [];
             const int = v => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
-            return { progress: Math.min(REWARD_BIG_EVERY - 1, int(src.progress)), bank, day: typeof src.day === 'string' ? src.day : '', dayCount: int(src.dayCount), total: int(src.total) };
+            // mini（v8.2.0）：還沒湊滿的 10 分鐘任務 [{ id, title }]
+            const mini = Array.isArray(src.mini) ? src.mini.filter(m => m && typeof m.id === 'string').map(m => ({ id: m.id, title: String(m.title || '') })).slice(-(MINI_PER_REWARD - 1)) : [];
+            return { progress: Math.min(REWARD_BIG_EVERY - 1, int(src.progress)), bank, day: typeof src.day === 'string' ? src.day : '', dayCount: int(src.dayCount), total: int(src.total), mini };
         }
         function rewardBankTotal(s) {
             return (s.bank || []).reduce((a, b) => a + b, 0);
@@ -1517,7 +1552,7 @@
         }
         function applyCategoryCatalog(catalog) {
             const over = (catalog && catalog.categories) || {};
-            const keys = [...Object.keys(CATEGORY_DEFAULTS), ...Object.keys(over).filter(k => !CATEGORY_DEFAULTS[k] && over[k].label)];
+            const keys = [...Object.keys(CATEGORY_DEFAULTS), ...Object.keys(over).filter(k => !CATEGORY_DEFAULTS[k] && over[k].label && !over[k].deleted)];
             for (const k of Object.keys(CATEGORY_META)) delete CATEGORY_META[k];
             for (const k of sortKeysByOrder(keys, k => over[k] && over[k].order)) {
                 const def = CATEGORY_DEFAULTS[k] || { emoji: '📁', label: k, color: '#94a3b8' };
@@ -1540,19 +1575,133 @@
             '30plus': { emoji: '⏳', label: '30+分鐘' },
             'non-continuous': { emoji: '🔀', label: '非連續' }
         };
+        // v8.2.0：「超前部署」改由計畫安排（完成日 vs 排定日）判斷，不再是任務類型；舊資料的 ahead 一律視為任務型
         const TASK_TYPE_META = {
             goal: '🎯 任務型',
             accumulative: '📈 累積型',
-            ahead: '⏭️ 超前部署'
+            ahead: '🎯 任務型'
         };
         // 任務編輯視窗與 AI 預覽卡片共用的下拉選項文字（v6.7.0：兩邊一致）
         const DATE_MODE_OPTIONS = { scheduled: '具體日期', unscheduled: '📥 暫存區（未排程，之後再排）', unlimited: '不限期' };
         const TIME_OPTIONS = { '10min': '10 分鐘內', '30min': '30 分鐘 (1 block)', '30plus': '多 blocks (超過 30 分鐘)', 'non-continuous': '非連續' };
         const TASK_TYPE_OPTIONS = {
-            accumulative: '📈 累積型 — 賺得「實際－預定」',
-            goal: '🎯 任務型 — 提早賺得，超時延遲「預定－實際」',
-            ahead: '⏭️ 超前部署 — 賺得「實際用時」'
+            accumulative: '📈 累積型（習慣養成）— 多累積／少做了',
+            goal: '🎯 任務型 — 節省／浪費（±15% 內算準時）'
         };
+        // ===== 時間統計定義（v8.2.0）=====
+        // 耗時控制：累積型（閱讀、運動等習慣）多累積＝實際－預估、少做了＝預估－實際；
+        //           任務型 超出預估 15% 以上＝浪費、少 15% 以上＝節省，其餘＝準時。
+        // 計畫安排：比排定日期早完成＝超前部署、晚完成（或逾期後「重新安排到今天」才做）＝補做、同一天＝準時。
+        const TIME_TOLERANCE = 0.15;
+        function normTaskType(t) { return t === 'accumulative' ? 'accumulative' : 'goal'; }
+        function timeControlOf(taskType, planned, actual) {
+            if (!Number.isFinite(planned) || !Number.isFinite(actual)) return null;
+            const diff = actual - planned;
+            if (normTaskType(taskType) === 'accumulative') {
+                if (diff > 0) return { group: 'acc', kind: 'more', minutes: diff, label: `📈 多累積 ${diff} 分` };
+                if (diff < 0) return { group: 'acc', kind: 'less', minutes: -diff, label: `📉 少做了 ${-diff} 分` };
+                return { group: 'acc', kind: 'even', minutes: 0, label: '📈 剛好達標' };
+            }
+            const tol = planned * TIME_TOLERANCE;
+            if (diff > tol) return { group: 'task', kind: 'waste', minutes: diff, label: `⚠️ 浪費 ${diff} 分` };
+            if (-diff > tol) return { group: 'task', kind: 'save', minutes: -diff, label: `⏩ 節省 ${-diff} 分` };
+            return { group: 'task', kind: 'ontime', minutes: Math.abs(diff), label: '✅ 準時（±15%）' };
+        }
+        // 'YYYY-MM-DD' 相差天數（b − a），與時區無關
+        function dayDiff(a, b) {
+            const u = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+            return Math.round((u(b) - u(a)) / 86400000);
+        }
+        function completedDayOf(task) {
+            return task.completedDate || (task.completedAt ? localDateStr(new Date(task.completedAt)) : '');
+        }
+        // lossLog：逾期「重新安排到今天」的紀錄（日期被改成今天，原本排定日以紀錄為準）
+        function planStatusOf(task, lossLog = []) {
+            const done = completedDayOf(task);
+            let date = task.date;
+            for (const rec of lossLog || []) {
+                if (rec && rec.taskId === task.id && rec.date && (!date || rec.date < date)) date = rec.date;
+            }
+            if (!done || !date || date === '9999-12-31') return { kind: 'none', days: 0, label: '' };
+            const days = dayDiff(done, date);
+            if (days > 0) return { kind: 'ahead', days, label: `🚀 超前部署 ${days} 天` };
+            if (days < 0) return { kind: 'late', days: -days, label: `🔁 補做（延後 ${-days} 天）` };
+            return { kind: 'ontime', days: 0, label: '📅 準時' };
+        }
+        // 時間收支（分鐘，正＝賺得）：累積型 實際－預估；任務型 預估－實際
+        function timeBalanceOf(taskType, planned, actual) {
+            if (!Number.isFinite(planned) || !Number.isFinite(actual)) return null;
+            return normTaskType(taskType) === 'accumulative' ? actual - planned : planned - actual;
+        }
+
+        // ===== AI 週報（v8.2.0）=====
+        // 每週日產出上週日～週六的報告；當天第一次開 App 跳出。錯過（週日沒開、離線、沒設 Key）就在下次開啟時補產出
+        const WR_STORAGE = 'todoWeeklyReport';
+        const WR_PERIODS = [['凌晨', 0, 6], ['早上', 6, 12], ['下午', 12, 18], ['晚上', 18, 24]];
+        const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六'];
+        // todayStr 所在週的前一週（週日～週六）
+        function weekRangeFor(todayStr) {
+            const [y, m, d] = todayStr.split('-').map(Number);
+            const dow = new Date(y, m - 1, d).getDay();
+            const thisSun = addDaysToDate(todayStr, -dow);
+            return { start: addDaysToDate(thisSun, -7), end: addDaysToDate(thisSun, -1) };
+        }
+        function buildWeeklyStats(tasks, lossLog, start, end) {
+            const inRange = t => { const d = completedDayOf(t); return d && d >= start && d <= end; };
+            const done = (tasks || []).filter(t => t && t.completed && !t.parentId && !isRewardTask(t) && inRange(t));
+            const timed = done.filter(t => t.estimatedTime !== 'non-continuous');
+            const blank = () => ({ count: 0, planned: 0, actual: 0, waste: 0 });
+            const out = {
+                start, end, count: timed.length, nonContinuous: done.length - timed.length, planned: 0, actual: 0,
+                acc: { more: 0, less: 0, moreList: [], lessList: [] },
+                task: { waste: 0, save: 0, ontime: 0, wasteList: [], saveList: [] },
+                plan: { ahead: 0, late: 0, ontime: 0, lateList: [], aheadList: [] },
+                periods: Object.fromEntries(WR_PERIODS.map(([n]) => [n, blank()])),
+                weekdays: Object.fromEntries(WEEKDAY_NAMES.map(n => [n, blank()])),
+                lateNight: 0, items: []
+            };
+            for (const t of timed) {
+                const planned = t.plannedTime ?? getTaskPlannedMinutes(t);
+                const actual = t.actualTime ?? planned;
+                const tc = timeControlOf(t.taskType, planned, actual);
+                const plan = planStatusOf(t, lossLog);
+                const at = t.completedAt ? new Date(t.completedAt) : null;
+                const hour = at && !isNaN(at) ? at.getHours() : null;
+                const doneDay = completedDayOf(t);
+                const [y, m, d] = doneDay.split('-').map(Number);
+                const wd = WEEKDAY_NAMES[new Date(y, m - 1, d).getDay()];
+                out.planned += planned;
+                out.actual += actual;
+                const item = { title: t.title, type: normTaskType(t.taskType) === 'accumulative' ? '累積型' : '任務型', planned, actual,
+                    time: tc ? tc.label : '', plan: plan.label, done: doneDay + (hour !== null ? ` ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '') };
+                out.items.push(item);
+                if (tc) {
+                    if (tc.kind === 'more') { out.acc.more += tc.minutes; out.acc.moreList.push(item); }
+                    if (tc.kind === 'less') { out.acc.less += tc.minutes; out.acc.lessList.push(item); }
+                    if (tc.kind === 'waste') { out.task.waste += tc.minutes; out.task.wasteList.push({ ...item, over: tc.minutes }); }
+                    if (tc.kind === 'save') { out.task.save += tc.minutes; out.task.saveList.push(item); }
+                    if (tc.kind === 'ontime') out.task.ontime++;
+                }
+                if (plan.kind === 'ahead') { out.plan.ahead++; out.plan.aheadList.push(item); }
+                if (plan.kind === 'late') { out.plan.late++; out.plan.lateList.push(item); }
+                if (plan.kind === 'ontime') out.plan.ontime++;
+                const bump = b => { b.count++; b.planned += planned; b.actual += actual; if (tc && tc.kind === 'waste') b.waste++; };
+                bump(out.weekdays[wd]);
+                if (hour !== null) {
+                    const p = WR_PERIODS.find(([, a, b]) => hour >= a && hour < b);
+                    bump(out.periods[p[0]]);
+                    if (hour < 5 || hour >= 23) out.lateNight++;
+                }
+            }
+            out.task.wasteList.sort((a, b) => b.over - a.over);
+            // 效率＝預估／實際（>1 比預估快）；至少 2 個任務的時段才比較
+            const rank = obj => Object.entries(obj).filter(([, b]) => b.count >= 2 && b.actual > 0)
+                .map(([name, b]) => ({ name, ratio: b.planned / b.actual, count: b.count })).sort((a, b) => b.ratio - a.ratio);
+            const pr = rank(out.periods), wr = rank(out.weekdays);
+            out.bestPeriod = pr[0] || null; out.worstPeriod = pr.length > 1 ? pr[pr.length - 1] : null;
+            out.bestWeekday = wr[0] || null; out.worstWeekday = wr.length > 1 ? wr[wr.length - 1] : null;
+            return out;
+        }
         const PINNED_OPTIONS = { '': '無', top: '📌 置頂', bottom: '📌 置底' };
         // 口語時段 → 預設時刻（只說「早上」沒說幾點時使用）
         const TIME_WORD_DEFAULTS = [
@@ -1851,20 +2000,25 @@
                     <span id="completedVisibilityText">隱藏已完成</span>
                     <span class="side-switch" aria-hidden="true"></span>
                 </button>
+                <button class="filter-item switch-item" id="toggleSelectBtn" role="switch" aria-checked="false" title="開：可勾選多個任務，統一修改標籤／類型／群組／時間／完成狀態">
+                    <span class="filter-icon">☑️</span>
+                    <span>選取任務</span>
+                    <span class="side-switch" aria-hidden="true"></span>
+                </button>
             </div>
 
             <div class="sidebar-section">
-                <div class="sidebar-section-title section-title-row"><span>分類</span><span class="section-actions"><button type="button" class="section-icon-btn" data-add="categories" title="新增分類">＋</button></span></div>
+                <div class="sidebar-section-title section-title-row"><span>分類</span><span class="section-actions"><button type="button" class="section-icon-btn" data-edit="categories" title="編輯／新增／刪除分類">✏️</button></span></div>
                 <div class="tag-container" id="categoryFilterList"></div>
             </div>
 
             <div class="sidebar-section">
-                <div class="sidebar-section-title section-title-row"><span>我的標籤</span><span class="section-actions"><button type="button" class="section-icon-btn" data-add="tags" title="新增標籤">＋</button></span></div>
+                <div class="sidebar-section-title section-title-row"><span>我的標籤</span><span class="section-actions"><button type="button" class="section-icon-btn" data-edit="tags" title="編輯／新增／刪除標籤">✏️</button></span></div>
                 <div class="tag-container" id="tagContainer"></div>
             </div>
 
             <div class="sidebar-section" id="groupContainer">
-                <div class="sidebar-section-title section-title-row"><span>迴圈群組</span><span class="section-actions"><button type="button" class="section-icon-btn" data-add="groups" title="新增群組">＋</button></span></div>
+                <div class="sidebar-section-title section-title-row"><span>迴圈群組</span><span class="section-actions"><button type="button" class="section-icon-btn" data-edit="groups" title="編輯／新增／刪除群組">✏️</button></span></div>
                 <div class="tag-container" id="groupFilterList"></div>
             </div>
 
@@ -2050,9 +2204,8 @@
                 <div class="form-group">
                     <label>任務類型</label>
                     <select id="taskType" class="form-select">
-                        <option value="accumulative" title="賺得「實際－預定」">📈 累積型</option>
-                        <option value="goal" selected title="提早賺得，超時延遲「預定－實際」">🎯 任務型</option>
-                        <option value="ahead" title="賺得「實際用時」">⏭️ 超前部署</option>
+                        <option value="accumulative" title="習慣養成（閱讀、運動）：多累積＝實際－預估；少做了＝預估－實際">📈 累積型</option>
+                        <option value="goal" selected title="超出預估 15% 以上＝浪費、少 15% 以上＝節省，其餘算準時">🎯 任務型</option>
                     </select>
                 </div>
 
@@ -2505,6 +2658,7 @@
             </div>
 
             <div style="overflow-y: auto; max-height: 500px;">
+                <div id="statsDefs"></div>
                 <div id="statsTable"></div>
                 <div id="nonContinuousCount" style="margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary);"></div>
                 <div id="categoryBreakdown" style="margin-top: 16px;"></div>
@@ -2529,6 +2683,7 @@
             </div>
 
             <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="openWeeklyReportBtn" title="上週日～週六的時間洞察（Gemini）">🧠 AI 週報</button>
                 <button type="button" class="btn btn-secondary" onclick="closeModal('statsModal')">
                     關閉
                 </button>
@@ -2536,6 +2691,37 @@
         </div>
     </div>
 
+
+    <!-- AI 週報（v8.2.0） -->
+    <div class="modal" id="weeklyReportModal">
+        <div class="modal-content" style="max-width: 640px; max-height: 85vh; overflow-y: auto;">
+            <div class="modal-header" id="wrTitle">🧠 AI 週報</div>
+            <div id="wrBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="wrRegenBtn">🔄 重新產生</button>
+                <button type="button" class="btn btn-primary" onclick="closeModal('weeklyReportModal')">知道了</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 批次修改（v8.2.0） -->
+    <div class="modal" id="batchModal">
+        <div class="modal-content" style="max-width: 560px; max-height: 85vh; overflow-y: auto;">
+            <div class="modal-header" id="batchTitle">批次修改</div>
+            <div id="batchBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('batchModal')">取消</button>
+                <button type="button" class="btn btn-primary" id="batchApplyBtn">套用</button>
+            </div>
+        </div>
+    </div>
+    <div id="batchBar" hidden>
+        <span id="batchCount">已選 0 項</span>
+        <button type="button" class="btn btn-secondary btn-small" id="batchAllBtn">全選</button>
+        <button type="button" class="btn btn-secondary btn-small" id="batchClearBtn">清除選取</button>
+        <button type="button" class="btn btn-primary btn-small" id="batchEditBtn" disabled>✏️ 批次修改</button>
+        <button type="button" class="btn btn-secondary btn-small" id="batchExitBtn">✕ 結束選取</button>
+    </div>
 
     <script>
         // ===== 雲端同步（v6.3）=====
@@ -2677,8 +2863,15 @@
                     const nt = applyTagRenames(t.tags, renames);
                     if (stableStringify(nt) !== stableStringify(t.tags)) out = { ...out, tags: nt };
                 }
-                if (t.groupId && groups[t.groupId] && groups[t.groupId].name && t.groupName !== groups[t.groupId].name) {
+                if (t.groupId && groups[t.groupId] && groups[t.groupId].deleted && t.groupId !== REWARD_GROUP_ID) {
+                    // v8.2.0：群組已刪除 → 任務移出群組（保留任務本身與迴圈設定）
+                    out = { ...out, groupId: null, groupName: null, groupOrder: null };
+                } else if (t.groupId && groups[t.groupId] && groups[t.groupId].name && t.groupName !== groups[t.groupId].name) {
                     out = { ...out, groupName: groups[t.groupId].name };
+                }
+                const cats = catalog.categories || {};
+                if (t.category && cats[t.category] && cats[t.category].deleted && !CATEGORY_DEFAULTS[t.category]) {
+                    out = { ...out, category: 'career' };   // v8.2.0：分類已刪除 → 改為「事業」
                 }
                 return out;
             });
@@ -3631,6 +3824,8 @@
                 const collapsed = lsReadJson('todoCollapsedSections', []);
                 this.collapsedSections = new Set(Array.isArray(collapsed) ? collapsed : []);
                 this.currentEditingTask = null;
+                this.selectMode = false;          // v8.2.0「選取任務」開關（不保存）
+                this.selectedIds = new Set();
                 this.runningTaskId = (() => { try { return localStorage.getItem('todoRunningTask') || null; } catch (e) { return null; } })();   // 現在執行中的任務 id（單機介面偏好，不同步）
 
                 this.init();
@@ -3663,6 +3858,9 @@
                     }, 30000);
                     this._consumeSetupHash();
                     this.cloud.start();
+                    // AI 週報（v8.2.0）：等雲端同步拉完資料再檢查；回到前景時也檢查（App 開著跨過週日）
+                    setTimeout(() => this.checkWeeklyReport(), 5000);
+                    document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => this.checkWeeklyReport(), 3000); });
                 } catch (e) {
                     console.error('初始化失敗:', e);
                     this.showNotification('⚠️ 初始化失敗：' + e.message);
@@ -4140,6 +4338,7 @@
             // 完成一個 block 時呼叫：同一段不重複給；日曆活動直接存進存摺（滿了就作廢），其他跳出獎勵視窗
             grantBlockReward(taskId, { needOutput = false } = {}) {
                 const task = this.getTaskById(taskId);
+                if (countsAsMini(task)) return this.grantMiniReward(task);
                 if (!countsAsBlock(task)) return null;
                 // 有子任務的主任務：獎勵由子任務（各段）給，主任務本身不再重複給
                 if (!isSubtask(task) && this.getSubtasks(task.id).some(sub => sub.rewardUnits)) return null;
@@ -4167,6 +4366,25 @@
                 this._saveRewardState(st);
                 this.openRewardModal({ mode: 'earn', minutes, big, taskId, needOutput });
                 return { minutes, big };
+            }
+
+            // 10 分鐘任務（v8.2.0）：每完成一個記 1/3；湊滿 3 個跳一次小獎勵（產出必填，列出是哪三個任務），不推進大獎勵
+            grantMiniReward(task) {
+                if (!task || !task.completed || (task.rewardUnits || 0) >= 1) return null;
+                task.rewardUnits = 1;
+                const st = this.rewardState();
+                st.mini = st.mini.filter(m => m.id !== task.id);
+                st.mini.push({ id: task.id, title: task.title });
+                if (st.mini.length < MINI_PER_REWARD) {
+                    this._saveRewardState(st);
+                    this.showNotification(`⏱️ 10 分鐘任務 ${st.mini.length}/${MINI_PER_REWARD}，再 ${MINI_PER_REWARD - st.mini.length} 個就有小獎勵`);
+                    return { mini: st.mini.length };
+                }
+                const trio = st.mini.slice(0, MINI_PER_REWARD);
+                st.mini = [];
+                this._saveRewardState(st);
+                this.openRewardModal({ mode: 'earn', minutes: REWARD_SMALL_MIN, big: false, taskId: task.id, needOutput: true, mini: trio });
+                return { minutes: REWARD_SMALL_MIN, big: false, mini: MINI_PER_REWARD, trio };
             }
 
             // 必填的產出欄位：空白時提示並回傳 null；選填時回傳去頭尾空白的文字
@@ -4198,7 +4416,8 @@
                 const bank = rewardBankTotal(st);
                 const pct = Math.min(100, Math.round(bank / REWARD_BANK_MAX * 100));
                 const left = REWARD_BIG_EVERY - st.progress;
-                return `<div class="rb-item"><span class="rb-label">🏆 大獎勵</span><span class="rb-steps">${steps}</span><span>${st.progress}/${REWARD_BIG_EVERY}</span><span class="rb-label">（再 ${left} 個 block）</span></div>
+                const miniHtml = `<div class="rb-item" title="10 分鐘任務＝1/3 個 block，湊滿 3 個給一次小獎勵（不算大獎勵）"><span class="rb-label">⏱️ 10分鐘</span><span>${(st.mini || []).length}/${MINI_PER_REWARD}</span></div>`;
+                return miniHtml + `<div class="rb-item"><span class="rb-label">🏆 大獎勵</span><span class="rb-steps">${steps}</span><span>${st.progress}/${REWARD_BIG_EVERY}</span><span class="rb-label">（再 ${left} 個 block）</span></div>
                     <div class="rb-item"><span class="rb-label">💾 存摺</span><span class="rb-meter${bank >= REWARD_BANK_MAX ? ' full' : ''}"><span style="width:${pct}%"></span></span><span>${bank}/${REWARD_BANK_MAX} 分</span></div>`;
             }
 
@@ -4219,7 +4438,7 @@
             }
 
             // 獎勵視窗：mode 'earn'＝剛完成 block（minutes/big/taskId/needOutput）；'spend'＝從存摺拿一筆來用
-            openRewardModal({ mode, minutes = 0, big = false, taskId = null, needOutput = false }) {
+            openRewardModal({ mode, minutes = 0, big = false, taskId = null, needOutput = false, mini = null }) {
                 const st = this.rewardState();
                 if (mode === 'spend') {
                     if (!st.bank.length) { this.showNotification('存摺是空的'); return; }
@@ -4227,15 +4446,17 @@
                     big = minutes >= REWARD_BIG_MIN;
                 }
                 const reward = this.drawReward();
-                this._rewardCtx = { mode, minutes, big, taskId, needOutput, rewardId: reward ? reward.id : null };
+                this._rewardCtx = { mode, minutes, big, taskId, needOutput, mini, rewardId: reward ? reward.id : null };
                 const $ = id => document.getElementById(id);
                 const task = taskId ? this.getTaskById(taskId) : null;
                 $('rewardTitle').textContent = mode === 'spend' ? '🎁 使用存摺獎勵'
-                    : big ? `🏆 完成第 ${REWARD_BIG_EVERY} 個 block！大獎勵到手` : '🎉 完成一個 block！';
+                    : mini ? `⏱️ 湊滿 ${MINI_PER_REWARD} 個 10 分鐘任務！` : big ? `🏆 完成第 ${REWARD_BIG_EVERY} 個 block！大獎勵到手` : '🎉 完成一個 block！';
                 $('rewardOutputWrap').hidden = !needOutput;
                 if (needOutput) {
                     $('rewardOutput').value = '';
-                    $('rewardOutputLabel').textContent = `本次產出和下一步建議 *（${task ? task.title : ''}）`;
+                    $('rewardOutputLabel').textContent = mini
+                        ? `本次產出和下一步建議 *（${mini.map((m, i) => `${i + 1}. ${m.title}`).join('、')}）`
+                        : `本次產出和下一步建議 *（${task ? task.title : ''}）`;
                 }
                 $('rewardProgress').innerHTML = this.rewardProgressHtml(st);
                 $('rewardCard').classList.toggle('big', big);
@@ -4280,7 +4501,8 @@
                 const text = this._takeOutput('rewardOutput', null, true);
                 if (text === null) return false;
                 const task = this.getTaskById(ctx.taskId);
-                if (task) this._saveOutputToTask(task, text);
+                // 10 分鐘任務湊滿（v8.2.0）：產出存到第 3 個任務，並標上是哪三個
+                if (task) this._saveOutputToTask(task, text, ctx.mini ? `【10分鐘×${ctx.mini.length}：${ctx.mini.map(m => m.title).join('、')}】` : '');
                 ctx.needOutput = false;
                 return true;
             }
@@ -4410,7 +4632,7 @@
                     if (t.groupId && (!recurringOnly || (t.recurring && t.recurring.enabled)) && !ids.includes(t.groupId)) ids.push(t.groupId);
                 });
                 Object.keys(this.catalog.groups).forEach(id => {
-                    if (id.startsWith('grp_') && !ids.includes(id)) ids.push(id);
+                    if (id.startsWith('grp_') && !ids.includes(id) && !this.catalog.groups[id].deleted) ids.push(id);
                 });
                 return sortKeysByOrder(ids, id => this.catalog.groups[id] && this.catalog.groups[id].order);
             }
@@ -4460,8 +4682,13 @@
                         const def = CATEGORY_DEFAULTS[key];
                         extra += `<button type="button" class="btn btn-secondary btn-small catalog-reset" title="恢復預設：${escapeHtml(def.emoji + ' ' + def.label)}">↺</button>`;
                     }
+                    if (key !== null && !CATEGORY_DEFAULTS[key]) {
+                        extra += '<button type="button" class="btn btn-danger btn-small catalog-del" title="刪除分類（任務改為「事業」）">🗑️</button>';
+                    }
                 } else if (kind === 'tags' && key !== null) {
                     extra = '<button type="button" class="btn btn-danger btn-small catalog-del" title="刪除標籤（從所有任務移除）">🗑️</button>';
+                } else if (kind === 'groups' && key !== null && key !== REWARD_GROUP_ID) {
+                    extra = '<button type="button" class="btn btn-danger btn-small catalog-del" title="刪除群組（任務移出群組保留）">🗑️</button>';
                 }
                 return `
                     <div class="catalog-row" ${keyAttr}>
@@ -4514,8 +4741,9 @@
                     } else if (btn.classList.contains('catalog-del')) {
                         const del = row.classList.toggle('catalog-deleted');
                         row.querySelectorAll('input').forEach(el => { el.disabled = del; });
+                        if (!btn.dataset.delTitle) btn.dataset.delTitle = btn.title;
                         btn.textContent = del ? '↩️' : '🗑️';
-                        btn.title = del ? '取消刪除' : '刪除標籤（從所有任務移除）';
+                        btn.title = del ? '取消刪除' : btn.dataset.delTitle;
                     }
                 };
                 this._bindCatalogDrag(body);
@@ -4585,7 +4813,7 @@
                     }
                 }
                 for (const [kind, rows] of [['categories', cats], ['groups', groups]]) {
-                    const names = rows.map(r => r.name);
+                    const names = rows.filter(r => !r.deleted).map(r => r.name);
                     if (new Set(names).size !== names.length) { alert(`有重複的${label[kind]}名稱，請修改後再儲存`); return; }
                 }
                 const tagNames = tagRows.filter(r => !r.deleted).map(r => r.name);
@@ -4593,6 +4821,12 @@
                     && !confirm('有標籤名稱相同，將合併為同一個標籤，確定嗎？')) return;
                 const delCount = tagRows.filter(r => r.deleted).length;
                 if (delCount && !confirm(`將刪除 ${delCount} 個標籤，並從所有任務移除，確定嗎？`)) return;
+                const delCats = cats.filter(r => r.deleted && !r.isNew), delGroups = groups.filter(r => r.deleted && !r.isNew);
+                if (delCats.length && !confirm(`將刪除 ${delCats.length} 個分類（${delCats.map(r => r.name).join('、')}），其中的任務改為「${categoryText('career')}」，確定嗎？`)) return;
+                if (delGroups.length) {
+                    const n = this.tasks.filter(t => delGroups.some(r => r.key === t.groupId)).length;
+                    if (!confirm(`將刪除 ${delGroups.length} 個群組（${delGroups.map(r => r.name).join('、')}），${n ? `其中 ${n} 個任務會移出群組保留` : '群組內沒有任務'}，確定嗎？`)) return;
+                }
 
                 // 只在實際內容與目前「生效值」不同時寫入（蓋新 at），避免沒改也把整份 catalog 標成已修改
                 let changed = false;
@@ -4605,6 +4839,10 @@
                 // 2) 分類
                 const catKeys = Object.keys(CATEGORY_META);
                 cats.forEach((r, i) => {
+                    if (r.deleted) {   // v8.2.0：刪除自訂分類（內建分類沒有刪除鈕）
+                        if (!r.isNew && !CATEGORY_DEFAULTS[r.key]) { cat.categories[r.key] = { ...(cat.categories[r.key] || {}), deleted: true, at: now }; changed = true; }
+                        return;
+                    }
                     const key = r.isNew ? `c_${genId()}` : r.key;
                     const cur = CATEGORY_META[key];
                     const effective = cur
@@ -4617,6 +4855,10 @@
                 // 3) 群組：groupId 不變，名稱改動由 applyCatalogToTasks 套到每個任務的 groupName
                 const groupIds = this.allGroupIds();
                 groups.forEach((r, i) => {
+                    if (r.deleted) {   // v8.2.0：刪除群組，任務由 applyCatalogToTasks 移出群組（獎勵群組沒有刪除鈕）
+                        if (!r.isNew && r.key !== REWARD_GROUP_ID) { cat.groups[r.key] = { ...(cat.groups[r.key] || {}), name: r.name, deleted: true, at: now }; changed = true; }
+                        return;
+                    }
                     const key = r.isNew ? `grp_${genId()}` : r.key;
                     const effective = r.isNew ? {} : {
                         name: this.groupDisplayName(key), emoji: this.groupEmoji(key),
@@ -4667,6 +4909,8 @@
                     if (!this.tagFilter.length && this.currentFilter === 'tags') this.currentFilter = 'all';
                 }
                 if (this._filterValue('category') !== null && !CATEGORY_META[this._filterValue('category')]) this.currentFilter = 'all';
+                const gv = this._filterValue('group');
+                if (gv !== null && cat.groups[gv] && cat.groups[gv].deleted) this.currentFilter = 'all';
 
                 this.saveToStorage();
                 closeModal('catalogModal');
@@ -4763,7 +5007,7 @@
 
                 const tags = this.sortedTags();
                 const multi = this.currentFilter === 'tags';
-                if (!tags.length) tagContainer.innerHTML = '<div class="catalog-empty">（尚無標籤，按 ＋ 新增）</div>';
+                if (!tags.length) tagContainer.innerHTML = '<div class="catalog-empty">（尚無標籤，按 ✏️ 新增）</div>';
                 tags.forEach(tag => {
                     const tagEl = document.createElement('button');
                     tagEl.className = 'tag-item';
@@ -5206,6 +5450,213 @@
                 this.renderTasks();
             }
 
+            // ===== 選取任務／批次修改（v8.2.0）=====
+            // 日曆活動（唯讀）、獎勵任務、子任務與壓縮任務不能選
+            isBatchSelectable(task) {
+                return !!task && !isSubtask(task) && !isGcalTask(task) && !isRewardTask(task) && !task.compressed;
+            }
+
+            setSelectMode(on) {
+                this.selectMode = !!on;
+                if (!on) this.selectedIds.clear();
+                document.body.classList.toggle('select-mode', this.selectMode);
+                const btn = document.getElementById('toggleSelectBtn');
+                if (btn) btn.setAttribute('aria-checked', this.selectMode ? 'true' : 'false');
+                this.renderTasks();
+                this.updateBatchBar();
+                if (on) this.showNotification('☑️ 點任務卡選取，選好後按下方「✏️ 批次修改」');
+            }
+
+            // 選取模式下的卡片：加勾選框，點卡片＝選取／取消（不開編輯、不能拖曳、不能勾完成）
+            _applySelectMode(li, task) {
+                li.draggable = false;
+                li.classList.remove('sortable');
+                const ok = this.isBatchSelectable(task);
+                if (!ok) { li.classList.add('unselectable'); this.selectedIds.delete(task.id); }
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.className = 'task-select';
+                cb.checked = this.selectedIds.has(task.id);
+                cb.disabled = !ok;
+                cb.setAttribute('aria-label', '選取');
+                const header = li.querySelector('.task-header');
+                if (header) header.insertBefore(cb, header.firstChild);
+                li.classList.toggle('selected', cb.checked);
+                li.addEventListener('click', e => {
+                    if (e.target.closest('a.desc-link')) return;
+                    e.stopImmediatePropagation();
+                    if (!ok) { e.preventDefault(); this.showNotification('📅 日曆活動與 🎁 獎勵任務不能批次修改'); return; }
+                    if (e.target !== cb) { e.preventDefault(); cb.checked = !cb.checked; }
+                    this._setBatchSelected(task.id, cb.checked, li);
+                }, true);
+            }
+
+            _setBatchSelected(id, on, li) {
+                if (on) this.selectedIds.add(id); else this.selectedIds.delete(id);
+                if (li) li.classList.toggle('selected', on);
+                this.updateBatchBar();
+            }
+
+            updateBatchBar() {
+                const bar = document.getElementById('batchBar');
+                if (!bar || !bar.classList) return;
+                bar.hidden = !this.selectMode;
+                // 已不存在／不能選的 id 清掉
+                for (const id of [...this.selectedIds]) if (!this.isBatchSelectable(this.getTaskById(id))) this.selectedIds.delete(id);
+                const n = this.selectedIds.size;
+                document.getElementById('batchCount').textContent = `已選 ${n} 項`;
+                document.getElementById('batchEditBtn').disabled = n === 0;
+                if (!bar.dataset.bound) {
+                    bar.dataset.bound = '1';
+                    document.getElementById('batchAllBtn').onclick = () => {
+                        document.querySelectorAll('.task-item[data-task-id]').forEach(li => {
+                            const t = this.getTaskById(li.dataset.taskId);
+                            if (li.offsetParent !== null && this.isBatchSelectable(t)) {
+                                this.selectedIds.add(t.id);
+                                li.classList.add('selected');
+                                const cb = li.querySelector('.task-select');
+                                if (cb) cb.checked = true;
+                            }
+                        });
+                        this.updateBatchBar();
+                    };
+                    document.getElementById('batchClearBtn').onclick = () => { this.selectedIds.clear(); this.renderTasks(); this.updateBatchBar(); };
+                    document.getElementById('batchExitBtn').onclick = () => this.setSelectMode(false);
+                    document.getElementById('batchEditBtn').onclick = () => this.openBatchModal();
+                }
+            }
+
+            openBatchModal() {
+                const ids = [...this.selectedIds].filter(id => this.isBatchSelectable(this.getTaskById(id)));
+                if (!ids.length) { this.showNotification('請先選取任務'); return; }
+                const opt = (v, t) => `<option value="${escapeHtml(v)}">${escapeHtml(t)}</option>`;
+                const keep = opt('', '— 不變更 —');
+                const groups = this.allGroupIds(true).filter(id => id !== REWARD_GROUP_ID);
+                const tags = this.sortedTags();
+                document.getElementById('batchTitle').textContent = `✏️ 批次修改 ${ids.length} 個任務`;
+                document.getElementById('batchBody').innerHTML = `
+                    <div class="wr-note" style="margin:0 0 12px;">只會修改你有設定的欄位，其餘維持原狀。</div>
+                    <div class="batch-row"><label>分類</label><select id="bCategory" class="form-select">${keep}${Object.keys(CATEGORY_META).map(k => opt(k, categoryText(k))).join('')}</select></div>
+                    <div class="batch-row"><label>任務類型</label><select id="bType" class="form-select">${keep}${Object.entries(TASK_TYPE_OPTIONS).map(([k, v]) => opt(k, v)).join('')}</select></div>
+                    <div class="batch-row"><label>標籤</label><div id="bTags" style="display:flex;flex-wrap:wrap;gap:6px;flex:1;">${tags.length ? tags.map(g => `<button type="button" class="batch-tag" data-tag="${escapeHtml(g)}" data-state="">${escapeHtml(this.tagText(g))}</button>`).join('') : '<span class="wr-note">還沒有標籤</span>'}</div></div>
+                    ${tags.length ? '<div class="wr-note" style="margin:-6px 0 10px 80px;">點一下＝加上（綠）、再點＝移除（紅）、再點＝不變更</div>' : ''}
+                    <div class="batch-row"><label>群組</label><select id="bGroup" class="form-select">${keep}${opt('__none', '🚫 移出群組')}${groups.map(g => opt(g, `${this.groupEmoji(g)} ${this.groupDisplayName(g)}`)).join('')}</select></div>
+                    <div class="batch-row"><label>日期</label><select id="bDateMode" class="form-select">${keep}${opt('scheduled', '具體日期')}${opt('unscheduled', '📥 暫存區')}${opt('unlimited', '不限期')}</select><input type="date" id="bDate" class="form-input" hidden></div>
+                    <div class="batch-row"><label>時刻</label><select id="bTimeMode" class="form-select">${keep}${opt('set', '指定時刻')}${opt('clear', '清除時刻')}</select><input type="time" id="bTime" class="form-input" hidden></div>
+                    <div class="batch-row"><label>預計時間</label><select id="bEst" class="form-select">${keep}${Object.entries(TIME_OPTIONS).map(([k, v]) => opt(k, v)).join('')}</select><input type="number" id="bBlocks" class="form-input" min="2" max="20" value="2" title="block 數" hidden></div>
+                    <div class="batch-row"><label>完成狀態</label><select id="bDone" class="form-select">${keep}${opt('done', '✅ 標為完成（實際用時＝預計）')}${opt('undone', '↩️ 標為未完成')}</select></div>`;
+                const $ = id => document.getElementById(id);
+                $('bDateMode').onchange = () => { $('bDate').hidden = $('bDateMode').value !== 'scheduled'; if (!$('bDate').value) $('bDate').value = localDateStr(); };
+                $('bTimeMode').onchange = () => { $('bTime').hidden = $('bTimeMode').value !== 'set'; };
+                $('bEst').onchange = () => { $('bBlocks').hidden = $('bEst').value !== '30plus'; };
+                $('bTags').onclick = e => {
+                    const b = e.target.closest('.batch-tag');
+                    if (!b) return;
+                    const next = { '': 'add', add: 'remove', remove: '' }[b.dataset.state || ''];
+                    b.dataset.state = next;
+                    b.classList.toggle('add', next === 'add');
+                    b.classList.toggle('remove', next === 'remove');
+                };
+                $('batchApplyBtn').onclick = () => {
+                    const spec = {
+                        category: $('bCategory').value || null,
+                        taskType: $('bType').value || null,
+                        addTags: [...document.querySelectorAll('#bTags .batch-tag.add')].map(b => b.dataset.tag),
+                        removeTags: [...document.querySelectorAll('#bTags .batch-tag.remove')].map(b => b.dataset.tag),
+                        group: $('bGroup').value || null,
+                        dateMode: $('bDateMode').value || null, date: $('bDate').value,
+                        timeMode: $('bTimeMode').value || null, time: $('bTime').value,
+                        estimatedTime: $('bEst').value || null, blocks: parseInt($('bBlocks').value, 10),
+                        done: $('bDone').value || null
+                    };
+                    if (spec.dateMode === 'scheduled' && !spec.date) { alert('請選擇日期'); return; }
+                    if (spec.timeMode === 'set' && !spec.time) { alert('請選擇時刻'); return; }
+                    const r = this.applyBatchEdit(ids, spec);
+                    closeModal('batchModal');
+                    this.selectedIds.clear();
+                    this.updateUI();
+                    this.updateBatchBar();
+                    this.showNotification(`✅ 已批次修改 ${r.changed} 個任務${r.skipped ? `（略過 ${r.skipped} 個）` : ''}`);
+                };
+                this.openModal('batchModal');
+            }
+
+            // 批次修改（純資料，測試可直接呼叫）：spec 中為 null／空陣列的欄位不變更。回傳 { changed, skipped }
+            applyBatchEdit(ids, spec) {
+                let changed = 0, skipped = 0;
+                const groupsTouched = new Set();
+                for (const id of ids) {
+                    const task = this.getTaskById(id);
+                    if (!this.isBatchSelectable(task)) { skipped++; continue; }
+                    const u = {};
+                    if (spec.category && CATEGORY_META[spec.category]) u.category = spec.category;
+                    if (spec.taskType) u.taskType = normTaskType(spec.taskType);
+                    if ((spec.addTags && spec.addTags.length) || (spec.removeTags && spec.removeTags.length)) {
+                        const rm = new Set(spec.removeTags || []);
+                        const tags = (task.tags || []).filter(g => !rm.has(g));
+                        for (const g of spec.addTags || []) if (!tags.includes(g)) tags.push(g);
+                        u.tags = tags;
+                    }
+                    if (spec.estimatedTime && TIME_OPTIONS[spec.estimatedTime]) {
+                        u.estimatedTime = spec.estimatedTime;
+                        if (spec.estimatedTime === '30plus') {
+                            const n = Math.min(20, Math.max(2, spec.blocks || 2));
+                            u.blocks = n;
+                            u.completedBlocks = Math.min(task.completedBlocks || 0, n);
+                            u.blockTimes = (task.blockTimes || []).slice(0, n);
+                        } else {
+                            u.blocks = null; u.completedBlocks = 0; u.blockTimes = [];
+                        }
+                    }
+                    if (spec.dateMode === 'scheduled' && spec.date) {
+                        u.date = spec.date;
+                        if (task.recurring && task.recurring.enabled) u.recurring = { ...task.recurring, anchorDate: spec.date };
+                    } else if (spec.dateMode === 'unscheduled') { u.date = ''; u.time = null; }
+                    else if (spec.dateMode === 'unlimited') { u.date = '9999-12-31'; u.time = null; }
+                    const dateAfter = 'date' in u ? u.date : task.date;
+                    if (spec.timeMode === 'clear') u.time = null;
+                    else if (spec.timeMode === 'set' && spec.time && dateAfter && dateAfter !== '9999-12-31') u.time = spec.time;
+                    if (spec.group === '__none' && task.groupId) {
+                        groupsTouched.add(task.groupId);
+                        Object.assign(u, { groupId: null, groupName: null, groupOrder: null });
+                    } else if (spec.group && spec.group !== '__none' && spec.group !== REWARD_GROUP_ID && task.groupId !== spec.group) {
+                        if (task.groupId) groupsTouched.add(task.groupId);
+                        groupsTouched.add(spec.group);
+                        const member = this.tasks.find(t => t.groupId === spec.group && t.id !== task.id && t.recurring && t.recurring.enabled && !t.completed)
+                            || this.tasks.find(t => t.groupId === spec.group && t.id !== task.id && t.recurring);
+                        const rec = member && member.recurring;
+                        Object.assign(u, {
+                            groupId: spec.group, groupName: this.groupDisplayName(spec.group),
+                            groupOrder: this.nextGroupOrder(spec.group, task.id),
+                            groupCycleMode: (member && member.groupCycleMode) || 'uniform',
+                            recurring: {
+                                enabled: true, interval: (rec && rec.interval) || 7, mode: (rec && rec.mode) || 'fixed',
+                                untilDate: null, repeatCount: null, completedCount: (task.recurring && task.recurring.completedCount) || 0,
+                                anchorDate: null, weekdays: null
+                            }
+                        });
+                    }
+                    if (Object.keys(u).length) this.updateTask(id, u);
+                    const t = this.getTaskById(id);
+                    let did = Object.keys(u).length > 0;
+                    if (spec.done === 'done' && !t.completed) {
+                        const planned = getTaskPlannedMinutes(t);
+                        const actual = t.actualTime ?? planned;
+                        this.updateTask(id, { ...this.buildCompletionUpdates(t), actualTime: t.estimatedTime === 'non-continuous' ? null : actual,
+                            timeBalance: t.estimatedTime === 'non-continuous' ? null : timeBalanceOf(t.taskType, planned, actual) });
+                        if (t.recurring && t.recurring.enabled && !t.recurringCreated) this.createNextRecurringTask(t);
+                        did = true;
+                    } else if (spec.done === 'undone' && t.completed) {
+                        this.updateTask(id, { completed: false });
+                        did = true;
+                    }
+                    if (did) changed++;
+                }
+                groupsTouched.forEach(g => this.updateGroupTaskDates(g));
+                this.saveToStorage();
+                return { changed, skipped };
+            }
+
             // 建立單張任務卡 <li>（含 innerHTML 樣板與所有卡片內事件監聽）
             _createTaskCard(task, ctx) {
                 const li = document.createElement('li');
@@ -5466,6 +5917,8 @@
                         this.openEditModal(task.id);
                     }
                 });
+
+                if (this.selectMode) this._applySelectMode(li, task);
 
                 return li;
             }
@@ -6666,6 +7119,12 @@
                             return;
                         }
 
+                        if (targetId === 'toggleSelectBtn') {
+                            this.setSelectMode(!this.selectMode);
+                            if (this.selectMode && window.innerWidth <= 768) this.closeSidebarOverlay();
+                            return;
+                        }
+
                         if (targetId === 'toggleSortBtn') {
                             if (this.sortMode === 'drag') {
                                 this.saveTaskOrder(); // 切換前先儲存當前畫面順序
@@ -6693,7 +7152,7 @@
                     });
                 });
 
-                // 側欄「分類／我的標籤／迴圈群組」標題右側的 ✏️（編輯）與 ＋（新增），皆開啟編輯視窗的對應段落
+                // 側欄「分類／我的標籤／迴圈群組」標題右側的 ✏️（v8.2.0 起一律鉛筆）：開啟編輯視窗的對應段落，可新增／修改／刪除
                 document.querySelectorAll('.section-icon-btn').forEach(btn => {
                     btn.addEventListener('click', (e) => {
                         e.stopPropagation();
@@ -6911,7 +7370,7 @@
                 document.getElementById('estimatedTime').value = task.estimatedTime;
 
                 // 設置任務類型
-                const taskTypeVal = task.taskType || 'goal';
+                const taskTypeVal = normTaskType(task.taskType);
                 document.getElementById('taskType').value = taskTypeVal;
                 const blockSelectGroup = document.getElementById('blockSelectGroup');
                 if (task.estimatedTime === '30plus') {
@@ -7331,8 +7790,7 @@
                 this.updateUI();
             }
 
-            // 超前任務定義：預定日期(date)晚於實際完成日期(completedDate)時，一律視為「賺得」
-            // 忽略 taskType，覆蓋既有的 accumulative/goal/ahead 判斷
+            // 超前部署（計畫安排）：預定日期(date)晚於實際完成日期(completedDate)
             isAheadCompletion(task) {
                 if (!task.date) return false;
                 const completedDate = task.completedDate || localDateStr();
@@ -7341,13 +7799,8 @@
 
             calcTimeBalance(task, actualTime) {
                 if (task.estimatedTime === 'non-continuous') return null;
-                const planned = getTaskPlannedMinutes(task);
-                if (this.isAheadCompletion(task)) return actualTime;
-                const type = task.taskType || 'goal';
-                if (type === 'accumulative') return actualTime - planned;
-                if (type === 'goal')         return planned - actualTime;
-                if (type === 'ahead')        return actualTime;
-                return null;
+                // v8.2.0：時間收支只看耗時控制（累積型 實際－預估；任務型 預估－實際），超前部署改列在計畫安排，不再全額列入賺得
+                return timeBalanceOf(task.taskType, getTaskPlannedMinutes(task), actualTime);
             }
 
             // 逾期任務「重新安排到今天」時，記為原定日期（task.date 覆寫前）的時間損失。
@@ -7441,6 +7894,7 @@
                         completed:     true,
                         compressed:    true,
                         completedDate: task.completedDate || task.completedAt?.split('T')[0] || '',
+                        ...(task.completedAt ? { completedAt: task.completedAt } : {}),   // v8.2.0：AI 週報要看完成時段
                         timeBalance,
                         ...(task.gcal ? { gcal: task.gcal } : {}),   // 保留日曆對應，避免日曆同步把它當成新活動
                     };
@@ -7452,8 +7906,158 @@
                 return count;
             }
 
+            // ===== AI 週報（v8.2.0）=====
+            _wrLoad() { return lsReadJson(WR_STORAGE, null); }
+            _wrSave(r) { try { localStorage.setItem(WR_STORAGE, JSON.stringify(r)); } catch (e) { /* 容量不足時略過 */ } }
+
+            // 開 App／回到前景時檢查：上週的報告還沒產出 → 產出並跳出；之前因沒網路／沒 Key 只有統計 → 條件允許時補上 AI 分析
+            async checkWeeklyReport() {
+                if (this._wrBusy) return;
+                const { start, end } = weekRangeFor(localDateStr());
+                const r = this._wrLoad();
+                const fresh = !r || r.start !== start;
+                const retryAi = !fresh && !r.ai && r.stats && r.stats.count > 0 && !!this._aiKey()
+                    && navigator.onLine !== false && Date.now() - (r.aiTriedAt || 0) > 3600000;
+                if (!fresh && !retryAi) return;
+                if (document.querySelector('.modal.active')) { setTimeout(() => this.checkWeeklyReport(), 30000); return; }
+                const report = await this.generateWeeklyReport(start, end);
+                if (!report.stats.count && !report.stats.nonContinuous) return;   // 上週沒有完成任何任務：不打擾
+                if (fresh || report.ai) this.showWeeklyReport(report);
+            }
+
+            async generateWeeklyReport(start, end) {
+                this._wrBusy = true;
+                try {
+                    const stats = buildWeeklyStats(this.tasks, this.overdueLossLog, start, end);
+                    const report = { start, end, generatedAt: Date.now(), stats, ai: null, aiError: null, aiTriedAt: 0 };
+                    if (!stats.count) report.aiError = '上週沒有完成的計時任務，沒有可分析的資料';
+                    else if (!this._aiKey()) report.aiError = '尚未設定 Gemini API Key：到頂欄「✨ AI」視窗設定後，回來按「🔄 重新產生」';
+                    else if (navigator.onLine === false) report.aiError = '目前離線：下次開啟 App 時會自動補上 AI 分析';
+                    else {
+                        report.aiTriedAt = Date.now();
+                        try { report.ai = await this._aiText(this._wrSystemPrompt(), this._wrUserPrompt(stats)); }
+                        catch (e) { report.aiError = (e && e.message ? e.message : String(e)) + '（下次開啟會自動再試，也可按「🔄 重新產生」）'; }
+                    }
+                    this._wrSave(report);
+                    return report;
+                } finally {
+                    this._wrBusy = false;
+                }
+            }
+
+            _wrSystemPrompt() {
+                return [
+                    '你是溫和但直接的時間管理教練，使用者是醫學系學生，用 TodoMaster 記錄任務的預估與實際時間。',
+                    '請用繁體中文（台灣用語）、Markdown 輸出，只根據提供的資料分析，不要編造資料裡沒有的任務或數字。',
+                    '定義：累積型＝習慣養成（多累積＝實際－預估、少做了＝預估－實際）；任務型 超出預估 15% 以上＝浪費、少 15% 以上＝節省；',
+                    '計畫安排：比排定日早完成＝超前部署、晚於排定日＝補做、同一天＝準時。效率＝預估÷實際，大於 1 代表比預估快。',
+                    '完成時間是使用者按下完成的時刻；集中在深夜到凌晨（23:00–05:00）完成，可能代表作息混亂或趕工。',
+                    '依序輸出這四段（每段 2–4 點，總長 450 字內）：',
+                    '### ⚠️ 超時的任務（哪些任務超時、可能原因）',
+                    '### ⚡ 效率最好／最差（哪些任務、哪個時段或星期）',
+                    '### 🕐 完成時段觀察（依完成時刻判斷作息與趕工跡象）',
+                    '### 🎯 下週建議（最多 3 點，具體、可以馬上試的小行動）'
+                ].join('\n');
+            }
+
+            _wrUserPrompt(st) {
+                const brief = b => Object.fromEntries(Object.entries(b).filter(([, v]) => v.count).map(([k, v]) => [k, { 任務數: v.count, 預估: v.planned, 實際: v.actual, 浪費數: v.waste }]));
+                const data = {
+                    期間: `${st.start}（日）～${st.end}（六）`,
+                    完成計時任務數: st.count, 非連續任務數: st.nonContinuous, 預估總分鐘: st.planned, 實際總分鐘: st.actual,
+                    耗時控制: { 多累積分鐘: st.acc.more, 少做了分鐘: st.acc.less, 浪費分鐘: st.task.waste, 節省分鐘: st.task.save, 準時任務數: st.task.ontime },
+                    計畫安排: { 超前部署: st.plan.ahead, 準時: st.plan.ontime, 補做: st.plan.late },
+                    各時段: brief(st.periods), 各星期: brief(st.weekdays),
+                    深夜凌晨完成數: st.lateNight,
+                    任務明細: st.items.slice(0, 80).map(i => ({ 名稱: i.title, 類型: i.type, 預估: i.planned, 實際: i.actual, 耗時: i.time, 計畫: i.plan, 完成: i.done }))
+                };
+                return '以下是我上週的任務紀錄（JSON），請產出週報：\n' + JSON.stringify(data);
+            }
+
+            // 一般文字回覆的 Gemini 呼叫（週報用）：沿用 _aiCall 與模型降級
+            async _aiText(system, user) {
+                const mk = cfg => JSON.stringify({
+                    systemInstruction: { parts: [{ text: system }] },
+                    contents: [{ role: 'user', parts: [{ text: user }] }],
+                    ...(cfg ? { generationConfig: { thinkingConfig: { thinkingBudget: 0 } } } : {})
+                });
+                const isKeyErr = d => /API[_ ]key/i.test(d?.error?.message || '');
+                let lastStatus = 0, timedOut = false;
+                for (const model of AI_MODELS) {
+                    let { res, data, timedOut: to } = await this._aiCall(model, mk(true));
+                    if (res && res.status === 400 && !isKeyErr(data)) ({ res, data, timedOut: to } = await this._aiCall(model, mk(false)));
+                    if (to) { timedOut = true; continue; }
+                    if (res.status === 429 || res.status >= 500 || res.status === 404 || (res.status === 400 && !isKeyErr(data))) { lastStatus = res.status; continue; }
+                    if (!res.ok) {
+                        if (res.status === 401 || isKeyErr(data)) throw new Error('API Key 無效，請到「✨ AI」視窗重新設定');
+                        throw new Error(`請求失敗（${res.status}）`);
+                    }
+                    const cand = (data && data.candidates || [])[0];
+                    const out = (cand?.content?.parts || []).filter(p => typeof p.text === 'string' && !p.thought).map(p => p.text).join('').trim();
+                    if (!out) throw new Error('AI 沒有回應內容');
+                    return out;
+                }
+                if (timedOut && !lastStatus) throw new Error('Gemini 沒有回應');
+                if (lastStatus === 429) throw new Error('Gemini 免費額度已用完或太頻繁');
+                throw new Error('Gemini 服務暫時忙碌');
+            }
+
+            async openWeeklyReport() {
+                const { start, end } = weekRangeFor(localDateStr());
+                let r = this._wrLoad();
+                if (!r || r.start !== start) {
+                    this._wrLoading(start, end);
+                    this.openModal('weeklyReportModal');
+                    r = await this.generateWeeklyReport(start, end);
+                }
+                this.showWeeklyReport(r);
+            }
+
+            _wrLoading(start, end) {
+                document.getElementById('wrTitle').textContent = `🧠 週報：${start.slice(5)}（日）～${end.slice(5)}（六）`;
+                document.getElementById('wrBody').innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-secondary);">⏳ 正在整理上週的紀錄並請 Gemini 分析…</div>';
+            }
+
+            showWeeklyReport(r) {
+                const st = r.stats;
+                const li = arr => arr.length ? `<ul>${arr.join('')}</ul>` : '<div class="wr-note">（無）</div>';
+                const pct = x => `${Math.round(x.ratio * 100)}%`;
+                const eff = (best, worst, pre) => [
+                    best ? `<li>最好：<strong>${pre}${escapeHtml(best.name)}</strong>（效率 ${pct(best)}，${best.count} 個任務）</li>` : '',
+                    worst ? `<li>最差：<strong>${pre}${escapeHtml(worst.name)}</strong>（效率 ${pct(worst)}，${worst.count} 個任務）</li>` : ''
+                ].join('');
+                const periodDist = WR_PERIODS.map(([n, a, b]) => `${n}（${a}–${b} 點）${st.periods[n].count} 個`).join('、');
+                const lateWarn = st.lateNight >= 2 || (st.count && st.lateNight / st.count >= 0.25)
+                    ? `<div class="wr-note" style="color:#ffa94d;">⚠️ 有 ${st.lateNight} 個任務在 23:00–05:00 完成，可能是作息混亂或在趕工</div>` : '';
+                document.getElementById('wrTitle').textContent = `🧠 週報：${r.start.slice(5)}（日）～${r.end.slice(5)}（六）`;
+                document.getElementById('wrBody').innerHTML = `
+                    <div class="sd-grid">
+                        <div class="sd-box"><div class="sd-title">完成任務</div><div class="sd-val">${st.count}</div><div class="sd-sub">${st.nonContinuous ? `另有 ${st.nonContinuous} 個非連續` : '計時任務'}</div></div>
+                        <div class="sd-box"><div class="sd-title">預估 → 實際</div><div class="sd-val">${st.planned}→${st.actual}</div><div class="sd-sub">分鐘</div></div>
+                        <div class="sd-box"><div class="sd-title">⚠️ 浪費／⏩ 節省</div><div class="sd-val">${st.task.waste}／${st.task.save}</div><div class="sd-sub">分鐘（任務型）</div></div>
+                        <div class="sd-box"><div class="sd-title">📈 多累積／📉 少做</div><div class="sd-val">${st.acc.more}／${st.acc.less}</div><div class="sd-sub">分鐘（累積型）</div></div>
+                    </div>
+                    <div class="wr-section"><h4>⚠️ 超時的任務</h4>${li(st.task.wasteList.slice(0, 6).map(i => `<li>${escapeHtml(i.title)}：預估 ${i.planned} → 實際 ${i.actual} 分（+${i.over}）</li>`))}
+                        ${st.acc.lessList.length ? `<div class="wr-note">📉 累積型少做了：${st.acc.lessList.slice(0, 6).map(i => escapeHtml(`${i.title}（缺 ${i.planned - i.actual} 分）`)).join('、')}</div>` : ''}</div>
+                    <div class="wr-section"><h4>📅 計畫安排</h4>
+                        <div>🚀 超前部署 ${st.plan.ahead} 個 · 📅 準時 ${st.plan.ontime} 個 · 🔁 補做 ${st.plan.late} 個</div>
+                        ${st.plan.lateList.length ? `<div class="wr-note">補做：${st.plan.lateList.slice(0, 8).map(i => escapeHtml(i.title)).join('、')}</div>` : ''}</div>
+                    <div class="wr-section"><h4>⚡ 效率（預估÷實際）</h4>${li([eff(st.bestPeriod, st.worstPeriod, ''), eff(st.bestWeekday, st.worstWeekday, '週')].filter(Boolean))}
+                        <div class="wr-note">完成時段：${periodDist}</div>${lateWarn}</div>
+                    <div class="wr-section"><h4>🤖 AI 洞察與建議</h4>
+                        ${r.ai ? `<div class="wr-ai">${renderMarkdown(r.ai)}</div>` : `<div class="wr-note">${escapeHtml(r.aiError || '尚未產生')}</div>`}
+                        <div class="wr-note">產生時間：${new Date(r.generatedAt).toLocaleString('zh-TW', { hour12: false })}。AI 分析會把上週已完成任務的名稱與時間送到 Google Gemini（免費版內容可能被用於改善產品）。</div></div>`;
+                document.getElementById('wrRegenBtn').onclick = async () => {
+                    if (this._wrBusy) return;
+                    this._wrLoading(r.start, r.end);
+                    this.showWeeklyReport(await this.generateWeeklyReport(r.start, r.end));
+                };
+                this.openModal('weeklyReportModal');
+            }
+
             openStatsModal() {
                 this.openModal('statsModal');
+                document.getElementById('openWeeklyReportBtn').onclick = () => { closeModal('statsModal'); this.openWeeklyReport(); };
 
                 const statsPeriodBtns = [
                     { btn: document.getElementById('todayStatsBtn'), period: 'today' },
@@ -7892,7 +8496,7 @@
                     `  - "recharge" ${categoryText('recharge')}（預設：充電活動）：運動、健身、跑步、休閒娛樂、興趣、閱讀課外書、看電影、旅遊、和朋友聚會、放鬆。`,
                     `  - "review" ${categoryText('review')}（預設：復盤）：回顧、反思、寫日記、週記、月整理、檢討、規劃下週。`,
                     ...Object.keys(CATEGORY_META).filter(k => !CATEGORY_DEFAULTS[k]).map(k => `  - "${k}" ${categoryText(k)}：使用者自訂的分類，依名稱判斷是否適用。`),
-                    '- taskType：預設 "goal"（做完就好的事）；明確是「做越多越好、累積時數」的練習（例：練琴、背單字累積）→ "accumulative"；提前完成未來才需要做的事 → "ahead"。拿不準就用 "goal"。',
+                    '- taskType：預設 "goal"（做完就好的事）；明確是「做越多越好、累積時數」的習慣養成（例：閱讀、運動、練琴、背單字累積）→ "accumulative"。拿不準就用 "goal"。',
                     `- tags：只能從既有標籤中挑選完全相符的名稱：${tags}。沒有適合的就空陣列，不要自創標籤。`,
                     '- 重複性任務（每天、每3天、每週…）：recurringInterval 填間隔天數（每天 1、每週 7）；提到次數填 recurringCount；提到結束日期填 recurringUntil（YYYY-MM-DD）；不知道就 null。重複任務必須是 scheduled，沒說從哪天開始就從今天開始。非重複任務這三欄都是 null。',
                     '- reason：用一句繁體中文簡述你為何這樣分類與設定（給使用者確認用）。',
@@ -7927,7 +8531,7 @@
                                     estimatedTime: { type: 'string', enum: Object.keys(TIME_META) },
                                     blocks: nullable('integer'),
                                     category: { type: 'string', enum: Object.keys(CATEGORY_META) },
-                                    taskType: { type: 'string', enum: Object.keys(TASK_TYPE_META) },
+                                    taskType: { type: 'string', enum: Object.keys(TASK_TYPE_OPTIONS) },
                                     tags: { type: 'array', items: { type: 'string' } },
                                     recurringInterval: nullable('integer'),
                                     recurringCount: nullable('integer'),
@@ -8050,7 +8654,7 @@
                     estimatedTime: t.estimatedTime || '30min',
                     blocks: t.blocks || null,
                     category: CATEGORY_META[t.category] ? t.category : draft.category,
-                    taskType: t.taskType || 'goal',
+                    taskType: normTaskType(t.taskType),
                     pinned: t.pinned || ''
                 };
             }
@@ -8109,7 +8713,7 @@
                     estimatedTime,
                     blocks: estimatedTime === '30plus' ? Math.min(99, Math.max(2, posInt(d.blocks) || 2)) : null,
                     category: CATEGORY_META[d.category] ? d.category : 'career',
-                    taskType: TASK_TYPE_META[d.taskType] ? d.taskType : 'goal',
+                    taskType: TASK_TYPE_OPTIONS[d.taskType] ? d.taskType : 'goal',
                     tags: Array.isArray(d.tags) ? [...new Set(d.tags.filter(t => this.tags.includes(t)))] : [],
                     recurring,
                     reason: String(d.reason || '').trim(),
@@ -8499,6 +9103,7 @@
                 const { startDateStr, stats, nonContinuousTasks, totalTimeBalance, hasOverdueLossInRange } = this._collectStatsData(period);
 
                 this._renderStatsSummary(stats, totalTimeBalance);
+                this._renderStatsDefs(stats);
 
                 // 若區間內有逾期重新安排的損失記錄，即使沒有已完成任務，仍須往下渲染每日趨勢圖
                 if (stats.tasks.length === 0 && nonContinuousTasks.length === 0 && !hasOverdueLossInRange) {
@@ -8533,10 +9138,11 @@
                 timedTasks.forEach(task => {
                     const planned  = task.plannedTime ?? getTaskPlannedMinutes(task);
                     const actual   = task.actualTime  ?? planned;
-                    const tb       = task.timeBalance ?? this.calcTimeBalance(task, actual);
+                    const tb       = timeBalanceOf(task.taskType, planned, actual);   // v8.2.0：依新定義重算（不用舊版存下的值）
                     stats.plannedTime += planned;
                     stats.actualTime  += actual;
-                    stats.tasks.push({ ...task, plannedTime: planned, actualTime: actual, timeBalance: tb });
+                    stats.tasks.push({ ...task, plannedTime: planned, actualTime: actual, timeBalance: tb,
+                        timeCtl: timeControlOf(task.taskType, planned, actual), plan: planStatusOf(task, this.overdueLossLog) });
                 });
 
                 // 時間收支總計（含壓縮任務 timeBalance），扣除原定日期落在區間內的逾期「重新安排到今天」損失
@@ -8546,6 +9152,31 @@
                 const hasOverdueLossInRange = lossInRange.length > 0;
 
                 return { startDateStr, stats, nonContinuousTasks, totalTimeBalance, hasOverdueLossInRange };
+            }
+
+            // 耗時控制／計畫安排摘要（v8.2.0）
+            _renderStatsDefs(stats) {
+                const el = document.getElementById('statsDefs');
+                if (!el) return;
+                if (!stats.tasks.length) { el.innerHTML = ''; return; }
+                const sum = (kind) => stats.tasks.filter(t => t.timeCtl && t.timeCtl.kind === kind).reduce((a, t) => a + t.timeCtl.minutes, 0);
+                const cnt = (kind) => stats.tasks.filter(t => t.timeCtl && t.timeCtl.kind === kind).length;
+                const pc = (kind) => stats.tasks.filter(t => t.plan && t.plan.kind === kind).length;
+                const hasAcc = stats.tasks.some(t => t.timeCtl && t.timeCtl.group === 'acc');
+                const hasTask = stats.tasks.some(t => t.timeCtl && t.timeCtl.group === 'task');
+                const box = (title, val, sub, color) => `<div class="sd-box"><div class="sd-title">${title}</div><div class="sd-val" style="color:${color}">${val}</div><div class="sd-sub">${sub}</div></div>`;
+                el.innerHTML = `
+                    <div class="sd-head">⏱️ 耗時控制</div>
+                    <div class="sd-grid">
+                        ${hasAcc ? box('📈 多累積', `+${sum('more')}分`, `${cnt('more')} 個累積型`, '#51cf66') + box('📉 少做了', `${sum('less')}分`, `${cnt('less')} 個累積型`, '#ff6b6b') : ''}
+                        ${hasTask ? box('⏩ 節省', `${sum('save')}分`, `${cnt('save')} 個任務型`, '#51cf66') + box('⚠️ 浪費', `${sum('waste')}分`, `${cnt('waste')} 個任務型`, '#ff6b6b') + box('✅ 準時', `${cnt('ontime')} 個`, '誤差 ±15% 內', 'var(--text-primary)') : ''}
+                    </div>
+                    <div class="sd-head">📅 計畫安排</div>
+                    <div class="sd-grid">
+                        ${box('🚀 超前部署', `${pc('ahead')} 個`, '比排定日早完成', '#51cf66')}
+                        ${box('📅 準時', `${pc('ontime')} 個`, '排定當天完成', 'var(--text-primary)')}
+                        ${box('🔁 補做', `${pc('late')} 個`, '已延後，晚於排定日', '#ffa94d')}
+                    </div>`;
             }
 
             _renderStatsSummary(stats, totalTimeBalance) {
@@ -8581,7 +9212,7 @@
                     const tb = task.timeBalance ?? null;
                     const diffStyle = (tb !== null && tb < 0) ? 'color: #ff6b6b;' : 'color: #51cf66;';
                     const typeLabel = TASK_TYPE_META[task.taskType]?.split(' ')[0] || '';
-                    const ledgerLabel = tb > 0 ? `賺得 ${tb} 分` : tb < 0 ? `延遲 ${Math.abs(tb)} 分` : '';
+                    const ledgerLabel = [task.timeCtl && task.timeCtl.label, task.plan && task.plan.label].filter(Boolean).join(' · ');
                     const plannedDisplay = task.plannedTime != null ? task.plannedTime + '分' : '—';
                     const actualDisplay  = task.actualTime  != null ? task.actualTime  + '分' : '—';
                     const diffDisplay    = tb !== null ? `${tb > 0 ? '+' : ''}${tb}分` : '—';
@@ -8713,7 +9344,7 @@
                     // 「實際」資料點顏色改依當日淨時間收支決定（賺得/持平＝綠、延遲＝紅），
                     // 而非固定紅色——避免累積型/超前完成任務的高實際值被誤讀為超時延遲
                     const actualDotColor = i => (dayLabels[i].balance >= 0 ? plannedColor : actualColor);
-                    const actualTitleSuffix = i => dayLabels[i].hasAhead ? '（含超前完成任務，全額列入賺得）' : '';
+                    const actualTitleSuffix = i => dayLabels[i].hasAhead ? '（含超前部署任務）' : '';
 
                     // 含超前完成任務的日期，於資料點上方加註 ✨ 標記
                     const aheadMarkers = dailyActual.map((v, i) => dayLabels[i].hasAhead
@@ -8865,6 +9496,10 @@
                         if (!groupName) {
                             alert('請輸入群組名稱或選擇既有群組');
                             return;
+                        }
+                        // 同名群組曾被刪除（v8.2.0）：先復原，否則任務會立刻被移出
+                        if (this.catalog.groups[groupId] && this.catalog.groups[groupId].deleted) {
+                            this.catalog.groups[groupId] = { name: groupName, emoji: this.catalog.groups[groupId].emoji || '🔁', at: this._now() };
                         }
                     }
 
@@ -9111,7 +9746,7 @@
                 // 區塊永遠顯示（標題右側有 ＋），沒有群組時顯示提示
                 const groups = this.getGroupsList();
                 if (groups.length === 0) {
-                    filterList.innerHTML = '<div class="catalog-empty">（尚無群組，按 ＋ 新增）</div>';
+                    filterList.innerHTML = '<div class="catalog-empty">（尚無群組，按 ✏️ 新增）</div>';
                     return;
                 }
 

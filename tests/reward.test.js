@@ -107,5 +107,5 @@ test('獎勵進度跨裝置同步：存在 catalog.reward，合併取較新的',
     const b = { reward: { state: { progress: 3, bank: [5, 10], at: 20 } } };
     const m = lib.mergeCatalog(a, b, 30);
     assert.equal(m.reward.state.progress, 3);
-    assert.deepEqual(plain(lib.normalizeRewardState({ bank: [5, 7, 10], progress: 9 })), { progress: 3, bank: [5, 10], day: '', dayCount: 0, total: 0 });
+    assert.deepEqual(plain(lib.normalizeRewardState({ bank: [5, 7, 10], progress: 9 })), { progress: 3, bank: [5, 10], day: '', dayCount: 0, total: 0, mini: [] });
 });
