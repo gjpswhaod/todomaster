@@ -144,3 +144,54 @@ test('10 分鐘任務：湊滿 3 個才跳小獎勵（必填產出、列出三�
     assert.equal(st.dayCount, 0);
     assert.equal(st.mini.length, 0);
 });
+
+// v8.2.1：獎勵進度各裝置分開記錄，同步後加總，不會互相覆蓋
+function devApp(deviceId, tasks) {
+    const app = makeApp(lib, tasks);
+    app.deviceId = deviceId;
+    app.modals = [];
+    app.openRewardModal = o => app.modals.push(o);
+    app.renderRewardBar = () => {};
+    return app;
+}
+const syncPair = (a, b) => {
+    const m = lib.mergeCatalog(a.catalog, b.catalog, Date.now());
+    a.catalog = lib.normalizeCatalog(plain(m));
+    b.catalog = lib.normalizeCatalog(plain(m));
+};
+
+test('兩台裝置：A 完成 block、B 還沒同步就完成 10 分鐘任務 → 合併後大獎勵進度仍在', () => {
+    const A = devApp('A', [task('blk')]);
+    const B = devApp('B', [task('m1', { estimatedTime: '10min' })]);
+    A.getTaskById('blk').completed = true; A.grantBlockReward('blk');
+    B.getTaskById('m1').completed = true; B.grantBlockReward('m1');   // B 寫入時間比較新
+    syncPair(A, B);
+    assert.equal(A.rewardState().progress, 1);
+    assert.equal(B.rewardState().progress, 1);
+    assert.equal(B.rewardState().mini.length, 1);
+    assert.equal(B.rewardState().dayCount, 1);
+});
+
+test('兩台裝置各完成 block、存入與用掉存摺 → 合併後加總', () => {
+    const A = devApp('A', [task('a1'), task('a2')]);
+    const B = devApp('B', [task('b1')]);
+    for (const id of ['a1', 'a2']) { A.getTaskById(id).completed = true; A.grantBlockReward(id); }
+    B.getTaskById('b1').completed = true; B.grantBlockReward('b1');
+    A._rewardCtx = { mode: 'earn', minutes: 5, needOutput: false }; A.startNextBlock = () => {}; A._rewardSave();
+    syncPair(A, B);
+    assert.equal(A.rewardState().progress, 3);
+    assert.deepEqual(plain(B.rewardState().bank), [5]);
+    const dev = B._rewardDev(); dev.out5++; B._saveRewardDev(dev);   // 等同在 B 用掉存摺
+    syncPair(A, B);
+    assert.deepEqual(plain(A.rewardState().bank), []);
+});
+
+test('舊版整包進度當作起點：升級後接著累加', () => {
+    const app = devApp('A', [task('x')]);
+    app.catalog.reward = { state: { progress: 1, bank: [5], mini: [{ id: 'old', title: '舊' }], at: 5 } };
+    app.getTaskById('x').completed = true; app.grantBlockReward('x');
+    const st = app.rewardState();
+    assert.equal(st.progress, 2);
+    assert.deepEqual(plain(st.bank), [5]);
+    assert.equal(st.mini.length, 1);
+});

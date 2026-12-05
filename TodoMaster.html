@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.2.0 -任務管理工具</title>
+    <title>TodoMaster v8.2.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1466,7 +1466,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.2.0';
+        const APP_VERSION = 'v8.2.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1527,6 +1527,38 @@
             // mini（v8.2.0）：還沒湊滿的 10 分鐘任務 [{ id, title }]
             const mini = Array.isArray(src.mini) ? src.mini.filter(m => m && typeof m.id === 'string').map(m => ({ id: m.id, title: String(m.title || '') })).slice(-(MINI_PER_REWARD - 1)) : [];
             return { progress: Math.min(REWARD_BIG_EVERY - 1, int(src.progress)), bank, day: typeof src.day === 'string' ? src.day : '', dayCount: int(src.dayCount), total: int(src.total), mini };
+        }
+        // v8.2.1：各裝置分開記錄（catalog.reward['d_<裝置id>']，只有該裝置會寫），顯示時再加總 → 兩台同時使用不會互相覆蓋。
+        // 舊的整包 catalog.reward.state 保留為「起點」（v8.2.1 起不再寫入）。
+        // 裝置紀錄：blocks＝完成 block 數、day/dayCount＝該裝置今天的 block、minis＝完成的 10 分鐘任務數、miniLog＝最近 3 個 10 分鐘任務、
+        //           in5/in10＝存入存摺的 5／10 分鐘獎勵數、out5/out10＝從存摺用掉的數量
+        const REWARD_DEV_PREFIX = 'd_';
+        function normalizeRewardDev(d) {
+            const src = d && typeof d === 'object' ? d : {};
+            const int = v => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
+            const out = { day: typeof src.day === 'string' ? src.day : '' };
+            for (const k of ['blocks', 'dayCount', 'minis', 'in5', 'in10', 'out5', 'out10']) out[k] = int(src[k]);
+            out.miniLog = Array.isArray(src.miniLog) ? src.miniLog.filter(m => m && typeof m.id === 'string')
+                .map(m => ({ id: m.id, title: String(m.title || ''), t: Number(m.t) || 0 })).slice(-MINI_PER_REWARD) : [];
+            return out;
+        }
+        function computeRewardState(reward, today) {
+            const base = normalizeRewardState(reward && reward.state);
+            const devs = Object.entries(reward || {}).filter(([k]) => k.startsWith(REWARD_DEV_PREFIX)).map(([, v]) => normalizeRewardDev(v));
+            const sum = k => devs.reduce((a, d) => a + d[k], 0);
+            const blocks = base.progress + sum('blocks');
+            const dayCount = (base.day === today ? base.dayCount : 0) + devs.reduce((a, d) => a + (d.day === today ? d.dayCount : 0), 0);
+            const n5 = Math.max(0, base.bank.filter(m => m === REWARD_SMALL_MIN).length + sum('in5') - sum('out5'));
+            const n10 = Math.max(0, base.bank.filter(m => m === REWARD_BIG_MIN).length + sum('in10') - sum('out10'));
+            const miniCount = base.mini.length + sum('minis');
+            const pending = miniCount % MINI_PER_REWARD;
+            const log = [...base.mini.map((m, i) => ({ ...m, t: i })), ...devs.flatMap(d => d.miniLog)].sort((a, b) => a.t - b.t);
+            return {
+                progress: blocks % REWARD_BIG_EVERY, total: base.total + sum('blocks'), day: today, dayCount,
+                bank: [...Array(n5).fill(REWARD_SMALL_MIN), ...Array(n10).fill(REWARD_BIG_MIN)],
+                mini: pending ? log.slice(-pending).map(({ id, title }) => ({ id, title })) : [],
+                recentMini: log.slice(-MINI_PER_REWARD).map(({ id, title }) => ({ id, title }))
+            };
         }
         function rewardBankTotal(s) {
             return (s.bank || []).reduce((a, b) => a + b, 0);
@@ -4318,11 +4350,17 @@
             }
 
             rewardState() {
-                return normalizeRewardState(this.catalog.reward && this.catalog.reward.state);
+                return computeRewardState(this.catalog.reward, localDateStr());
             }
 
-            _saveRewardState(st) {
-                this.catalog.reward = { ...(this.catalog.reward || {}), state: { ...normalizeRewardState(st), at: this._now() } };
+            _rewardDevKey() { return REWARD_DEV_PREFIX + (this.deviceId || 'local'); }
+            _rewardDev() { return normalizeRewardDev(this.catalog.reward && this.catalog.reward[this._rewardDevKey()]); }
+            // 只寫這台裝置自己的紀錄（v8.2.1）
+            _saveRewardDev(dev) {
+                const key = this._rewardDevKey();
+                const prevAt = (this.catalog.reward && this.catalog.reward[key] && this.catalog.reward[key].at) || 0;
+                // at 一定比上一筆大（同一毫秒連寫兩次也不會被舊的那筆蓋回去）
+                this.catalog.reward = { ...(this.catalog.reward || {}), [key]: { ...normalizeRewardDev(dev), at: Math.max(this._now(), prevAt + 1) } };
                 this.saveToStorage();
                 this.renderRewardBar();
             }
@@ -4346,24 +4384,24 @@
                 if (units <= (task.rewardUnits || 0)) return null;
                 task.rewardUnits = units;
                 const st = this.rewardState();
+                const dev = this._rewardDev();
                 const today = localDateStr();
-                if (st.day !== today) { st.day = today; st.dayCount = 0; }
-                st.dayCount++;
-                st.total++;
-                st.progress++;
-                let minutes = REWARD_SMALL_MIN, big = false;
-                if (st.progress >= REWARD_BIG_EVERY) { st.progress = 0; minutes = REWARD_BIG_MIN; big = true; }
+                if (dev.day !== today) { dev.day = today; dev.dayCount = 0; }
+                dev.dayCount++;
+                dev.blocks++;
+                const big = st.progress + 1 >= REWARD_BIG_EVERY;
+                const minutes = big ? REWARD_BIG_MIN : REWARD_SMALL_MIN;
                 const kind = big ? '大獎勵' : '小獎勵';
                 if (isGcalTask(task)) {
                     let saved = false;
-                    if (rewardBankTotal(st) + minutes <= REWARD_BANK_MAX) { st.bank.push(minutes); saved = true; }
-                    this._saveRewardState(st);
+                    if (rewardBankTotal(st) + minutes <= REWARD_BANK_MAX) { dev['in' + minutes]++; saved = true; }
+                    this._saveRewardDev(dev);
                     this.showNotification(saved
-                        ? `📅 日曆活動完成：${kind} ${minutes} 分鐘已存入存摺（${rewardBankTotal(st)}/${REWARD_BANK_MAX} 分）`
+                        ? `📅 日曆活動完成：${kind} ${minutes} 分鐘已存入存摺（${rewardBankTotal(this.rewardState())}/${REWARD_BANK_MAX} 分）`
                         : `📅 日曆活動完成，但存摺已滿，本次${kind}作廢`);
                     return { minutes, big, saved };
                 }
-                this._saveRewardState(st);
+                this._saveRewardDev(dev);
                 this.openRewardModal({ mode: 'earn', minutes, big, taskId, needOutput });
                 return { minutes, big };
             }
@@ -4372,17 +4410,16 @@
             grantMiniReward(task) {
                 if (!task || !task.completed || (task.rewardUnits || 0) >= 1) return null;
                 task.rewardUnits = 1;
+                const dev = this._rewardDev();
+                dev.minis++;
+                dev.miniLog = [...dev.miniLog.filter(m => m.id !== task.id), { id: task.id, title: task.title, t: this._now() }].slice(-MINI_PER_REWARD);
+                this._saveRewardDev(dev);
                 const st = this.rewardState();
-                st.mini = st.mini.filter(m => m.id !== task.id);
-                st.mini.push({ id: task.id, title: task.title });
-                if (st.mini.length < MINI_PER_REWARD) {
-                    this._saveRewardState(st);
+                if (st.mini.length) {
                     this.showNotification(`⏱️ 10 分鐘任務 ${st.mini.length}/${MINI_PER_REWARD}，再 ${MINI_PER_REWARD - st.mini.length} 個就有小獎勵`);
                     return { mini: st.mini.length };
                 }
-                const trio = st.mini.slice(0, MINI_PER_REWARD);
-                st.mini = [];
-                this._saveRewardState(st);
+                const trio = st.recentMini;
                 this.openRewardModal({ mode: 'earn', minutes: REWARD_SMALL_MIN, big: false, taskId: task.id, needOutput: true, mini: trio });
                 return { minutes: REWARD_SMALL_MIN, big: false, mini: MINI_PER_REWARD, trio };
             }
@@ -4521,10 +4558,11 @@
                 const st = this.rewardState();
                 if (rewardBankTotal(st) + ctx.minutes > REWARD_BANK_MAX) { this.showNotification(REWARD_FULL_MSG); return; }
                 if (!this._rewardCommitOutput()) return;
-                st.bank.push(ctx.minutes);
-                this._saveRewardState(st);
+                const dev = this._rewardDev();
+                dev['in' + ctx.minutes]++;
+                this._saveRewardDev(dev);
                 closeModal('rewardModal');
-                this.showNotification(`💾 已存入存摺（${rewardBankTotal(st)}/${REWARD_BANK_MAX} 分）`);
+                this.showNotification(`💾 已存入存摺（${rewardBankTotal(this.rewardState())}/${REWARD_BANK_MAX} 分）`);
                 this._rewardCtx = null;
                 this.startNextBlock(ctx.taskId);
             }
@@ -4534,10 +4572,9 @@
                 if (!ctx) return;
                 if (!this._rewardCommitOutput()) return;
                 if (ctx.mode === 'spend') {
-                    const st = this.rewardState();
-                    const i = st.bank.indexOf(ctx.minutes);
-                    if (i >= 0) st.bank.splice(i, 1);
-                    this._saveRewardState(st);
+                    const dev = this._rewardDev();
+                    dev['out' + ctx.minutes]++;
+                    this._saveRewardDev(dev);
                 }
                 const $ = id => document.getElementById(id);
                 $('rewardOutputWrap').hidden = true;
