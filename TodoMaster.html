@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.0.4 -任務管理工具</title>
+    <title>TodoMaster v8.1.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -399,6 +399,35 @@
         .group-pause-bar[hidden] { display: none; }
         .group-pause-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 12px; background: var(--bg-tertiary); border-radius: 8px; font-size: 0.9rem; }
         .group-pause-bar .gp-info { color: var(--text-secondary); font-size: 0.8rem; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+        /* 獎勵任務（v8.1.0）：進度列、獎勵視窗 */
+        .reward-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 14px; margin-bottom: 12px; background: var(--bg-tertiary); border-radius: 8px; font-size: 0.85rem; }
+        .reward-bar[hidden] { display: none; }
+        .rb-item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+        .rb-item .rb-label { color: var(--text-secondary); }
+        .rb-steps { display: inline-flex; gap: 3px; }
+        .rb-step { width: 14px; height: 10px; border-radius: 3px; background: var(--bg-secondary); border: 1px solid var(--accent-primary); }
+        .rb-step.on { background: var(--accent-primary); }
+        .rb-step.big { border-color: #fbbf24; }
+        .rb-step.big.on { background: #fbbf24; }
+        .rb-meter { position: relative; width: 90px; height: 10px; border-radius: 5px; background: var(--bg-secondary); overflow: hidden; border: 1px solid var(--accent-success); }
+        .rb-meter > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-success); }
+        .rb-meter.full { border-color: var(--accent-secondary); }
+        .rb-meter.full > span { background: var(--accent-secondary); }
+        .reward-bar .rb-use { margin-left: auto; }
+        .reward-card { padding: 14px; border-radius: 8px; background: var(--bg-tertiary); border-left: 4px solid var(--accent-success); margin: 10px 0; }
+        .reward-card.big { border-left-color: #fbbf24; }
+        .reward-amount { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 4px; }
+        .reward-task-title { font-size: 1.1rem; font-weight: 600; }
+        .reward-task-desc { margin-top: 6px; font-size: 0.85rem; color: var(--text-secondary); max-height: 30vh; overflow: auto; }
+        .reward-cheer { font-size: 0.9rem; margin: 6px 0 4px; }
+        .reward-progress { display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem; }
+        .reward-timer { font-size: 2rem; font-weight: 700; text-align: center; margin: 8px 0; font-variant-numeric: tabular-nums; }
+        .reward-timer.over { color: var(--accent-secondary); }
+        .reward-full-msg { color: var(--accent-secondary); font-size: 0.85rem; margin-top: 6px; }
+        .reward-weight-badge { font-size: 0.8rem; padding: 2px 8px; border-radius: 10px; background: var(--bg-tertiary); white-space: nowrap; }
+        .output-required-hint { color: var(--accent-secondary); font-size: 0.8rem; margin-top: 4px; }
+        .modal [hidden] { display: none !important; }
+        #rewardModal .modal-footer { flex-wrap: wrap; }
 
         .task-list {
             list-style: none;
@@ -1409,9 +1438,68 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.0.4';
+        const APP_VERSION = 'v8.1.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
+        // ===== 獎勵任務（v8.1.0）=====
+        // 一個 block＝25 分鐘專注＋5 分鐘獎勵（排程仍以 30 分鐘計）。勾完 30 分鐘／多 blocks 任務、或點掉多 block 任務的一段＝完成一個 block
+        // → 填「本次產出和下一步建議」→ 跳出獎勵視窗，從內建群組「🎁 獎勵任務」依權重隨機抽一個；每 4 個 block 換成 10 分鐘大獎勵。
+        // 獎勵可存進存摺（最多 20 分鐘），存滿只能當下用掉。10 分鐘內、非連續任務不算 block。
+        const REWARD_GROUP_ID = 'grp_reward';
+        const REWARD_GROUP_NAME = '獎勵任務';
+        const REWARD_SMALL_MIN = 5, REWARD_BIG_MIN = 10, REWARD_BIG_EVERY = 4, REWARD_BANK_MAX = 20;
+        const REWARD_FULL_MSG = '獎勵已達儲存上限，休息一下吧！';
+        const REWARD_CHEERS = [
+            '專注了一整個 block，給自己一點掌聲 👏',
+            '又往前推進一步了，好好享受這段獎勵吧！',
+            '你剛剛做到的，比你以為的還多 💪',
+            '完成比完美重要，這個 block 很棒！',
+            '休息是為了走更遠的路 🌱',
+            '穩穩累積，大獎勵就在前面了！',
+            '一個 block 一個 block，事情就做完了 ✨',
+            '大腦辛苦了，換個頻道充電一下 🔋',
+            '今天的你也有好好在努力 🙌',
+            '專注時間 +25 分鐘，讚！'
+        ];
+        function isRewardTask(task) {
+            return !!(task && task.groupId === REWARD_GROUP_ID && !task.parentId);
+        }
+        // 會觸發獎勵的 block 任務：30 分鐘／多 blocks；10 分鐘內、非連續與獎勵任務本身不算
+        function countsAsBlock(task) {
+            return !!task && !isRewardTask(task) && (task.estimatedTime === '30min' || task.estimatedTime === '30plus');
+        }
+        // 這個任務目前「完成了幾段」：多 blocks＝已完成段數（整個勾完＝全部），其餘＝勾完算 1。與 task.rewardUnits（已領過幾段）比較，取消再勾不會重複給
+        function rewardUnitsDone(task) {
+            if (task.estimatedTime === '30plus' && task.blocks > 1) return Math.max(task.completedBlocks || 0, task.completed ? task.blocks : 0);
+            return task.completed ? 1 : 0;
+        }
+        function rewardWeight(task) {
+            const w = parseInt(task && task.rewardWeight, 10);
+            return Number.isFinite(w) ? Math.min(10, Math.max(1, w)) : 1;
+        }
+        // 依權重隨機抽一個；rnd 可注入（測試用）
+        function pickWeighted(items, weightOf, rnd = Math.random) {
+            const total = items.reduce((sum, x) => sum + weightOf(x), 0);
+            if (!items.length || total <= 0) return null;
+            let r = rnd() * total;
+            for (const x of items) { r -= weightOf(x); if (r < 0) return x; }
+            return items[items.length - 1];
+        }
+        // 獎勵進度（存在 catalog.reward.state，隨雲端同步）：progress＝距大獎勵已完成幾個 block（0–3）、bank＝存摺內各筆分鐘數、
+        // day/dayCount＝今天完成幾個 block、total＝累計 block 數
+        function normalizeRewardState(s) {
+            const src = s && typeof s === 'object' ? s : {};
+            const bank = Array.isArray(src.bank) ? src.bank.map(Number).filter(m => m === REWARD_SMALL_MIN || m === REWARD_BIG_MIN) : [];
+            const int = v => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
+            return { progress: Math.min(REWARD_BIG_EVERY - 1, int(src.progress)), bank, day: typeof src.day === 'string' ? src.day : '', dayCount: int(src.dayCount), total: int(src.total) };
+        }
+        function rewardBankTotal(s) {
+            return (s.bank || []).reduce((a, b) => a + b, 0);
+        }
+        function appendNote(prev, entry) {
+            if (!entry) return prev || null;
+            return prev ? `${prev}\n${entry}` : entry;
+        }
         // 預設 4 個分類；名稱/emoji/顏色/順序可自訂，也可新增分類（key = c_xxx），皆存在 catalog.categories，
         // applyCategoryCatalog() 依 order 重建 CATEGORY_META（物件鍵順序即顯示順序）
         const CATEGORY_DEFAULTS = {
@@ -1841,6 +1929,7 @@
                         <ul class="running-slot" id="runningSlot"></ul>
                     </div>
                 </div>
+                <div class="reward-bar" id="rewardBar" hidden></div>
                 <div class="home-clock" id="homeClock" hidden></div>
                 <div class="group-pause-bar" id="groupPauseBar" hidden></div>
                 <ul class="task-list" id="taskList"></ul>
@@ -1888,6 +1977,17 @@
                         <label>🔥 高強度 名稱</label>
                         <input type="text" id="variantHighTitle" placeholder="高專注版本">
                         <textarea id="variantHighDesc" placeholder="高強度備註..."></textarea>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="taskReward">
+                        🎁 獎勵任務（完成 block 後依權重隨機抽出，不排日期）
+                    </label>
+                    <div id="rewardOptions" style="display: none; margin-top: 8px;">
+                        <label style="font-size: 0.9em; color: var(--text-secondary);">🎲 出現權重（1–10，越高越常抽到）</label>
+                        <input type="number" id="rewardWeightInput" min="1" max="10" value="1" style="width: 80px; margin-top: 4px;">
                     </div>
                 </div>
 
@@ -2064,8 +2164,8 @@
                 </div>
 
                 <div class="form-group" id="nextStepNotesGroup" style="display: none;">
-                    <label>下一步建議</label>
-                    <textarea id="editNextStepNotes" placeholder="記錄思考、改進方向、下一步計劃..."></textarea>
+                    <label>本次產出和下一步建議</label>
+                    <textarea id="editNextStepNotes" placeholder="記錄產出、改進方向、下一步計劃..."></textarea>
                 </div>
 
                 <div class="modal-footer">
@@ -2317,8 +2417,9 @@
             </div>
 
             <div class="form-group">
-                <label>下一步建議 (可選)</label>
-                <textarea id="nextStepNotes" placeholder="記錄本次 block 的思考、改進方向、下一步計劃..." style="min-height: 80px;"></textarea>
+                <label id="nextStepLabel">本次產出和下一步建議</label>
+                <textarea id="nextStepNotes" placeholder="這個 block 產出了什麼？下一步要做什麼？" style="min-height: 80px;"></textarea>
+                <div class="output-required-hint" id="nextStepHint" hidden>必填：寫下本次產出和下一步，才能領取獎勵</div>
             </div>
 
             <div class="modal-footer">
@@ -2347,9 +2448,41 @@
                     <span style="display: flex; align-items: center; color: var(--text-secondary);">分鐘</span>
                 </div>
             </div>
+            <div class="form-group">
+                <label id="blockOutputLabel">本次產出和下一步建議</label>
+                <textarea id="blockOutput" placeholder="這個 block 產出了什麼？下一步要做什麼？" style="min-height: 80px;"></textarea>
+                <div class="output-required-hint" id="blockOutputHint" hidden>必填：寫下本次產出和下一步，才能領取獎勵</div>
+            </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="blockTimeUseEstimateBtn">使用預計時間 (30分)</button>
                 <button type="button" class="btn btn-primary" id="blockTimeConfirmBtn">確認</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 獎勵視窗（v8.1.0）：小視窗；不可點背景關閉，必須選「儲存」或「使用」 -->
+    <div class="modal" id="rewardModal" data-sticky="1">
+        <div class="modal-content" style="max-width: 420px;">
+            <div class="modal-header" id="rewardTitle">🎉 完成一個 block！</div>
+            <div class="form-group" id="rewardOutputWrap" hidden>
+                <label id="rewardOutputLabel">本次產出和下一步建議 *</label>
+                <textarea id="rewardOutput" placeholder="這個 block 產出了什麼？下一步要做什麼？" style="min-height: 70px;"></textarea>
+                <div class="output-required-hint">必填：寫下本次產出和下一步，才能領取獎勵</div>
+            </div>
+            <div class="reward-progress" id="rewardProgress"></div>
+            <div class="reward-card" id="rewardCard">
+                <div class="reward-amount" id="rewardAmount"></div>
+                <div class="reward-task-title" id="rewardTaskTitle"></div>
+                <div class="reward-task-desc" id="rewardTaskDesc"></div>
+            </div>
+            <div class="reward-cheer" id="rewardCheer"></div>
+            <div class="reward-timer" id="rewardTimer" hidden></div>
+            <div class="reward-full-msg" id="rewardFullMsg" hidden></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="rewardPutBackBtn" hidden>放回存摺</button>
+                <button type="button" class="btn btn-secondary" id="rewardSaveBtn">💾 儲存獎勵</button>
+                <button type="button" class="btn btn-primary" id="rewardUseBtn">▶ 現在使用</button>
+                <button type="button" class="btn btn-primary" id="rewardDoneBtn" hidden>✅ 獎勵結束，開始下一個 block</button>
             </div>
         </div>
     </div>
@@ -2487,8 +2620,8 @@
         // 新增的分類 key = c_xxx、新增的群組 id = grp_xxx（尚無任務時只存在 catalog）
         // 各鍵以 at 較晚者為準；tagRenames 讓另一台裝置帶著舊標籤名合併時也會被改名（to=null 代表已刪除），
         // to 等於自己代表「此名稱目前有效」（改回舊名或重新新增被刪過的標籤時寫入，用來蓋掉較早的改名/刪除紀錄）
-        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta'];
-        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {} }; }
+        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward'];   // reward（v8.1.0）：{ state: 獎勵進度 }
+        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {} }; }
         function normalizeCatalog(c) {
             const out = emptyCatalog();
             if (!c || typeof c !== 'object') return out;
@@ -3506,6 +3639,9 @@
             init() {
                 try {
                     this.loadFromStorage();
+                    this.ensureRewardGroup();
+                    const migrated = this.migrateInterleaveToReward();
+                    if (migrated > 0) setTimeout(() => this.showNotification(`🎁 已把 ${migrated} 個穿插任務搬進「獎勵任務」群組`), 1500);
                     this.cloud = new CloudSync(this);
                     this._cleanupLegacySync();
                     const purged = this.purgeOldData();
@@ -3843,16 +3979,23 @@
                 document.getElementById('blockTimeModalHint').textContent = `預計：${estimate} 分鐘`;
                 document.getElementById('blockTimeInput').value = '';
                 document.getElementById('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${estimate}分)`;
+                const subParent = this.getTaskById(sub.parentId);
+                const needOut = countsAsBlock(sub) && !isGcalTask(subParent);
+                this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, subParent && subParent.nextStepNotes);
                 const finish = minutes => {
+                    const out = this._takeOutput('blockOutput', 'blockOutputHint', needOut);
+                    if (out === null) return;
                     modal.onclick = null;
                     const parent = this.getTaskById(sub.parentId);
                     this.updateTask(subId, { completed: true, actualTime: minutes });
                     this.adjustParentActual(parent, minutes);
                     this.syncBlocksFromSubtasks(parent);
+                    if (out) this._saveOutputToTask(this.getTaskById(subId), out);
                     this.saveToStorage();
                     closeModal('blockTimeModal');
                     this.showNotification(`✅ 子任務完成，用時 ${minutes} 分鐘`);
                     this.updateUI();
+                    this.grantBlockReward(subId);
                 };
                 const cancel = () => {
                     modal.onclick = null;
@@ -3938,9 +4081,308 @@
             }
 
             // 穿插（v7.1.0）：開啟後，群組內未完成任務自動穿插在「所有任務」視圖的 30min／多 blocks 任務後方
-            isGroupInterleave(groupId) {
-                const g = this.catalog.groups[groupId];
-                return !!(g && g.interleave);
+            // v8.1.0 起穿插由「獎勵任務」取代：一律不再穿插（舊資料於啟動時搬進獎勵群組）
+            isGroupInterleave() {
+                return false;
+            }
+
+            // ===== 獎勵任務（v8.1.0）=====
+            // 內建群組：catalog 沒有時補上（at=1，任何使用者修改都會蓋過它）
+            ensureRewardGroup() {
+                if (this.catalog.groups[REWARD_GROUP_ID]) return;
+                this.catalog.groups[REWARD_GROUP_ID] = { name: REWARD_GROUP_NAME, emoji: '🎁', order: -1, at: 1 };
+                this._persist();
+            }
+
+            // 舊「穿插」群組的未完成任務 → 獎勵任務池（保留名稱、備註、強度版本、子任務；改成不限期、取消迴圈），並關掉該群組的穿插
+            migrateInterleaveToReward() {
+                const ids = Object.keys(this.catalog.groups).filter(id => id !== REWARD_GROUP_ID && this.catalog.groups[id] && this.catalog.groups[id].interleave);
+                if (!ids.length) return 0;
+                let order = this.tasks.filter(isRewardTask).reduce((m, t) => Math.max(m, t.groupOrder || 0), 0);
+                let n = 0;
+                const moved = this.tasks
+                    .filter(t => ids.includes(t.groupId) && !t.completed && !isSubtask(t) && !isGcalTask(t))
+                    .sort((a, b) => (a.groupOrder ?? 999) - (b.groupOrder ?? 999));
+                moved.forEach(t => {
+                    Object.assign(t, {
+                        groupId: REWARD_GROUP_ID, groupName: REWARD_GROUP_NAME, groupOrder: ++order,
+                        recurring: null, paused: null, pinned: null, date: '9999-12-31', time: null,
+                        rewardWeight: rewardWeight(t)
+                    });
+                    delete t.groupCycleMode;
+                    if (this.runningTaskId === t.id) { this.runningTaskId = null; try { localStorage.removeItem('todoRunningTask'); } catch (e) {} }
+                    n++;
+                });
+                const now = this._now();
+                ids.forEach(id => { this.catalog.groups[id] = { ...this.catalog.groups[id], interleave: false, at: now }; });
+                this.saveToStorage();
+                return n;
+            }
+
+            rewardState() {
+                return normalizeRewardState(this.catalog.reward && this.catalog.reward.state);
+            }
+
+            _saveRewardState(st) {
+                this.catalog.reward = { ...(this.catalog.reward || {}), state: { ...normalizeRewardState(st), at: this._now() } };
+                this.saveToStorage();
+                this.renderRewardBar();
+            }
+
+            rewardPool() {
+                return this.tasks.filter(t => isRewardTask(t) && !t.completed);
+            }
+
+            drawReward(rnd = Math.random) {
+                return pickWeighted(this.rewardPool(), rewardWeight, rnd);
+            }
+
+            // 完成一個 block 時呼叫：同一段不重複給；日曆活動直接存進存摺（滿了就作廢），其他跳出獎勵視窗
+            grantBlockReward(taskId, { needOutput = false } = {}) {
+                const task = this.getTaskById(taskId);
+                if (!countsAsBlock(task)) return null;
+                // 有子任務的主任務：獎勵由子任務（各段）給，主任務本身不再重複給
+                if (!isSubtask(task) && this.getSubtasks(task.id).some(sub => sub.rewardUnits)) return null;
+                const units = rewardUnitsDone(task);
+                if (units <= (task.rewardUnits || 0)) return null;
+                task.rewardUnits = units;
+                const st = this.rewardState();
+                const today = localDateStr();
+                if (st.day !== today) { st.day = today; st.dayCount = 0; }
+                st.dayCount++;
+                st.total++;
+                st.progress++;
+                let minutes = REWARD_SMALL_MIN, big = false;
+                if (st.progress >= REWARD_BIG_EVERY) { st.progress = 0; minutes = REWARD_BIG_MIN; big = true; }
+                const kind = big ? '大獎勵' : '小獎勵';
+                if (isGcalTask(task)) {
+                    let saved = false;
+                    if (rewardBankTotal(st) + minutes <= REWARD_BANK_MAX) { st.bank.push(minutes); saved = true; }
+                    this._saveRewardState(st);
+                    this.showNotification(saved
+                        ? `📅 日曆活動完成：${kind} ${minutes} 分鐘已存入存摺（${rewardBankTotal(st)}/${REWARD_BANK_MAX} 分）`
+                        : `📅 日曆活動完成，但存摺已滿，本次${kind}作廢`);
+                    return { minutes, big, saved };
+                }
+                this._saveRewardState(st);
+                this.openRewardModal({ mode: 'earn', minutes, big, taskId, needOutput });
+                return { minutes, big };
+            }
+
+            // 必填的產出欄位：空白時提示並回傳 null；選填時回傳去頭尾空白的文字
+            _takeOutput(textareaId, hintId, required) {
+                const el = document.getElementById(textareaId);
+                const text = (el && el.value || '').trim();
+                if (required && !text) {
+                    const hint = hintId && document.getElementById(hintId);
+                    if (hint) hint.hidden = false;
+                    if (el && el.focus) el.focus();
+                    this.showNotification('✍️ 請先寫下本次產出和下一步建議');
+                    return null;
+                }
+                return text;
+            }
+
+            // 產出欄位的標籤與提示（必填／選填），開視窗時清空
+            _setupOutputField(textareaId, labelId, hintId, required, prevNotes) {
+                const el = document.getElementById(textareaId);
+                el.value = '';
+                el.placeholder = prevNotes ? `上次：${String(prevNotes).split('\n').pop().slice(0, 60)}` : '這個 block 產出了什麼？下一步要做什麼？';
+                document.getElementById(labelId).textContent = required ? '本次產出和下一步建議 *（必填，填完才能領獎勵）' : '本次產出和下一步建議（選填）';
+                document.getElementById(hintId).hidden = true;
+            }
+
+            rewardProgressHtml(st) {
+                const steps = Array.from({ length: REWARD_BIG_EVERY }, (_, i) =>
+                    `<span class="rb-step${i === REWARD_BIG_EVERY - 1 ? ' big' : ''}${i < st.progress ? ' on' : ''}"></span>`).join('');
+                const bank = rewardBankTotal(st);
+                const pct = Math.min(100, Math.round(bank / REWARD_BANK_MAX * 100));
+                const left = REWARD_BIG_EVERY - st.progress;
+                return `<div class="rb-item"><span class="rb-label">🏆 大獎勵</span><span class="rb-steps">${steps}</span><span>${st.progress}/${REWARD_BIG_EVERY}</span><span class="rb-label">（再 ${left} 個 block）</span></div>
+                    <div class="rb-item"><span class="rb-label">💾 存摺</span><span class="rb-meter${bank >= REWARD_BANK_MAX ? ' full' : ''}"><span style="width:${pct}%"></span></span><span>${bank}/${REWARD_BANK_MAX} 分</span></div>`;
+            }
+
+            // 首頁進度列：今日 block、大獎勵進度、存摺
+            renderRewardBar() {
+                const bar = document.getElementById('rewardBar');
+                if (!bar || !bar.classList) return;
+                const show = this.currentFilter === 'all' || this.currentFilter === 'group:' + REWARD_GROUP_ID;
+                bar.hidden = !show;
+                if (!show) return;
+                const st = this.rewardState();
+                const todayCount = st.day === localDateStr() ? st.dayCount : 0;
+                const bank = rewardBankTotal(st);
+                bar.innerHTML = `<div class="rb-item"><span class="rb-label">🍅 今日 block</span><strong>${todayCount}</strong></div>
+                    ${this.rewardProgressHtml(st)}
+                    <button type="button" class="btn btn-secondary btn-small rb-use" ${bank ? '' : 'disabled'} title="${bank ? '從存摺拿一個獎勵來用' : '存摺是空的'}">🎁 使用存摺獎勵</button>`;
+                bar.querySelector('.rb-use').addEventListener('click', () => this.openRewardModal({ mode: 'spend' }));
+            }
+
+            // 獎勵視窗：mode 'earn'＝剛完成 block（minutes/big/taskId/needOutput）；'spend'＝從存摺拿一筆來用
+            openRewardModal({ mode, minutes = 0, big = false, taskId = null, needOutput = false }) {
+                const st = this.rewardState();
+                if (mode === 'spend') {
+                    if (!st.bank.length) { this.showNotification('存摺是空的'); return; }
+                    minutes = st.bank[0];
+                    big = minutes >= REWARD_BIG_MIN;
+                }
+                const reward = this.drawReward();
+                this._rewardCtx = { mode, minutes, big, taskId, needOutput, rewardId: reward ? reward.id : null };
+                const $ = id => document.getElementById(id);
+                const task = taskId ? this.getTaskById(taskId) : null;
+                $('rewardTitle').textContent = mode === 'spend' ? '🎁 使用存摺獎勵'
+                    : big ? `🏆 完成第 ${REWARD_BIG_EVERY} 個 block！大獎勵到手` : '🎉 完成一個 block！';
+                $('rewardOutputWrap').hidden = !needOutput;
+                if (needOutput) {
+                    $('rewardOutput').value = '';
+                    $('rewardOutputLabel').textContent = `本次產出和下一步建議 *（${task ? task.title : ''}）`;
+                }
+                $('rewardProgress').innerHTML = this.rewardProgressHtml(st);
+                $('rewardCard').classList.toggle('big', big);
+                $('rewardAmount').textContent = `${big ? '🏆 大獎勵' : '🎁 小獎勵'} ${minutes} 分鐘`;
+                if (reward) {
+                    const v = getActiveVariant(reward);
+                    $('rewardTaskTitle').textContent = v.title;
+                    $('rewardTaskDesc').innerHTML = v.description ? renderMarkdown(v.description) : '';
+                } else {
+                    $('rewardTaskTitle').textContent = '自由休息';
+                    $('rewardTaskDesc').textContent = '「🎁 獎勵任務」群組還是空的：新增任務時勾選「🎁 獎勵任務」，就會在這裡抽出來。';
+                }
+                $('rewardCheer').textContent = mode === 'spend' ? '延遲享受的獎勵，現在好好用掉吧 😌' : REWARD_CHEERS[Math.floor(Math.random() * REWARD_CHEERS.length)];
+                $('rewardTimer').hidden = true;
+                $('rewardTimer').classList.remove('over');
+                $('rewardDoneBtn').hidden = true;
+                $('rewardUseBtn').hidden = false;
+                $('rewardPutBackBtn').hidden = mode !== 'spend';
+                $('rewardSaveBtn').hidden = mode === 'spend';
+                const full = mode === 'earn' && rewardBankTotal(st) + minutes > REWARD_BANK_MAX;
+                $('rewardFullMsg').hidden = !full;
+                $('rewardFullMsg').textContent = REWARD_FULL_MSG;
+                const refreshButtons = () => {
+                    const missing = needOutput && !$('rewardOutput').value.trim();
+                    $('rewardSaveBtn').disabled = full || missing;
+                    $('rewardUseBtn').disabled = missing;
+                };
+                refreshButtons();
+                $('rewardOutput').oninput = refreshButtons;
+                $('rewardSaveBtn').onclick = () => this._rewardSave();
+                $('rewardUseBtn').onclick = () => this._rewardUse();
+                $('rewardPutBackBtn').onclick = () => { this._rewardClear(); closeModal('rewardModal'); };
+                $('rewardDoneBtn').textContent = mode === 'spend' ? '✅ 獎勵結束' : '✅ 獎勵結束，開始下一個 block';
+                $('rewardDoneBtn').onclick = () => this._rewardDone();
+                this.openModal('rewardModal');
+            }
+
+            // 寫入 earn 模式必填的產出（獎勵視窗內填的那種）；缺少時回傳 false
+            _rewardCommitOutput() {
+                const ctx = this._rewardCtx;
+                if (!ctx || !ctx.needOutput) return true;
+                const text = this._takeOutput('rewardOutput', null, true);
+                if (text === null) return false;
+                const task = this.getTaskById(ctx.taskId);
+                if (task) this._saveOutputToTask(task, text);
+                ctx.needOutput = false;
+                return true;
+            }
+
+            // 產出存到該任務（子任務存到主任務）；與既有內容串接，不覆蓋前幾段
+            _saveOutputToTask(task, text, prefix = '') {
+                if (!task || !text) return;
+                const target = isSubtask(task) ? (this.getTaskById(task.parentId) || task) : task;
+                const entry = (isSubtask(task) && !prefix ? `【${task.title}】` : prefix) + text;
+                this.updateTask(target.id, { nextStepNotes: appendNote(target.nextStepNotes, entry) });
+            }
+
+            _rewardSave() {
+                const ctx = this._rewardCtx;
+                if (!ctx || ctx.mode !== 'earn') return;
+                const st = this.rewardState();
+                if (rewardBankTotal(st) + ctx.minutes > REWARD_BANK_MAX) { this.showNotification(REWARD_FULL_MSG); return; }
+                if (!this._rewardCommitOutput()) return;
+                st.bank.push(ctx.minutes);
+                this._saveRewardState(st);
+                closeModal('rewardModal');
+                this.showNotification(`💾 已存入存摺（${rewardBankTotal(st)}/${REWARD_BANK_MAX} 分）`);
+                this._rewardCtx = null;
+                this.startNextBlock(ctx.taskId);
+            }
+
+            _rewardUse() {
+                const ctx = this._rewardCtx;
+                if (!ctx) return;
+                if (!this._rewardCommitOutput()) return;
+                if (ctx.mode === 'spend') {
+                    const st = this.rewardState();
+                    const i = st.bank.indexOf(ctx.minutes);
+                    if (i >= 0) st.bank.splice(i, 1);
+                    this._saveRewardState(st);
+                }
+                const $ = id => document.getElementById(id);
+                $('rewardOutputWrap').hidden = true;
+                $('rewardUseBtn').hidden = true;
+                $('rewardSaveBtn').hidden = true;
+                $('rewardPutBackBtn').hidden = true;
+                $('rewardFullMsg').hidden = true;
+                $('rewardDoneBtn').hidden = false;
+                const timer = $('rewardTimer');
+                timer.hidden = false;
+                const end = Date.now() + ctx.minutes * 60000;
+                let rang = false;
+                const tick = () => {
+                    const left = Math.round((end - Date.now()) / 1000);
+                    const a = Math.abs(left);
+                    timer.textContent = `${left < 0 ? '+' : ''}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
+                    timer.classList.toggle('over', left < 0);
+                    if (left <= 0 && !rang) {
+                        rang = true;
+                        this.showNotification('⏰ 獎勵時間到！準備回來吧');
+                        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+                    }
+                };
+                this._rewardClear();
+                tick();
+                this._rewardTimer = setInterval(tick, 1000);
+            }
+
+            _rewardClear() {
+                if (this._rewardTimer) clearInterval(this._rewardTimer);
+                this._rewardTimer = null;
+            }
+
+            _rewardDone() {
+                const ctx = this._rewardCtx;
+                this._rewardClear();
+                closeModal('rewardModal');
+                this._rewardCtx = null;
+                if (ctx && ctx.mode === 'earn') this.startNextBlock(ctx.taskId);
+                else this.renderRewardBar();
+            }
+
+            // 關掉獎勵視窗後：多 block 任務還沒做完 → 繼續它；子任務 → 同主任務下一個未完成子任務；否則今天下一個未完成任務
+            startNextBlock(prevId) {
+                const prev = prevId ? this.getTaskById(prevId) : null;
+                let next = null;
+                if (prev && !prev.completed && !isSubtask(prev)) next = prev;
+                if (!next && prev && isSubtask(prev)) next = this.getSubtasks(prev.parentId).find(t => !t.completed) || null;
+                if (!next) {
+                    const today = localDateStr();
+                    const list = this.tasks
+                        .filter(t => !t.completed && !isSubtask(t) && !isRewardTask(t) && !isGcalTask(t) && t.date === today && t.estimatedTime !== 'non-continuous')
+                        .sort((a, b) => {
+                            const ta = timeToMinutes(a.time), tb = timeToMinutes(b.time);
+                            if (ta === null && tb !== null) return -1;
+                            if (ta !== null && tb === null) return 1;
+                            if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+                            return (a.order ?? 9999) - (b.order ?? 9999);
+                        });
+                    const pt = prev ? timeToMinutes(prev.time) : null;
+                    next = (pt !== null && list.find(t => timeToMinutes(t.time) !== null && timeToMinutes(t.time) >= pt)) || list[0] || null;
+                }
+                this.runningTaskId = next ? next.id : null;
+                try { next ? localStorage.setItem('todoRunningTask', next.id) : localStorage.removeItem('todoRunningTask'); } catch (e) {}
+                this.updateUI();
+                this.showNotification(next ? `▶ 開始下一個 block：${next.title}` : '🎉 今天的任務都完成了，好好休息！');
+                return next;
             }
 
             setGroupInterleave(groupId, on) {
@@ -4247,6 +4689,8 @@
                 if (category !== null) filtered = filtered.filter(t => t.category === category);
                 else if (tagSet) filtered = filtered.filter(t => Array.isArray(t.tags) && tagSet.every(g => t.tags.includes(g)));   // 標籤複選：AND
                 else if (groupId !== null) filtered = filtered.filter(t => t.groupId === groupId);
+                // 獎勵任務池（v8.1.0）只在「🎁 獎勵任務」群組視圖出現，不進首頁、分類、標籤
+                if (groupId !== REWARD_GROUP_ID) filtered = filtered.filter(t => !isRewardTask(t));
 
                 // 暫存任務只在「所有任務」首頁的暫存區出現，不進任何分類/標籤/群組篩選
                 if (this.currentFilter !== 'all') {
@@ -4795,7 +5239,8 @@
                 const active = getActiveVariant(task);
                 li.innerHTML = `
                         <div class="task-header">
-                            <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''}>
+                            <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''}${isRewardTask(task) ? ' hidden' : ''}>
+                            ${isRewardTask(task) ? `<span class="reward-weight-badge" title="出現權重：越高越常抽到（點卡片可修改）">🎲 權重 ${rewardWeight(task)}</span>` : ''}
                             ${task.pinned ? `<span class="task-pin-icon" title="${task.pinned === 'top' ? '已置頂' : '已置底'}">📌</span>` : ''}
                             <span class="task-title">${escapeHtml(active.title)}</span>
                             ${isGcalTask(task) ? '<span class="gcal-lock-badge" title="Google 日曆活動：名稱、時間、備註請至日曆編輯，TDM 無法刪除">📅 請至日曆編輯</span>' : ''}
@@ -4816,10 +5261,10 @@
                                     ` : ''}
                                   </div>
                                   ${task.intensityEnabled && !task.completed ? `<span class="intensity-switch" title="點擊切換強度（普通→高強度→救命）"><button type="button" class="intensity-btn active" data-level="${task.intensity || 'normal'}">${INTENSITY_LABEL[task.intensity || 'normal']}</button></span>` : ''}
-                                  ${task.completed ? '' : '<button type="button" class="subtask-add-btn" title="新增子任務">＋</button>'}
-                                  ${task.completed ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
+                                  ${task.completed || isRewardTask(task) ? '' : '<button type="button" class="subtask-add-btn" title="新增子任務">＋</button>'}
+                                  ${task.completed || isRewardTask(task) ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
                                 </div>
-                                ${task.date ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
+                                ${task.date && !isRewardTask(task) ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
                                 ${task.time ? `<div class="task-meta-item">🕐 ${task.time}</div>` : ''}
                                 <div class="task-meta-item">${TIME_META[task.estimatedTime]?.emoji} ${estimatedDisplay}</div>
                                 ${task.actualTime ? `<div class="task-meta-item">✓ ${task.actualTime}分鐘</div>` : ''}
@@ -4830,7 +5275,7 @@
                             </div>
                             ${task.nextStepNotes ? `
                                 <div style="margin-top: 8px; padding: 8px; background-color: var(--bg-tertiary); border-radius: 4px; border-left: 3px solid var(--accent-primary); font-size: 0.85rem; color: var(--text-secondary);">
-                                    <strong>💡 下一步：</strong> ${escapeHtml(task.nextStepNotes)}
+                                    <strong>📝 產出／下一步：</strong> <span style="white-space: pre-line;">${escapeHtml(task.nextStepNotes)}</span>
                                 </div>
                             ` : ''}
                             ${task.blocks && task.blocks > 1 ? `
@@ -4915,6 +5360,8 @@
                             this.createNextRecurringTask(task);
                         }
                         this.updateUI();
+                        // 獎勵（v8.1.0）：沒經過用時視窗，產出改在獎勵視窗裡填
+                        this.grantBlockReward(task.id, { needOutput: !isGcalTask(task) });
                     } else {
                         // 取消完成
                         this.updateTask(task.id, { completed: false });
@@ -5246,6 +5693,7 @@
 
             // 頂部列（v8.0.2）：同步時鐘／日曆 tab 狀態，並把「現在執行中」的任務卡放進 #runningSlot
             renderViewBar() {
+                this.renderRewardBar();
                 document.querySelectorAll('.view-tab').forEach(b => {
                     const on = b.dataset.view === (this.currentFilter === 'all' ? 'clock' : this.currentFilter);
                     b.classList.toggle('active', on);
@@ -6028,6 +6476,9 @@
                     document.getElementById('intensityOptions').style.display = 'none';
                     document.getElementById('taskGroup').checked = false;
                     document.getElementById('groupOptions').style.display = 'none';
+                    document.getElementById('taskReward').checked = false;
+                    document.getElementById('rewardWeightInput').value = 1;
+                    this.applyRewardFormMode(false);
 
                     // 設置日期默認為今天並選中「具體日期」模式
                     const today = localDateStr();
@@ -6054,7 +6505,10 @@
                     this.renderTags();   // reset() 後重建標籤勾選並同步摘要（避免殘留上次編輯的顯示）
                     this._prefillTags = null;
                     const viewGroup = this._filterValue('group');
-                    if (viewGroup !== null) {
+                    if (viewGroup === REWARD_GROUP_ID) {
+                        document.getElementById('taskReward').checked = true;
+                        this.applyRewardFormMode(true);
+                    } else if (viewGroup !== null) {
                         document.getElementById('taskRecurring').checked = true;
                         document.getElementById('recurringOptions').style.display = 'block';
                         document.getElementById('taskGroup').checked = true;
@@ -6105,6 +6559,7 @@
                 document.getElementById('taskIntensity').addEventListener('change', (e) => {
                     document.getElementById('intensityOptions').style.display = e.target.checked ? 'block' : 'none';
                 });
+                document.getElementById('taskReward').addEventListener('change', (e) => this.applyRewardFormMode(e.target.checked));
                 document.getElementById('taskRecurring').addEventListener('change', (e) => {
                     document.getElementById('recurringOptions').style.display = e.target.checked ? 'block' : 'none';
                 });
@@ -6382,6 +6837,22 @@
                 }
             }
 
+            // 任務表單的獎勵任務模式（v8.1.0）：勾選後隱藏日期、釘選、迴圈／群組（存檔時固定為不限期、無迴圈、獎勵群組）
+            applyRewardFormMode(on) {
+                document.getElementById('rewardOptions').style.display = on ? 'block' : 'none';
+                ['dateMode', 'pinned', 'taskRecurring'].forEach(id => {
+                    const grp = document.getElementById(id).closest('.form-group');
+                    if (grp) grp.style.display = on ? 'none' : '';
+                });
+                const rec = document.getElementById('taskRecurring');
+                if (on) {
+                    rec.checked = false;
+                    document.getElementById('taskGroup').checked = false;
+                    document.getElementById('groupOptions').style.display = 'none';
+                }
+                document.getElementById('recurringOptions').style.display = !on && rec.checked ? 'block' : 'none';
+            }
+
             // 任務表單的日曆唯讀狀態：task 為日曆活動時鎖住名稱／備註／日期／時刻／預計時間／迴圈／群組並顯示提示
             setGcalFormLock(task) {
                 const locked = isGcalTask(task);
@@ -6393,7 +6864,7 @@
                     link.style.display = url ? '' : 'none';
                     link.href = url || '#';
                 }
-                ['taskTitle', 'taskDescription', 'dateMode', 'taskDate', 'taskTime', 'estimatedTime', 'blockSelect', 'taskRecurring', 'taskGroup']
+                ['taskTitle', 'taskDescription', 'dateMode', 'taskDate', 'taskTime', 'estimatedTime', 'blockSelect', 'taskRecurring', 'taskGroup', 'taskReward']
                     .forEach(id => {
                         const el = document.getElementById(id);
                         if (!el) return;
@@ -6473,6 +6944,10 @@
 
                 // 更新群組選擇
                 this.updateGroupSelect(task.groupId);
+                // 獎勵任務（v8.1.0）
+                document.getElementById('taskReward').checked = isRewardTask(task);
+                document.getElementById('rewardWeightInput').value = rewardWeight(task);
+                this.applyRewardFormMode(isRewardTask(task));
 
                 document.getElementById('actualTimeGroup').style.display = 'block';
                 document.getElementById('actualTime').value = task.actualTime || '';
@@ -6581,14 +7056,18 @@
 
                 // 初始化輸入框
                 document.getElementById('completeTimeInput').value = '';
-                document.getElementById('nextStepNotes').value = task.nextStepNotes || '';
+                // 本次產出和下一步建議（v8.1.0）：block 任務必填（日曆活動除外），填完才進入獎勵
+                const needOut = countsAsBlock(task) && !isGcalTask(task);
+                this._setupOutputField('nextStepNotes', 'nextStepLabel', 'nextStepHint', needOut, task.nextStepNotes);
                 document.getElementById('completeTimeInput').focus();
 
                 // 設置按鈕事件
                 document.getElementById('useEstimateBtn').onclick = () => {
+                    const out = this._takeOutput('nextStepNotes', 'nextStepHint', needOut);
+                    if (out === null) return;
                     this.pendingCompleteTask = null;
-                    this.completeTaskWithTime(taskId, estimateTime);
                     closeModal('completeTimeModal');
+                    this.completeTaskWithTime(taskId, estimateTime, out);
                 };
 
                 document.getElementById('confirmCompleteBtn').onclick = () => {
@@ -6598,9 +7077,11 @@
                         alert('請輸入有效的時間（正整數）');
                         return;
                     }
+                    const out = this._takeOutput('nextStepNotes', 'nextStepHint', needOut);
+                    if (out === null) return;
                     this.pendingCompleteTask = null;
-                    this.completeTaskWithTime(taskId, time);
                     closeModal('completeTimeModal');
+                    this.completeTaskWithTime(taskId, time, out);
                 };
 
                 // 回車鍵確認
@@ -6617,8 +7098,8 @@
                 this.openModal('completeTimeModal');
             }
 
-            completeTaskWithTime(taskId, actualTime) {
-                const nextStepNotes = document.getElementById('nextStepNotes')?.value?.trim() || '';
+            completeTaskWithTime(taskId, actualTime, output = null) {
+                const nextStepNotes = output ?? (document.getElementById('nextStepNotes')?.value?.trim() || '');
                 const task = this.getTaskById(taskId);
                 const timeBalance = this.calcTimeBalance(task, actualTime);
 
@@ -6629,7 +7110,7 @@
                 };
 
                 if (nextStepNotes) {
-                    updates.nextStepNotes = nextStepNotes;
+                    updates.nextStepNotes = appendNote(task && task.nextStepNotes, nextStepNotes);
                 }
 
                 this.updateTask(taskId, updates);
@@ -6641,6 +7122,7 @@
 
                 this.updateUI();
                 this.showNotification(`✅ 任務已完成！用時 ${actualTime} 分鐘`);
+                this.grantBlockReward(taskId);
             }
 
             openBlockTimeModal(taskId, blockIndex, newCompleted) {
@@ -6649,10 +7131,17 @@
                 const totalBlocks = task.blocks;
 
                 document.getElementById('blockTimeModalTitle').textContent = `Block ${newCompleted}/${totalBlocks} 完成！`;
-                document.getElementById('blockTimeModalHint').textContent = `本段預計：${BLOCK_MINUTES} 分鐘`;
+                document.getElementById('blockTimeModalHint').textContent = `本段預計：${BLOCK_MINUTES} 分鐘（25 分鐘專注＋5 分鐘獎勵）`;
                 document.getElementById('blockTimeInput').value = '';
+                document.getElementById('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${BLOCK_MINUTES}分)`;
+                document.getElementById('blockTimeModal').onclick = null;
+                const needOut = !isGcalTask(task);
+                this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, task.nextStepNotes);
 
                 const confirmBlock = (minutes) => {
+                    const out = this._takeOutput('blockOutput', 'blockOutputHint', needOut);
+                    if (out === null) return;
+                    if (out) updatesNotes(out);
                     const blockTimes = [...(task.blockTimes || [])];
                     blockTimes[blockIndex] = minutes;
                     const runningActual = (task.actualTime || 0) + minutes;
@@ -6662,9 +7151,6 @@
                         const totalPlanned = totalBlocks * BLOCK_MINUTES;
                         updates.completed = true;
                         updates.timeBalance = this.calcTimeBalance(task, runningActual);
-                        // 處理 nextStepNotes（若 completeTimeModal 的欄位存在）
-                        const nsEl = document.getElementById('nextStepNotes');
-                        if (nsEl && nsEl.value.trim()) updates.nextStepNotes = nsEl.value.trim();
                         this.updateTask(taskId, updates);
                         if (task.recurring && task.recurring.enabled) this.createNextRecurringTask(task);
                         closeModal('blockTimeModal');
@@ -6678,7 +7164,10 @@
                         this.showNotification(`Block ${newCompleted}/${totalBlocks} 完成，用時 ${minutes}分${diffSymbol}`);
                     }
                     this.updateUI();
+                    this.grantBlockReward(taskId);
                 };
+                // 產出存到該任務，標上第幾段，與前幾段串接
+                const updatesNotes = text => this._saveOutputToTask(this.getTaskById(taskId), text, `【Block ${newCompleted}/${totalBlocks}】`);
 
                 document.getElementById('blockTimeUseEstimateBtn').onclick = () => confirmBlock(BLOCK_MINUTES);
                 document.getElementById('blockTimeConfirmBtn').onclick = () => {
@@ -8270,6 +8759,7 @@
                     id: genId(),
                     title: `${originalTask.title} (副本)`,
                     completed: false,
+                    rewardUnits: 0,
                     completedAt: null,
                     order: this.tasks.length
                 };
@@ -8389,6 +8879,20 @@
                     }
                 }
 
+                // 獎勵任務（v8.1.0）：放進內建「🎁 獎勵任務」群組，不限期、無迴圈、無時刻
+                if (document.getElementById('taskReward').checked && !isGcalTask(this.currentEditingTask)) {
+                    const editing = this.currentEditingTask;
+                    Object.assign(taskData, {
+                        date: '9999-12-31', time: null, recurring: null, pinned: null,
+                        groupId: REWARD_GROUP_ID, groupName: REWARD_GROUP_NAME,
+                        groupOrder: editing && editing.groupId === REWARD_GROUP_ID ? editing.groupOrder : this.nextGroupOrder(REWARD_GROUP_ID, editing?.id),
+                        rewardWeight: rewardWeight({ rewardWeight: document.getElementById('rewardWeightInput').value })
+                    });
+                    delete taskData.groupCycleMode;
+                } else if (this.currentEditingTask && isRewardTask(this.currentEditingTask)) {
+                    taskData.rewardWeight = null;
+                }
+
                 let savedTaskId = null;
                 if (this.currentEditingTask) {
                     // 編輯時保留已完成的 blocks 和已花費時間
@@ -8427,7 +8931,7 @@
                 }
 
                 // 群組週期模式：廣播到同群組所有任務；統一模式下同步間隔天數
-                if (taskData.groupId) {
+                if (taskData.groupId && taskData.groupId !== REWARD_GROUP_ID) {
                     this.tasks.forEach(t => {
                         if (t.groupId === taskData.groupId) {
                             t.groupCycleMode = taskData.groupCycleMode;
@@ -8580,17 +9084,21 @@
                 const bar = document.getElementById('groupPauseBar');
                 if (!bar) return;
                 const groupId = this._filterValue('group');
+                if (groupId === REWARD_GROUP_ID) {
+                    const pool = this.rewardPool();
+                    const total = pool.reduce((a, t) => a + rewardWeight(t), 0);
+                    bar.hidden = false;
+                    bar.innerHTML = `<span class="gp-info">🎁 獎勵任務池（共 ${pool.length} 項）：每完成一個 block（25 分鐘）抽一個 ${REWARD_SMALL_MIN} 分鐘小獎勵，每 ${REWARD_BIG_EVERY} 個 block 換 ${REWARD_BIG_MIN} 分鐘大獎勵；依「🎲 權重」隨機抽出${total ? `（權重 1 ≈ ${Math.round(100 / total)}% 機率）` : ''}。點卡片可改權重、名稱與備註。</span>`;
+                    return;
+                }
                 const tasks = groupId !== null ? this._pausableGroupTasks(groupId) : [];
                 if (tasks.length === 0) { bar.hidden = true; bar.innerHTML = ''; return; }
                 const paused = tasks.some(t => t.paused);
                 const cur = paused ? (tasks.find(t => t.paused && t.paused.current) || tasks[0]) : tasks.find(t => t.recurring && t.recurring.enabled) || tasks[0];
                 bar.hidden = false;
-                const inter = this.isGroupInterleave(groupId);
                 bar.innerHTML = `<label class="pause-inline"><span class="pause-switch"><input type="checkbox" class="gp-pause" ${paused ? 'checked' : ''}><span class="slider"></span></span><strong>${paused ? '⏸ 迴圈已暫停' : '暫停迴圈'}</strong></label>
-                    <label class="pause-inline" title="開啟後，此群組任務會穿插在 30 分鐘／多 blocks 任務後方"><span class="pause-switch"><input type="checkbox" class="gp-inter" ${inter ? 'checked' : ''}><span class="slider"></span></span><strong>🔀 穿插</strong></label>
                     <span class="gp-info">${paused ? '上次輪到' : '目前輪到'}：${escapeHtml(cur.title)}（共 ${tasks.length} 項，順序保留）</span>`;
                 bar.querySelector('.gp-pause').addEventListener('change', e => this.setRecurringPaused('group', groupId, e.target.checked));
-                bar.querySelector('.gp-inter').addEventListener('change', e => this.setGroupInterleave(groupId, e.target.checked));
             }
 
             renderGroups() {
@@ -8640,7 +9148,7 @@
         // 關閉模態框（點擊外部）
         document.querySelectorAll('.modal').forEach(modal => {
             modal.addEventListener('click', (e) => {
-                if (e.target === modal) {
+                if (e.target === modal && !modal.dataset.sticky) {
                     modal.classList.remove('active');
                 }
             });

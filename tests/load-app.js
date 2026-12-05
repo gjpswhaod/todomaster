@@ -47,7 +47,9 @@ const EXPORTS = [
     'recurWeekdays', 'nextRecurDate', 'advanceRecurDate', 'countRecurUntil', 'recurLabel',
     'gcalTaskId', 'gcalEventToFields', 'gcalPlainText',
     'detectConflicts', 'mergeFieldValue', 'mergeTaskFields', 'resolveConflictTask', 'mergeStates',
-    'encodeSetupPayload', 'decodeSetupPayload'
+    'encodeSetupPayload', 'decodeSetupPayload',
+    'REWARD_GROUP_ID', 'REWARD_BANK_MAX', 'isRewardTask', 'countsAsBlock', 'rewardUnitsDone', 'rewardWeight',
+    'pickWeighted', 'normalizeRewardState', 'rewardBankTotal', 'appendNote'
 ];
 
 function loadApp() {
