@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.2.3 -任務管理工具</title>
+    <title>TodoMaster v8.2.4 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -139,11 +139,18 @@
 
         /* ===== 時鐘視圖／日曆視圖（v8.0.0）===== */
         .special-view[hidden] { display: none; }
-        .clock-view, .cal-view { max-width: 900px; margin: 0 auto; }
+        .clock-view, .cal-view, .out-view { max-width: 900px; margin: 0 auto; }
+        /* v8.2.4：兩個鐘面＋摘要卡水平並排，摘要一行一項 */
+        .clock-view { display: flex; gap: 16px; align-items: stretch; max-width: 1100px; margin-bottom: 14px; }
+        .clock-view .clock-faces { flex: 2 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; margin-bottom: 0; }
+        .clock-view .cv-summary { flex: 0 0 230px; margin-bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+        .out-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+        .out-title { font-size: 1.15rem; font-weight: 700; }
+        .out-view .sleep-day { font-size: 0.85rem; font-weight: 400; color: var(--text-secondary); }
         .home-clock { margin-bottom: 20px; }
         .cv-summary { background: var(--bg-secondary); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
         .cv-now { font-size: 1.3rem; font-weight: 700; margin-bottom: 6px; }
-        .cv-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.9rem; color: var(--text-secondary); }
+        .cv-stats { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; color: var(--text-secondary); }
         .cv-stats strong { color: var(--text-primary); }
         .cv-stats .cv-pos strong { color: #34d399; }
         .cv-stats .cv-neg strong { color: #ff6b6b; }
@@ -201,7 +208,9 @@
         .cal-detail-head span { font-weight: 400; font-size: 0.85rem; color: var(--text-secondary); }
         .cal-est-tag { font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; }
         @media (max-width: 768px) {
+            .clock-view { flex-direction: column; gap: 10px; }
             .clock-faces { flex-wrap: nowrap; gap: 8px; }
+            .clock-view .cv-summary { flex: none; }
             .clock-face { flex: 1 1 0; min-width: 0; padding: 4px; }
             .clock-face-title { font-size: 0.8rem; }
             .cal-cell { min-height: 54px; padding: 3px; }
@@ -1482,7 +1491,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.2.3';
+        const APP_VERSION = 'v8.2.4';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2200,6 +2209,7 @@
                     <div class="view-tabs" role="tablist" aria-label="切換視圖">
                         <button type="button" class="view-tab" data-view="clock" role="tab" aria-selected="false" title="首頁：時鐘＋任務卡片">🕐 時鐘視圖</button>
                         <button type="button" class="view-tab" data-view="calendar" role="tab" aria-selected="false" title="再點一次回到首頁">📅 日曆視圖</button>
+                        <button type="button" class="view-tab" data-view="output" role="tab" aria-selected="false" title="今天各 block 的產出和下一步（＝睡前彙整），再點一次回到首頁">📝 今日產出</button>
                     </div>
                     <div class="running-box">
                         <div class="running-label">▶ 現在執行中：</div>
@@ -4891,16 +4901,11 @@
             }
             openSleepModal(st = this.sleepStatus()) {
                 const sum = buildSleepSummary(this.catalog.sleep, st.day);
-                const hm = ms => localTimeStr(new Date(ms));
                 $('sleepDayLabel').textContent = st.day;
                 $('sleepLead').textContent = st.quiet
                     ? '已經 23:00 了，今天到這裡就好，去睡覺吧！沒做完的明天再補。23:00–06:00 只能編輯任務（規劃明天），不能開始或完成任務。'
                     : '睡前彙整：今天各 block 的產出和下一步。';
-                $('sleepSummaryTable').innerHTML = `<table class="sleep-table"><thead><tr><th>任務</th><th>產出和下一步</th></tr></thead><tbody>${
-                    sum.rows.length ? sum.rows.map(r => `<tr><td>${escapeHtml(r.task)}</td><td>${escapeHtml(r.text).replace(/\n/g, '<br>')}</td></tr>`).join('')
-                        : '<tr><td colspan="2" class="sleep-empty">今天沒有 block 產出紀錄</td></tr>'}</tbody></table>` +
-                    (sum.reasons.length ? `<div class="sleep-reasons"><strong>昨晚緊急解鎖理由</strong><ul>${sum.reasons.map(u =>
-                        `<li>${hm(u.at)}–${hm(u.until)}：${escapeHtml(u.reason)}</li>`).join('')}</ul></div>` : '');
+                $('sleepSummaryTable').innerHTML = this._summaryTableHtml(sum);
                 $('sleepMarkdown').value = sleepSummaryMarkdown(sum);
                 this.renderSleepOverdue(st.day);
                 const left = Math.max(0, SLEEP_UNLOCK_PER_WEEK - sleepUnlocksInWeek(this.catalog.sleep, st.day).length);
@@ -4913,8 +4918,36 @@
                 $('sleepPlanBtn').textContent = st.locked ? '📝 規劃明天（只能編輯任務）' : '關閉';
                 this.openModal('sleepModal');
             }
-            copySleepSummary() {
-                const ta = $('sleepMarkdown');
+            // 彙整表格 HTML（睡前視窗與「今日產出」分頁共用）
+            _summaryTableHtml(sum) {
+                const hm = ms => localTimeStr(new Date(ms));
+                return `<table class="sleep-table"><thead><tr><th>任務</th><th>產出和下一步</th></tr></thead><tbody>${
+                    sum.rows.length ? sum.rows.map(r => `<tr><td>${escapeHtml(r.task)}</td><td>${escapeHtml(r.text).replace(/\n/g, '<br>')}</td></tr>`).join('')
+                        : '<tr><td colspan="2" class="sleep-empty">今天沒有 block 產出紀錄</td></tr>'}</tbody></table>` +
+                    (sum.reasons.length ? `<div class="sleep-reasons"><strong>昨晚緊急解鎖理由</strong><ul>${sum.reasons.map(u =>
+                        `<li>${hm(u.at)}–${hm(u.until)}：${escapeHtml(u.reason)}</li>`).join('')}</ul></div>` : '');
+            }
+            // 「今日產出」分頁（v8.2.4）：內容＝睡前彙整（今天 block 產出和下一步），可複製成 Markdown
+            renderOutputView(box) {
+                const day = this.sleepStatus().day;
+                const sum = buildSleepSummary(this.catalog.sleep, day);
+                box.innerHTML = `
+                    <div class="out-view">
+                        <div class="out-head">
+                            <div class="out-title">📝 今日產出 <span class="sleep-day">${escapeHtml(day)}</span></div>
+                            <button type="button" class="btn btn-secondary" id="outCopyBtn">📋 複製為 .md</button>
+                        </div>
+                        <div class="sleep-hint">每完成一個 block 填的「產出和下一步」會列在這裡，內容與 23:00 睡前彙整相同。</div>
+                        ${this._summaryTableHtml(sum)}
+                        <details class="sleep-md-wrap">
+                            <summary>Markdown 原文（複製失敗時可手動選取）</summary>
+                            <textarea id="outMarkdown" class="sleep-md" readonly></textarea>
+                        </details>
+                    </div>`;
+                $('outMarkdown').value = sleepSummaryMarkdown(sum);
+                $('outCopyBtn').addEventListener('click', () => this.copySleepSummary($('outMarkdown')));
+            }
+            copySleepSummary(ta = $('sleepMarkdown')) {
                 const fallback = () => { ta.focus(); ta.select(); this.showNotification('已選取彙整文字，請按 Ctrl+C／長按複製'); };
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     navigator.clipboard.writeText(ta.value).then(() => this.showNotification('📋 已複製，可以貼到 Obsidian 日記了')).catch(fallback);
@@ -6725,7 +6758,7 @@
                 const box = $('specialView');
                 const taskList = $('taskList');
                 const emptyState = $('emptyState');
-                const special = view === 'calendar';
+                const special = view === 'calendar' || view === 'output';
                 if (box) box.hidden = !special;
                 if (!special) { taskList.style.display = ''; return false; }
                 taskList.style.display = 'none';
@@ -6733,7 +6766,8 @@
                 emptyState.style.display = 'none';
                 const pauseBar = $('groupPauseBar');
                 if (pauseBar) pauseBar.hidden = true;
-                this.renderCalendarView(box);
+                if (view === 'output') this.renderOutputView(box);
+                else this.renderCalendarView(box);
                 return true;
             }
 
@@ -6830,6 +6864,7 @@
 
                 box.innerHTML = `
                     <div class="clock-view">
+                        <div class="clock-faces">${face(0)}${face(1)}</div>
                         <div class="cv-summary">
                             <div class="cv-now">🕐 現在 ${minutesToTime(nowMin)}</div>
                             <div class="cv-stats">
@@ -6841,7 +6876,6 @@
                             </div>
                             ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
                         </div>
-                        <div class="clock-faces">${face(0)}${face(1)}</div>
                     </div>`;
                 box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => this.openEditModal(el.dataset.id)));
             }
