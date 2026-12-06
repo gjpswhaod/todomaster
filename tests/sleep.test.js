@@ -1,0 +1,140 @@
+// v8.2.3 睡眠鎖定與睡前彙整：睡眠時段、排程檢查、彙整（含 10 分鐘×3、解鎖理由）、各裝置分開記錄、緩衝、緊急解鎖、逾期清單
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadApp, makeApp } = require('./load-app');
+
+const lib = loadApp();
+const plain = x => JSON.parse(JSON.stringify(x));
+const localStorage = lib.localStorage;
+const at = (d, h, m = 0) => new Date(2026, 11, d, h, m).getTime();   // 2026-12-d h:m（本地時間）
+const task = (id, extra = {}) => ({ id, title: id, date: '2026-12-06', time: null, estimatedTime: '30min', blocks: null, completedBlocks: 0, category: 'career', tags: [], completed: false, ...extra });
+
+function sleepApp(tasks = [], deviceId = 'A') {
+    const app = makeApp(lib, tasks);
+    app.deviceId = deviceId;
+    app.checkSleepLock = () => {};
+    return app;
+}
+
+test('睡眠時段＝23:00–06:00；00:00–05:59 算前一天的夜晚；週一開頭', () => {
+    assert.equal(lib.isSleepMinute(22 * 60 + 59), false);
+    assert.equal(lib.isSleepMinute(23 * 60), true);
+    assert.equal(lib.isSleepMinute(5 * 60 + 59), true);
+    assert.equal(lib.isSleepMinute(6 * 60), false);
+    assert.equal(lib.sleepDayOf(at(7, 1)), '2026-12-06');
+    assert.equal(lib.sleepDayOf(at(6, 23, 30)), '2026-12-06');
+    assert.equal(lib.sleepDayOf(at(7, 6)), '2026-12-07');
+    assert.equal(lib.weekStartOf('2026-12-06'), '2026-11-30');   // 週日 → 該週週一
+    assert.equal(lib.weekStartOf('2026-12-07'), '2026-12-07');   // 週一
+});
+
+test('排任務：開始在睡眠時段、或結束超過 23:00 都擋下', () => {
+    assert.match(lib.sleepScheduleError('23:00', 30), /睡眠時段/);
+    assert.match(lib.sleepScheduleError('05:59', 10), /睡眠時段/);
+    assert.match(lib.sleepScheduleError('22:45', 30), /超過 23:00/);
+    assert.equal(lib.sleepScheduleError('22:30', 30), '');
+    assert.equal(lib.sleepScheduleError('06:00', 30), '');
+    assert.equal(lib.sleepScheduleError(null, 30), '');
+});
+
+test('block 產出記到彙整：多 block 標段數、子任務標主任務、10 分鐘×3 合併一格', () => {
+    const app = sleepApp([task('p', { title: '讀病理', estimatedTime: '30plus', blocks: 2 }), task('s', { title: '第一章', parentId: 'p' }), task('m3', { title: 'C', estimatedTime: '10min' })]);
+    app._saveOutputToTask(app.getTaskById('p'), '讀完 1–20 頁\n下一步：畫圖', '【Block 1/2】', '讀病理（Block 1/2）');
+    app._saveOutputToTask(app.getTaskById('s'), '第一章筆記');
+    app._saveOutputToTask(app.getTaskById('m3'), '三件小事', '【10分鐘×3：A、B、C】', 'A、B、C');
+    const day = lib.sleepDayOf(Date.now());
+    const sum = lib.buildSleepSummary(app.catalog.sleep, day);
+    assert.deepEqual(plain(sum.rows.map(r => r.task)), ['讀病理（Block 1/2）', '讀病理／第一章', 'A、B、C']);
+    assert.equal(sum.rows[0].text, '讀完 1–20 頁\n下一步：畫圖');
+    // 任務本身的 nextStepNotes 照舊串接
+    assert.match(app.getTaskById('p').nextStepNotes, /【第一章】第一章筆記/);
+});
+
+test('Markdown：| 跳脫、換行變 <br>，附上前一晚的緊急解鎖理由', () => {
+    const sleep = {
+        d_A: { at: 1, outputs: [{ at: at(6, 10), day: '2026-12-06', task: 'A|B', text: '第一行\n第二行' }], unlocks: [{ at: at(5, 23, 40), until: at(6, 0, 40), day: '2026-12-05', reason: '明早交報告' }] }
+    };
+    const md = lib.sleepSummaryMarkdown(lib.buildSleepSummary(sleep, '2026-12-06'));
+    assert.match(md, /^\| 任務 \| 產出和下一步 \|\n\| --- \| --- \|\n\| A\\\|B \| 第一行<br>第二行 \|/);
+    assert.match(md, /昨晚緊急解鎖理由\*\*\n- 23:40–00:40：明早交報告/);
+    // 隔天的彙整不再列這筆理由
+    assert.doesNotMatch(lib.sleepSummaryMarkdown(lib.buildSleepSummary(sleep, '2026-12-07')), /明早交報告/);
+    assert.match(lib.sleepSummaryMarkdown(lib.buildSleepSummary({}, '2026-12-07')), /沒有 block 產出/);
+});
+
+test('兩台裝置各寫各的紀錄，合併後彙整與解鎖次數都加總，不互蓋', () => {
+    const a = sleepApp([task('x')], 'A');
+    const b = sleepApp([task('y')], 'B');
+    a.logSleepOutput('x', 'A 的產出');
+    b.logSleepOutput('y', 'B 的產出');
+    const merged = lib.mergeCatalog(a.catalog, b.catalog, Date.now());
+    const day = lib.sleepDayOf(Date.now());
+    assert.deepEqual(plain(lib.buildSleepSummary(merged.sleep, day).rows.map(r => r.text).sort()), ['A 的產出', 'B 的產出']);
+    const s = { d_A: { at: 1, unlocks: [{ at: at(1, 23, 30), day: '2026-12-01', reason: 'a' }] }, d_B: { at: 1, unlocks: [{ at: at(3, 23, 30), day: '2026-12-03', reason: 'b' }, { at: at(28, 23), day: '2026-11-28', reason: '上週' }] } };
+    assert.equal(lib.sleepUnlocksInWeek(s, '2026-12-06').length, 2);   // 11/30–12/6 這週：A 一次＋B 一次，上週那筆不算
+    assert.equal(lib.SLEEP_UNLOCK_PER_WEEK, 2);
+});
+
+test('鎖定狀態：23:30 鎖定；緊急解鎖 1 小時內不鎖；06:00 解除', () => {
+    const app = sleepApp();
+    assert.equal(app.sleepStatus(new Date(at(6, 22, 59))).quiet, false);
+    assert.equal(app.sleepStatus(new Date(at(6, 23, 30))).locked, true);
+    assert.equal(app.sleepStatus(new Date(at(7, 3))).locked, true);
+    assert.equal(app.sleepStatus(new Date(at(7, 6))).quiet, false);
+    app.catalog.sleep = { d_A: { at: 1, unlocks: [{ at: at(6, 23, 30), until: at(6, 23, 30) + lib.SLEEP_UNLOCK_MS, day: '2026-12-06', reason: 'r' }] } };
+    const st = app.sleepStatus(new Date(at(7, 0, 10)));
+    assert.equal(st.locked, false);
+    assert.ok(st.unlock);
+    assert.equal(app.sleepStatus(new Date(at(7, 0, 31))).locked, true);
+});
+
+test('緩衝：23:00 前開始的執行中任務可以做完那一段（最晚 23:25），做完就鎖', () => {
+    const app = sleepApp([task('run'), task('other')]);
+    localStorage.removeItem('todoSleepBuffer');
+    app.runningTaskId = 'run';
+    localStorage.setItem('todoRunningSince', String(at(6, 22, 40)));
+    let st = app.sleepStatus(new Date(at(6, 23, 5)));
+    assert.equal(st.locked, false);
+    assert.equal(st.buffer.taskId, 'run');
+    assert.equal(app.sleepStatus(new Date(at(6, 23, 26))).locked, true);   // 超過 23:25
+    app.getTaskById('run').completed = true;
+    assert.equal(app.sleepStatus(new Date(at(6, 23, 10))).locked, true);   // 那一段做完了
+    // 23:00 之後才開始的不給緩衝（隔天晚上重新判定）
+    app.getTaskById('other').completed = false;
+    app.runningTaskId = 'other';
+    localStorage.setItem('todoRunningSince', String(at(7, 23, 1)));
+    assert.equal(app.sleepStatus(new Date(at(7, 23, 2))).locked, true);
+    localStorage.removeItem('todoSleepBuffer');
+    localStorage.removeItem('todoRunningSince');
+});
+
+test('sleepBlocks：鎖定時擋開始／完成；緩衝中只放行該任務與其子任務；解鎖時全放行', () => {
+    const app = sleepApp([task('run'), task('sub', { parentId: 'run' }), task('other')]);
+    app.sleepStatus = () => ({ quiet: true, locked: true, day: '2026-12-06' });
+    assert.equal(app.sleepBlocks('other'), true);
+    assert.match(app.notifications.pop(), /只能編輯任務/);
+    app.sleepStatus = () => ({ quiet: true, locked: false, day: '2026-12-06', buffer: { taskId: 'run', title: 'run' } });
+    assert.equal(app.sleepBlocks('run'), false);
+    assert.equal(app.sleepBlocks('sub'), false);
+    assert.equal(app.sleepBlocks('other'), true);
+    assert.equal(app.sleepBlocks(), true);   // 緩衝中不能開始別的任務
+    app.sleepStatus = () => ({ quiet: true, locked: false, day: '2026-12-06', unlock: { until: 0 } });
+    assert.equal(app.sleepBlocks('other'), false);
+    app.sleepStatus = () => ({ quiet: false, locked: false, day: '2026-12-06' });
+    assert.equal(app.sleepBlocks('other'), false);
+});
+
+test('逾期處理清單：當天與更早沒完成、有排日期的任務；排除日曆活動、獎勵、子任務、已完成、明天的', () => {
+    const app = sleepApp([
+        task('today', { time: '20:00' }), task('old', { date: '2026-12-01' }), task('done', { completed: true }),
+        task('tmr', { date: '2026-12-07' }), task('sub', { parentId: 'today' }), task('rw', { groupId: lib.REWARD_GROUP_ID, date: '9999-12-31' }),
+        task('gc', { gcal: { id: 'e1' } }), task('staged', { date: '' }), task('nolimit', { date: '9999-12-31' })
+    ]);
+    assert.deepEqual(plain(app.sleepOverdueTasks('2026-12-06').map(t => t.id)), ['old', 'today']);
+});
+
+test('裝置紀錄只保留最近 21 天', () => {
+    const dev = lib.normalizeSleepDev({ outputs: [{ at: 1, day: '2026-11-01', task: 'x', text: 'old' }, { at: 2, day: '2026-12-01', task: 'y', text: 'new' }] });
+    assert.deepEqual(plain(lib.pruneSleepDev(dev, '2026-12-06').outputs.map(o => o.text)), ['new']);
+});
