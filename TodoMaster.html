@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.2.4 -任務管理工具</title>
+    <title>TodoMaster v8.2.5 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -454,6 +454,10 @@
         .sleep-table th, .sleep-table td { border: 1px solid var(--bg-tertiary); padding: 6px 8px; text-align: left; vertical-align: top; }
         .sleep-table td:first-child { width: 35%; }
         .sleep-reasons { margin-top: 8px; font-size: 0.85rem; }
+        .sleep-finish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; background: rgba(250, 204, 21, 0.12);
+            border: 1px solid rgba(250, 204, 21, 0.5); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.9rem; }
+        .sleep-finish[hidden] { display: none; }
+        body.sleep-locked .task-item.sleep-finish .task-checkbox, body.sleep-locked .task-item.sleep-finish .task-block { opacity: 1; }
         .sleep-reasons ul { margin: 4px 0 0 18px; padding: 0; }
         .sleep-empty, .sleep-hint { color: var(--text-secondary); font-size: 0.85rem; padding: 4px 0; }
         .sleep-md-wrap { margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary); }
@@ -1491,7 +1495,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.2.4';
+        const APP_VERSION = 'v8.2.5';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1521,8 +1525,8 @@
         function countsAsBlock(task) {
             return !!task && !isRewardTask(task) && (task.estimatedTime === '30min' || task.estimatedTime === '30plus');
         }
-        // 10 分鐘任務（v8.2.0）＝1/3 個 block：湊滿 3 個給一次小獎勵，不算進大獎勵進度；日曆活動、獎勵任務不算
-        const MINI_PER_REWARD = 3;
+        // 10 分鐘任務（v8.2.0）：湊滿 MINI_PER_REWARD 個給一次小獎勵（v8.2.5 起 3 → 4 個），不算進大獎勵進度；日曆活動、獎勵任務不算
+        const MINI_PER_REWARD = 4;
         function countsAsMini(task) {
             return !!task && !isRewardTask(task) && !task.gcal && task.estimatedTime === '10min';
         }
@@ -1555,7 +1559,7 @@
         }
         // v8.2.1：各裝置分開記錄（catalog.reward['d_<裝置id>']，只有該裝置會寫），顯示時再加總 → 兩台同時使用不會互相覆蓋。
         // 舊的整包 catalog.reward.state 保留為「起點」（v8.2.1 起不再寫入）。
-        // 裝置紀錄：blocks＝完成 block 數、day/dayCount＝該裝置今天的 block、minis＝完成的 10 分鐘任務數、miniLog＝最近 3 個 10 分鐘任務、
+        // 裝置紀錄：blocks＝完成 block 數、day/dayCount＝該裝置今天的 block、minis＝完成的 10 分鐘任務數、miniLog＝最近 4 個 10 分鐘任務、
         //           in5/in10＝存入存摺的 5／10 分鐘獎勵數、out5/out10＝從存摺用掉的數量
         const REWARD_DEV_PREFIX = 'd_';
         function normalizeRewardDev(d) {
@@ -1622,7 +1626,7 @@
             return '';
         }
         // 各裝置分開記錄（catalog.sleep['d_<裝置id>']，只有該裝置會寫，同 v8.2.1 獎勵）→ 多台同時用不互蓋：
-        //   outputs：[{ at, day, task, text }] block 產出（task＝彙整第一欄；10 分鐘×3 合併成一格）
+        //   outputs：[{ at, day, task, text }] block 產出（task＝彙整第一欄；10 分鐘×4 合併成一格）
         //   unlocks：[{ at, until, day, reason }] 緊急解鎖
         function normalizeSleepDev(d) {
             const src = d && typeof d === 'object' ? d : {};
@@ -2778,6 +2782,7 @@
         <div class="modal-content">
             <div class="modal-header">🌙 該睡覺了</div>
             <div class="sleep-lead" id="sleepLead"></div>
+            <div class="sleep-finish" id="sleepFinishBox" hidden></div>
             <div class="sleep-section">
                 <h4><span>📋 今日彙整 <span class="sleep-day" id="sleepDayLabel"></span></span><button type="button" class="btn btn-secondary" id="sleepCopyBtn">📋 複製到 Obsidian</button></h4>
                 <div id="sleepSummaryTable"></div>
@@ -4286,6 +4291,7 @@
                 li.draggable = !!ctx?.isDraggable;
                 li.dataset.taskId = sub.id;
                 if (this.runningTaskId === sub.id && !sub.completed) li.classList.add('running');
+                if (this._sleepFinishId && (this._sleepFinishId === sub.id || this._sleepFinishId === sub.parentId) && !sub.completed) li.classList.add('sleep-finish');
                 li.addEventListener('contextmenu', e => { e.preventDefault(); this.toggleRunning(sub.id); });
                 const meta = TIME_META[sub.estimatedTime];
                 const timeText = meta?.label || '';
@@ -4530,7 +4536,7 @@
                 return { minutes, big };
             }
 
-            // 10 分鐘任務（v8.2.0）：每完成一個記 1/3；湊滿 3 個跳一次小獎勵（產出必填，列出是哪三個任務），不推進大獎勵
+            // 10 分鐘任務（v8.2.0）：每完成一個記 1 個；湊滿 4 個（v8.2.5）跳一次小獎勵（產出必填，列出是哪幾個任務），不推進大獎勵
             grantMiniReward(task) {
                 if (!task || !task.completed || (task.rewardUnits || 0) >= 1) return null;
                 task.rewardUnits = 1;
@@ -4577,7 +4583,7 @@
                 const bank = rewardBankTotal(st);
                 const pct = Math.min(100, Math.round(bank / REWARD_BANK_MAX * 100));
                 const left = REWARD_BIG_EVERY - st.progress;
-                const miniHtml = `<div class="rb-item" title="10 分鐘任務＝1/3 個 block，湊滿 3 個給一次小獎勵（不算大獎勵）"><span class="rb-label">⏱️ 10分鐘</span><span>${(st.mini || []).length}/${MINI_PER_REWARD}</span></div>`;
+                const miniHtml = `<div class="rb-item" title="10 分鐘任務湊滿 ${MINI_PER_REWARD} 個給一次小獎勵（不算大獎勵）"><span class="rb-label">⏱️ 10分鐘</span><span>${(st.mini || []).length}/${MINI_PER_REWARD}</span></div>`;
                 return miniHtml + `<div class="rb-item"><span class="rb-label">🏆 大獎勵</span><span class="rb-steps">${steps}</span><span>${st.progress}/${REWARD_BIG_EVERY}</span><span class="rb-label">（再 ${left} 個 block）</span></div>
                     <div class="rb-item"><span class="rb-label">💾 存摺</span><span class="rb-meter${bank >= REWARD_BANK_MAX ? ' full' : ''}"><span style="width:${pct}%"></span></span><span>${bank}/${REWARD_BANK_MAX} 分</span></div>`;
             }
@@ -4678,7 +4684,7 @@
                 const text = this._takeOutput('rewardOutput', null, true);
                 if (text === null) return false;
                 const task = this.getTaskById(ctx.taskId);
-                // 10 分鐘任務湊滿（v8.2.0）：產出存到第 3 個任務，並標上是哪三個
+                // 10 分鐘任務湊滿（v8.2.0）：產出存到最後一個任務，並標上是哪幾個
                 if (task) this._saveOutputToTask(task, text, ctx.mini ? `【10分鐘×${ctx.mini.length}：${ctx.mini.map(m => m.title).join('、')}】` : '',
                     ctx.mini ? ctx.mini.map(m => m.title).join('、') : null);
                 ctx.needOutput = false;
@@ -4850,13 +4856,56 @@
             sleepBlocks(taskId = null) {
                 const st = this.sleepStatus();
                 if (!st.quiet || st.unlock) return false;
-                if (st.buffer && taskId) {
+                if (taskId) {
                     const t = this.getTaskById(taskId);
-                    if (taskId === st.buffer.taskId || (t && t.parentId === st.buffer.taskId)) return false;
+                    const allow = id => taskId === id || (t && t.parentId === id);
+                    if (st.buffer && allow(st.buffer.taskId)) return false;
+                    // v8.2.5：緩衝／睡眠時段可以把「進行中的任務」標示完成、填下一步，關掉視窗後再跳睡前彙整
+                    const fin = this._sleepFinishTask(st.day);
+                    if (fin && allow(fin.id)) { this._sleepPending = true; return false; }
                 }
                 this.showNotification(st.buffer ? `⏳ 緩衝時間只能做完「${st.buffer.title}」這一段` : '🌙 23:00–06:00 只能編輯任務，不能開始或完成任務。去睡覺吧！');
                 if (!st.buffer) this.checkSleepLock(true);
                 return true;
+            }
+            // v8.2.5：進入鎖定（或緩衝中按停止）時記下進行中的任務；睡眠時段可以把它標示完成、填下一步（完成一段即結束）
+            _markSleepFinish(taskId) {
+                const t = taskId ? this.getTaskById(taskId) : null;
+                if (!t || t.completed) return;
+                try { localStorage.setItem('todoSleepFinish', JSON.stringify({ day: sleepDayOf(this._now()), taskId: t.id, units: rewardUnitsDone(t) })); } catch (e) {}
+            }
+            _sleepFinishTask(day) {
+                let f = null;
+                try { f = JSON.parse(localStorage.getItem('todoSleepFinish') || 'null'); } catch (e) {}
+                if (!f || f.day !== day || !f.taskId) return null;
+                const t = this.getTaskById(f.taskId);
+                if (!t || t.completed || rewardUnitsDone(t) > (f.units || 0)) return null;
+                return t;
+            }
+            // v8.2.5：緩衝中停止執行＝緩衝結束，直接進入鎖定
+            _endSleepBuffer() {
+                try {
+                    const buf = JSON.parse(localStorage.getItem('todoSleepBuffer') || 'null');
+                    if (buf) localStorage.setItem('todoSleepBuffer', JSON.stringify({ day: buf.day, taskId: null }));
+                } catch (e) {}
+            }
+            // 睡前視窗的「✅ 標示完成並填寫下一步」：子任務／多 blocks 完成下一段，其他整個完成；填完（含獎勵視窗）再回到彙整
+            finishSleepTask(id) {
+                let t = this.getTaskById(id);
+                if (!t || t.completed) return;
+                const subs = isSubtask(t) ? [] : this.getSubtasks(t.id).filter(s => !s.completed);
+                if (subs.length) t = subs[0];
+                if (this.sleepBlocks(t.id)) return;
+                closeModal('sleepModal');
+                this._sleepPending = true;
+                if (isSubtask(t)) return this.openSubtaskTimeModal(t.id);
+                const done = t.completedBlocks || 0;
+                if (t.blocks && t.blocks > 1 && done < t.blocks) return this.openBlockTimeModal(t.id, done, done + 1);
+                const originalState = { completed: t.completed, completedBlocks: t.completedBlocks, completedAt: t.completedAt, completedDate: t.completedDate };
+                this.updateTask(t.id, this.buildCompletionUpdates(t));
+                this.updateUI();
+                if (t.estimatedTime === 'non-continuous') { this.completeNonContinuousTask(t.id); this.checkSleepLock(true); return; }
+                this.openCompleteTimeModal(t.id, null, originalState);
             }
             _stopRunning() {
                 this.runningTaskId = null;
@@ -4869,14 +4918,22 @@
                 const changed = mode !== this._sleepMode;
                 this._sleepMode = mode;
                 document.body.classList.toggle('sleep-locked', st.quiet && !st.unlock);
+                const finId = st.quiet && !st.unlock ? ((this._sleepFinishTask(st.day) || {}).id || null) : null;
+                const finChanged = finId !== this._sleepFinishId;
+                this._sleepFinishId = finId;
                 this.renderSleepBanner(st);
                 if (!st.locked) {
                     this._sleepPending = false;
                     if (!st.quiet && $('sleepModal').classList.contains('active')) closeModal('sleepModal');
-                    if (changed) this.updateUI();
+                    if (changed || finChanged) this.updateUI();
                     return st;
                 }
-                if (this.runningTaskId) { this._stopRunning(); this.renderTasks(); }
+                if (this.runningTaskId) {
+                    this._markSleepFinish(this.runningTaskId);
+                    this._sleepFinishId = (this._sleepFinishTask(st.day) || {}).id || null;
+                    this._stopRunning();
+                    this.renderTasks();
+                }
                 if (changed || forceOpen) this._sleepPending = true;
                 if (this._sleepPending && !$('sleepModal').classList.contains('active')) {
                     const busy = document.querySelector('.modal.active');
@@ -4885,7 +4942,7 @@
                         this.openSleepModal(st);
                     }
                 }
-                if (changed) this.updateUI();
+                if (changed || finChanged) this.updateUI();
                 return st;
             }
             renderSleepBanner(st) {
@@ -4906,6 +4963,12 @@
                     ? '已經 23:00 了，今天到這裡就好，去睡覺吧！沒做完的明天再補。23:00–06:00 只能編輯任務（規劃明天），不能開始或完成任務。'
                     : '睡前彙整：今天各 block 的產出和下一步。';
                 $('sleepSummaryTable').innerHTML = this._summaryTableHtml(sum);
+                const fin = st.quiet && !st.unlock ? this._sleepFinishTask(st.day) : null;
+                const finBox = $('sleepFinishBox');
+                finBox.hidden = !fin;
+                finBox.innerHTML = fin ? `<div>⏳ 進行中的任務「<strong>${escapeHtml(fin.title)}</strong>」還沒標示完成：可以先完成、填寫產出和下一步，再回到這裡結算。</div>
+                    <button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 標示完成並填寫下一步</button>` : '';
+                if (fin) $('sleepFinishBtn').onclick = () => this.finishSleepTask(fin.id);
                 $('sleepMarkdown').value = sleepSummaryMarkdown(sum);
                 this.renderSleepOverdue(st.day);
                 const left = Math.max(0, SLEEP_UNLOCK_PER_WEEK - sleepUnlocksInWeek(this.catalog.sleep, st.day).length);
@@ -5777,8 +5840,15 @@
             toggleRunning(id) {
                 const cur = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
                 const alive = cur && !cur.completed;
+                let endBuffer = false;
                 if (alive && cur.id === id) {
                     this.runningTaskId = null;
+                    // v8.2.5：緩衝時段停止執行 → 緩衝結束，直接跳出睡覺視窗（停止的任務仍可在視窗裡標示完成）
+                    if (this.sleepStatus().buffer) {
+                        endBuffer = true;
+                        this._markSleepFinish(cur.id);
+                        this._endSleepBuffer();
+                    }
                 } else {
                     if (this.sleepBlocks()) return;   // v8.2.3：睡眠時段不能開始任務
                     if (alive && !confirm(`現在執行「${cur.title}」中，是否切換至另一任務？`)) return;
@@ -5788,8 +5858,9 @@
                     if (this.runningTaskId) { localStorage.setItem('todoRunningTask', this.runningTaskId); localStorage.setItem('todoRunningSince', String(Date.now())); }
                     else { localStorage.removeItem('todoRunningTask'); localStorage.removeItem('todoRunningSince'); }
                 } catch (e) {}
-                this.showNotification(this.runningTaskId ? '▶ 已開始執行' : '⏹ 已停止執行');
+                this.showNotification(this.runningTaskId ? '▶ 已開始執行' : endBuffer ? '⏹ 已停止執行，緩衝結束，去睡覺吧！' : '⏹ 已停止執行');
                 this.renderTasks();
+                if (endBuffer) this.checkSleepLock(true);
             }
 
             // ===== 選取任務／批次修改（v8.2.0）=====
@@ -6006,6 +6077,7 @@
                 li.className = 'task-item fade-in';
                 if (task.completed) li.classList.add('completed');
                 if (this.runningTaskId === task.id && !task.completed) li.classList.add('running');
+                if (this._sleepFinishId === task.id && !task.completed) li.classList.add('sleep-finish');
                 li.addEventListener('contextmenu', e => { e.preventDefault(); this.toggleRunning(task.id); });
 
                 // 群組視圖一律可拖曳；其他視圖依 sortMode
@@ -7634,6 +7706,8 @@
                     if (grp) grp.style.display = on ? 'none' : '';
                 });
                 const rec = $('taskRecurring');
+                // v8.2.5：新增到獎勵任務的任務一律預設「充電」分類（編輯既有任務不改）
+                if (on && !this.currentEditingTask && CATEGORY_META.recharge) $('category').value = 'recharge';
                 if (on) {
                     rec.checked = false;
                     $('taskGroup').checked = false;
@@ -10113,6 +10187,8 @@
         function closeModal(modalId) {
             const modal = $(modalId);
             modal.classList.remove('active');
+            // v8.2.5：睡前視窗在等其他視窗（完成用時、獎勵）關掉 → 關掉後馬上補跳
+            if (app && app._sleepPending && modalId !== 'sleepModal') setTimeout(() => app.checkSleepLock(), 0);
         }
 
         // 關閉模態框（點擊外部）

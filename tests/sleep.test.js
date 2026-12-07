@@ -1,4 +1,4 @@
-// v8.2.3 睡眠鎖定與睡前彙整：睡眠時段、排程檢查、彙整（含 10 分鐘×3、解鎖理由）、各裝置分開記錄、緩衝、緊急解鎖、逾期清單
+// v8.2.3 睡眠鎖定與睡前彙整：睡眠時段、排程檢查、彙整（含 10 分鐘合併、解鎖理由）、各裝置分開記錄、緩衝、緊急解鎖、逾期清單；v8.2.5 緩衝停止、進行中任務可完成
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -137,4 +137,67 @@ test('逾期處理清單：當天與更早沒完成、有排日期的任務；�
 test('裝置紀錄只保留最近 21 天', () => {
     const dev = lib.normalizeSleepDev({ outputs: [{ at: 1, day: '2026-11-01', task: 'x', text: 'old' }, { at: 2, day: '2026-12-01', task: 'y', text: 'new' }] });
     assert.deepEqual(plain(lib.pruneSleepDev(dev, '2026-12-06').outputs.map(o => o.text)), ['new']);
+});
+
+// ===== v8.2.5 緩衝調整 =====
+test('緩衝中按停止執行：緩衝立刻結束（進入鎖定、跳睡覺視窗），停止的任務記為可完成', () => {
+    const app = sleepApp([task('run')]);
+    let opened = 0;
+    app.checkSleepLock = force => { if (force) opened++; };
+    app.renderTasks = () => {};
+    localStorage.removeItem('todoSleepBuffer');
+    localStorage.removeItem('todoSleepFinish');
+    app._now = () => at(6, 23, 5);
+    const realStatus = app.sleepStatus.bind(app);
+    app.sleepStatus = (now = new Date(at(6, 23, 5))) => realStatus(now);
+    app.runningTaskId = 'run';
+    localStorage.setItem('todoRunningTask', 'run');
+    localStorage.setItem('todoRunningSince', String(at(6, 22, 40)));
+    assert.equal(app.sleepStatus().buffer.taskId, 'run');
+    app.toggleRunning('run');
+    assert.equal(app.runningTaskId, null);
+    assert.match(app.notifications.pop(), /緩衝結束/);
+    assert.equal(opened, 1);
+    const st = app.sleepStatus();
+    assert.equal(st.locked, true);
+    assert.equal(st.buffer, undefined);
+    assert.equal(app._sleepFinishTask(st.day).id, 'run');
+    localStorage.removeItem('todoSleepBuffer');
+    localStorage.removeItem('todoSleepFinish');
+});
+
+test('睡眠時段：只放行進行中的任務（含子任務）標示完成；完成一段後就不再放行', () => {
+    const app = sleepApp([task('run', { blocks: 3, estimatedTime: '30plus' }), task('sub', { parentId: 'run' }), task('other')]);
+    localStorage.removeItem('todoSleepFinish');
+    app._now = () => at(6, 23, 40);
+    app._markSleepFinish('run');
+    app.sleepStatus = () => ({ quiet: true, locked: true, day: '2026-12-06' });
+    app._sleepPending = false;
+    assert.equal(app.sleepBlocks('run'), false);
+    assert.equal(app._sleepPending, true);   // 關掉完成視窗後補跳睡前彙整
+    assert.equal(app.sleepBlocks('sub'), false);
+    assert.equal(app.sleepBlocks('other'), true);
+    assert.equal(app.sleepBlocks(), true);   // 仍不能開始任務
+    app.getTaskById('run').completedBlocks = 1;   // 做完一段
+    assert.equal(app._sleepFinishTask('2026-12-06'), null);
+    assert.equal(app.sleepBlocks('run'), true);
+    // 隔天的睡眠日不沿用
+    app.getTaskById('run').completedBlocks = 0;
+    assert.equal(app._sleepFinishTask('2026-12-07'), null);
+    localStorage.removeItem('todoSleepFinish');
+});
+
+test('鎖定時正在執行的任務：停止執行並記為可完成', () => {
+    const app = makeApp(lib, [task('run')]);
+    app.deviceId = 'A';
+    app.renderTasks = () => {}; app.updateUI = () => {}; app.renderSleepBanner = () => {}; app.openSleepModal = () => {};
+    localStorage.removeItem('todoSleepFinish');
+    app._now = () => at(6, 23, 40);
+    app.sleepStatus = () => ({ quiet: true, locked: true, day: '2026-12-06' });
+    app.runningTaskId = 'run';
+    app.checkSleepLock();
+    assert.equal(app.runningTaskId, null);
+    assert.equal(app._sleepFinishTask('2026-12-06').id, 'run');
+    assert.equal(app._sleepFinishId, 'run');
+    localStorage.removeItem('todoSleepFinish');
 });

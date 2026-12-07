@@ -123,22 +123,24 @@ test('批次修改：移出群組／加入群組沿用群組的迴圈間隔', ()
     assert.ok(touched.includes('grp_g'));
 });
 
-test('10 分鐘任務：湊滿 3 個才跳小獎勵（必填產出、列出三個任務），不推進大獎勵；重勾不重複算', () => {
-    const app = makeApp(lib, ['a', 'b', 'c', 'd'].map(id => task(id, { estimatedTime: '10min' })));
+test('10 分鐘任務：湊滿 4 個才跳小獎勵（v8.2.5；必填產出、列出四個任務），不推進大獎勵；重勾不重複算', () => {
+    const app = makeApp(lib, ['a', 'b', 'c', 'd', 'e'].map(id => task(id, { estimatedTime: '10min' })));
     app.modals = [];
     app.openRewardModal = o => app.modals.push(o);
     app.renderRewardBar = () => {};
+    assert.equal(lib.MINI_PER_REWARD, 4);
     assert.equal(lib.countsAsMini(app.getTaskById('a')), true);
-    for (const id of ['a', 'b']) { app.getTaskById(id).completed = true; app.grantBlockReward(id); }
+    for (const id of ['a', 'b', 'c']) { app.getTaskById(id).completed = true; app.grantBlockReward(id); }
     assert.equal(app.modals.length, 0);
-    assert.equal(app.rewardState().mini.length, 2);
+    assert.equal(app.rewardState().mini.length, 3);
+    assert.match(app.notifications.pop(), /3\/4，再 1 個/);
     app.getTaskById('a').completed = false; app.getTaskById('a').completed = true;
     assert.equal(app.grantBlockReward('a'), null);
-    app.getTaskById('c').completed = true; app.grantBlockReward('c');
+    app.getTaskById('d').completed = true; app.grantBlockReward('d');
     assert.equal(app.modals.length, 1);
     assert.equal(app.modals[0].minutes, 5);
     assert.equal(app.modals[0].needOutput, true);
-    assert.deepEqual(plain(app.modals[0].mini.map(m => m.title)), ['a', 'b', 'c']);
+    assert.deepEqual(plain(app.modals[0].mini.map(m => m.title)), ['a', 'b', 'c', 'd']);
     const st = app.rewardState();
     assert.equal(st.progress, 0);
     assert.equal(st.dayCount, 0);

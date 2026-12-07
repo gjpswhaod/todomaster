@@ -48,7 +48,7 @@ const EXPORTS = [
     'gcalTaskId', 'gcalEventToFields', 'gcalPlainText',
     'detectConflicts', 'mergeFieldValue', 'mergeTaskFields', 'resolveConflictTask', 'mergeStates',
     'encodeSetupPayload', 'decodeSetupPayload',
-    'REWARD_GROUP_ID', 'REWARD_BANK_MAX', 'isRewardTask', 'countsAsBlock', 'rewardUnitsDone', 'rewardWeight',
+    'REWARD_GROUP_ID', 'MINI_PER_REWARD', 'REWARD_BANK_MAX', 'isRewardTask', 'countsAsBlock', 'rewardUnitsDone', 'rewardWeight',
     'pickWeighted', 'normalizeRewardState', 'rewardBankTotal', 'appendNote',
     'computeRewardState', 'timeControlOf', 'planStatusOf', 'timeBalanceOf', 'weekRangeFor', 'buildWeeklyStats', 'applyCatalogToTasks', 'countsAsMini',
     'isSleepMinute', 'sleepDayOf', 'weekStartOf', 'sleepScheduleError', 'normalizeSleepDev', 'pruneSleepDev', 'sleepUnlocksInWeek',
