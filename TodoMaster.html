@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.2.6 -任務管理工具</title>
+    <title>TodoMaster v8.2.7 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -913,7 +913,7 @@
         .task-description code { background: var(--bg-secondary); padding: 0 4px; border-radius: 3px; font-family: monospace; }
         .task-description pre { background: var(--bg-secondary); padding: 6px 8px; border-radius: 4px; overflow-x: auto; white-space: pre; }
         .task-description pre code { padding: 0; background: none; }
-        .task-description.collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; line-clamp: 8; overflow: hidden; }
+        .task-description.collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
         .desc-more { background: none; border: none; color: var(--accent-primary); cursor: pointer; padding: 2px 0; font-size: 0.85rem; align-self: flex-start; }
 
         .task-description a.desc-link {
@@ -1496,7 +1496,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.2.6';
+        const APP_VERSION = 'v8.2.7';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2978,8 +2978,8 @@
         // 新增的分類 key = c_xxx、新增的群組 id = grp_xxx（尚無任務時只存在 catalog）
         // 各鍵以 at 較晚者為準；tagRenames 讓另一台裝置帶著舊標籤名合併時也會被改名（to=null 代表已刪除），
         // to 等於自己代表「此名稱目前有效」（改回舊名或重新新增被刪過的標籤時寫入，用來蓋掉較早的改名/刪除紀錄）
-        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep'];   // reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）
-        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {} }; }
+        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep', 'run'];   // reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）；run（v8.2.7）：現在執行中（cur 一筆，跨裝置共用）
+        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {}, run: {} }; }
         function normalizeCatalog(c) {
             const out = emptyCatalog();
             if (!c || typeof c !== 'object') return out;
@@ -3998,7 +3998,7 @@
                 this.currentEditingTask = null;
                 this.selectMode = false;          // v8.2.0「選取任務」開關（不保存）
                 this.selectedIds = new Set();
-                this.runningTaskId = (() => { try { return localStorage.getItem('todoRunningTask') || null; } catch (e) { return null; } })();   // 現在執行中的任務 id（單機介面偏好，不同步）
+                this.runningTaskId = (() => { try { return localStorage.getItem('todoRunningTask') || null; } catch (e) { return null; } })();   // 現在執行中的任務 id（v8.2.7 起存在 catalog.run.cur 隨雲端同步，localStorage 只是鏡像）
 
                 this.init();
             }
@@ -4006,6 +4006,7 @@
             init() {
                 try {
                     this.loadFromStorage();
+                    this._loadRunning(true);
                     this.ensureRewardGroup();
                     const migrated = this.migrateInterleaveToReward();
                     if (migrated > 0) setTimeout(() => this.showNotification(`🎁 已把 ${migrated} 個穿插任務搬進「獎勵任務」群組`), 1500);
@@ -4167,6 +4168,7 @@
                 this.deletedTasks = state.deletedTasks;
                 this.catalog = normalizeCatalog(state.catalog);
                 applyCategoryCatalog(this.catalog);
+                this._loadRunning();   // v8.2.7：別台裝置開始／停止的「現在執行中」
                 this._rebuildFingerprints();
                 try {
                     this._persist();
@@ -4484,7 +4486,7 @@
                         rewardWeight: rewardWeight(t)
                     });
                     delete t.groupCycleMode;
-                    if (this.runningTaskId === t.id) { this.runningTaskId = null; try { localStorage.removeItem('todoRunningTask'); } catch (e) {} }
+                    if (this.runningTaskId === t.id) this._setRunning(null);
                     n++;
                 });
                 const now = this._now();
@@ -4775,11 +4777,14 @@
                 this._rewardClear();
                 closeModal('rewardModal');
                 this._rewardCtx = null;
-                if (ctx && ctx.mode === 'earn') this.startNextBlock(ctx.taskId);
+                const cur = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
+                // v8.2.7：存摺獎勵用完也開始最早的任務（已經有任務在執行就不動）
+                if (ctx && (ctx.mode === 'earn' || !cur || cur.completed)) this.startNextBlock(ctx.taskId);
                 else this.renderRewardBar();
             }
 
-            // 關掉獎勵視窗後：多 block 任務還沒做完 → 繼續它；子任務 → 同主任務下一個未完成子任務；否則今天下一個未完成任務
+            // 關掉獎勵視窗後（v8.2.7）：開始「時間排序上最早」的未完成任務（今天的任務＋剛做的那個任務；有時間的依時間，沒時間的排後面）；
+            // 選到的任務有子任務 → 開始它第一個未完成的子任務
             startNextBlock(prevId) {
                 const night = this.sleepStatus();
                 if (night.quiet && !night.unlock) {   // v8.2.3：23:00 後不開始下一個 block
@@ -4789,32 +4794,58 @@
                     this.checkSleepLock(true);
                     return null;
                 }
-                const prev = prevId ? this.getTaskById(prevId) : null;
-                let next = null;
-                if (prev && !prev.completed && !isSubtask(prev)) next = prev;
-                if (!next && prev && isSubtask(prev)) next = this.getSubtasks(prev.parentId).find(t => !t.completed) || null;
-                if (!next) {
-                    const today = localDateStr();
-                    const list = this.tasks
-                        .filter(t => !t.completed && !isSubtask(t) && !isRewardTask(t) && !isGcalTask(t) && t.date === today && t.estimatedTime !== 'non-continuous')
-                        .sort((a, b) => {
-                            const ta = timeToMinutes(a.time), tb = timeToMinutes(b.time);
-                            if (ta === null && tb !== null) return -1;
-                            if (ta !== null && tb === null) return 1;
-                            if (ta !== null && tb !== null && ta !== tb) return ta - tb;
-                            return (a.order ?? 9999) - (b.order ?? 9999);
-                        });
-                    const pt = prev ? timeToMinutes(prev.time) : null;
-                    next = (pt !== null && list.find(t => timeToMinutes(t.time) !== null && timeToMinutes(t.time) >= pt)) || list[0] || null;
+                const next = this.earliestTask(prevId);
+                this._setRunning(next ? next.id : null);
+                this.updateUI();
+                this.showNotification(next ? `▶ 開始下一個任務：${next.title}` : '🎉 今天的任務都完成了，好好休息！');
+                return next;
+            }
+
+            // 時間排序上最早的未完成任務（v8.2.7）：今天的任務，加上 prevId 那個任務（子任務算它的主任務）
+            earliestTask(prevId = null) {
+                const today = localDateStr();
+                let prev = prevId ? this.getTaskById(prevId) : null;
+                if (prev && isSubtask(prev)) prev = this.getTaskById(prev.parentId) || null;
+                const ok = t => t && !t.completed && !isSubtask(t) && !isRewardTask(t) && !isGcalTask(t) && t.estimatedTime !== 'non-continuous';
+                const list = this.tasks.filter(t => ok(t) && t.date === today);
+                if (ok(prev) && !list.includes(prev)) list.push(prev);
+                list.sort((a, b) => {
+                    const ta = timeToMinutes(a.time), tb = timeToMinutes(b.time);
+                    if (ta === null && tb !== null) return 1;
+                    if (ta !== null && tb === null) return -1;
+                    if (ta !== null && tb !== null && ta !== tb) return ta - tb;
+                    return (a.order ?? 9999) - (b.order ?? 9999);
+                });
+                const first = list[0] || null;
+                if (!first) return null;
+                return this.getSubtasks(first.id).find(t => !t.completed) || first;
+            }
+
+            // ===== 現在執行中（v8.2.7 起跨裝置同步）=====
+            // 存在 catalog.run.cur = { taskId, since, at }，隨雲端同步、以 at 較晚者為準；localStorage 的 todoRunningTask／todoRunningSince 只是鏡像（睡眠緩衝判斷用）
+            _setRunning(id) {
+                const run = this.catalog.run || {};
+                const prevAt = (run.cur && run.cur.at) || 0;
+                this.catalog.run = { ...run, cur: { taskId: id || null, since: id ? Date.now() : null, at: Math.max(this._now(), prevAt + 1) } };
+                this._loadRunning();
+                this.saveToStorage();
+            }
+            // 從 catalog 讀回現在執行中；migrate＝舊版只存在這台裝置的 localStorage → 搬進 catalog
+            _loadRunning(migrate = false) {
+                const cur = this.catalog.run && this.catalog.run.cur;
+                if (!cur) {
+                    if (migrate && this.runningTaskId) {
+                        const since = Number(localStorage.getItem('todoRunningSince')) || Date.now();
+                        this.catalog.run = { ...(this.catalog.run || {}), cur: { taskId: this.runningTaskId, since, at: this._now() } };
+                        this.saveToStorage();
+                    }
+                    return;
                 }
-                this.runningTaskId = next ? next.id : null;
+                this.runningTaskId = cur.taskId || null;
                 try {
-                    if (next) { localStorage.setItem('todoRunningTask', next.id); localStorage.setItem('todoRunningSince', String(Date.now())); }
+                    if (cur.taskId) { localStorage.setItem('todoRunningTask', cur.taskId); localStorage.setItem('todoRunningSince', String(cur.since || Date.now())); }
                     else { localStorage.removeItem('todoRunningTask'); localStorage.removeItem('todoRunningSince'); }
                 } catch (e) {}
-                this.updateUI();
-                this.showNotification(next ? `▶ 開始下一個 block：${next.title}` : '🎉 今天的任務都完成了，好好休息！');
-                return next;
             }
 
             // ===== 睡眠鎖定與睡前彙整（v8.2.3）=====
@@ -4929,10 +4960,7 @@
                 if (t.blocks > 1) return Math.max(0, t.blocks - (t.completedBlocks || 0));
                 return t.completed ? 0 : 1;
             }
-            _stopRunning() {
-                this.runningTaskId = null;
-                try { localStorage.removeItem('todoRunningTask'); localStorage.removeItem('todoRunningSince'); } catch (e) {}
-            }
+            _stopRunning() { if (this.runningTaskId) this._setRunning(null); }
             // 每 30 秒、回到前景、開 App 時檢查；進入鎖定就跳出睡前視窗（別的視窗開著時等它關掉再跳，獎勵視窗優先）
             checkSleepLock(forceOpen = false) {
                 const st = this.sleepStatus();
@@ -5869,8 +5897,9 @@
                 const cur = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
                 const alive = cur && !cur.completed;
                 let endBuffer = false;
+                let nextId = id;
                 if (alive && cur.id === id) {
-                    this.runningTaskId = null;
+                    nextId = null;
                     // v8.2.5：緩衝時段停止執行 → 緩衝結束，直接跳出睡覺視窗（停止的任務仍可在視窗裡標示完成）
                     if (this.sleepStatus().buffer) {
                         endBuffer = true;
@@ -5880,12 +5909,8 @@
                 } else {
                     if (this.sleepBlocks()) return;   // v8.2.3：睡眠時段不能開始任務
                     if (alive && !confirm(`現在執行「${cur.title}」中，是否切換至另一任務？`)) return;
-                    this.runningTaskId = id;
                 }
-                try {
-                    if (this.runningTaskId) { localStorage.setItem('todoRunningTask', this.runningTaskId); localStorage.setItem('todoRunningSince', String(Date.now())); }
-                    else { localStorage.removeItem('todoRunningTask'); localStorage.removeItem('todoRunningSince'); }
-                } catch (e) {}
+                this._setRunning(nextId);
                 this.showNotification(this.runningTaskId ? '▶ 已開始執行' : endBuffer ? '⏹ 已停止執行，緩衝結束，去睡覺吧！' : '⏹ 已停止執行');
                 this.renderTasks();
                 if (endBuffer) this.checkSleepLock(true);
@@ -6199,7 +6224,7 @@
                 // 標題以外的資訊自然寬度超過卡片 75% 時換行到標題下方（放進 DOM 後才量得到寬度）
                 requestAnimationFrame(() => fitTaskInfo(li));
 
-                // 備註超過 8 行才顯示「...更多」（卡片放進 DOM 後才量得到高度）
+                // 備註超過 2 行才顯示「...更多」（v8.2.7：8 → 2 行，減少卡片高度）（卡片放進 DOM 後才量得到高度）
                 const descEl = li.querySelector('.task-description.collapsed');
                 if (descEl) {
                     requestAnimationFrame(() => {
