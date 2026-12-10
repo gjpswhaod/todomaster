@@ -1,4 +1,4 @@
-// v8.2.3 睡眠鎖定與睡前彙整：睡眠時段、排程檢查、彙整（含 10 分鐘合併、解鎖理由）、各裝置分開記錄、緩衝、緊急解鎖、逾期清單；v8.2.5 緩衝停止、進行中任務可完成
+// v8.2.3 睡眠鎖定與睡前彙整：睡眠時段、排程檢查、彙整（含 10 分鐘合併、解鎖理由）、各裝置分開記錄、緩衝、緊急解鎖、逾期清單；v8.2.5 緩衝停止、進行中任務可完成；v8.2.6 完成這個 block／整個任務
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -200,4 +200,41 @@ test('鎖定時正在執行的任務：停止執行並記為可完成', () => {
     assert.equal(app._sleepFinishTask('2026-12-06').id, 'run');
     assert.equal(app._sleepFinishId, 'run');
     localStorage.removeItem('todoSleepFinish');
+});
+
+test('v8.2.6 剩下幾段：子任務＝未完成子任務數、多 blocks＝剩下 block 數、其他 1', () => {
+    const app = sleepApp([
+        task('multi', { blocks: 4, estimatedTime: '30plus', completedBlocks: 1 }),
+        task('par', { blocks: 3, estimatedTime: '30plus' }), task('s1', { parentId: 'par', completed: true }), task('s2', { parentId: 'par' }), task('s3', { parentId: 'par' }),
+        task('one')
+    ]);
+    assert.equal(app._remainingSegments(app.getTaskById('multi')), 3);
+    assert.equal(app._remainingSegments(app.getTaskById('par')), 2);
+    assert.equal(app._remainingSegments(app.getTaskById('one')), 1);
+});
+
+test('v8.2.6 睡前收尾：「完成這個 block」完成下一段，「完成整個任務」剩下一併完成，兩者都詢問用時', () => {
+    const app = sleepApp([task('multi', { blocks: 4, estimatedTime: '30plus', completedBlocks: 1 }), task('par', { blocks: 2, estimatedTime: '30plus' }), task('s1', { parentId: 'par' }), task('s2', { parentId: 'par' })]);
+    app.sleepBlocks = () => false;
+    const calls = [];
+    app.openBlockTimeModal = (...a) => calls.push(['block', ...a]);
+    app.openSubtaskTimeModal = (...a) => calls.push(['sub', ...a]);
+    app.finishSleepTask('multi');
+    app.finishSleepTask('multi', { all: true });
+    app.finishSleepTask('par', { all: true });
+    assert.deepEqual(plain(calls), [
+        ['block', 'multi', 1, 2, { finishAll: false }],
+        ['block', 'multi', 1, 2, { finishAll: true }],
+        ['sub', 's1', { finishAll: true }]
+    ]);
+});
+
+test('v8.2.6 完成整個任務（子任務）：其餘子任務與主任務標示完成，不再列入逾期清單', () => {
+    const app = sleepApp([task('par', { blocks: 2, estimatedTime: '30plus', actualTime: 20 }), task('s1', { parentId: 'par', completed: true, actualTime: 20 }), task('s2', { parentId: 'par' })]);
+    app._completeParentWithSubs(app.getTaskById('par'));
+    assert.equal(app.getTaskById('s2').completed, true);
+    const p = app.getTaskById('par');
+    assert.equal(p.completed, true);
+    assert.equal(p.completedBlocks, 2);
+    assert.equal(app.sleepOverdueTasks('2026-12-06').some(t => t.id === 'par'), false);
 });

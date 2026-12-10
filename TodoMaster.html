@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.2.5 -任務管理工具</title>
+    <title>TodoMaster v8.2.6 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -457,6 +457,7 @@
         .sleep-finish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; background: rgba(250, 204, 21, 0.12);
             border: 1px solid rgba(250, 204, 21, 0.5); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.9rem; }
         .sleep-finish[hidden] { display: none; }
+        .sleep-finish-btns { display: flex; gap: 8px; flex-wrap: wrap; }
         body.sleep-locked .task-item.sleep-finish .task-checkbox, body.sleep-locked .task-item.sleep-finish .task-block { opacity: 1; }
         .sleep-reasons ul { margin: 4px 0 0 18px; padding: 0; }
         .sleep-empty, .sleep-hint { color: var(--text-secondary); font-size: 0.85rem; padding: 4px 0; }
@@ -1495,7 +1496,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.2.5';
+        const APP_VERSION = 'v8.2.6';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -4346,13 +4347,15 @@
             }
 
             // 勾選子任務：詢問該段實際用時（重用 block 時間視窗），確認後累加到主任務；取消則還原勾選
-            openSubtaskTimeModal(subId) {
+            // finishAll（v8.2.6 睡前「完成整個任務」）：記這個子任務的用時，其餘子任務與主任務一併標示完成
+            openSubtaskTimeModal(subId, { finishAll = false } = {}) {
                 const sub = this.getTaskById(subId);
                 if (!sub) return;
                 const estimate = getTaskPlannedMinutes(sub);
                 const modal = $('blockTimeModal');
-                $('blockTimeModalTitle').textContent = `子任務完成：${sub.title}`;
-                $('blockTimeModalHint').textContent = `預計：${estimate} 分鐘`;
+                const others = this.getSubtasks(sub.parentId).filter(s => !s.completed && s.id !== subId);
+                $('blockTimeModalTitle').textContent = finishAll ? `🏁 完成整個任務（這段：${sub.title}）` : `子任務完成：${sub.title}`;
+                $('blockTimeModalHint').textContent = `預計：${estimate} 分鐘` + (finishAll && others.length ? `；其餘 ${others.length} 個子任務和主任務一併標示完成` : '');
                 $('blockTimeInput').value = '';
                 $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${estimate}分)`;
                 const subParent = this.getTaskById(sub.parentId);
@@ -4367,9 +4370,10 @@
                     this.adjustParentActual(parent, minutes);
                     this.syncBlocksFromSubtasks(parent);
                     if (out) this._saveOutputToTask(this.getTaskById(subId), out);
+                    if (finishAll && parent) this._completeParentWithSubs(parent);
                     this.saveToStorage();
                     closeModal('blockTimeModal');
-                    this.showNotification(`✅ 子任務完成，用時 ${minutes} 分鐘`);
+                    this.showNotification(finishAll ? `🏁 整個任務完成，這段用時 ${minutes} 分鐘` : `✅ 子任務完成，用時 ${minutes} 分鐘`);
                     this.updateUI();
                     this.grantBlockReward(subId);
                 };
@@ -4386,6 +4390,16 @@
                 modal.onclick = e => { if (e.target === modal) cancel(); };
                 bindEnterToClick('blockTimeInput', 'blockTimeConfirmBtn');
                 this.openModal('blockTimeModal');
+            }
+
+            // v8.2.6：主任務連同未完成子任務一起標示完成（未記用時的子任務不補時間）
+            _completeParentWithSubs(parent) {
+                this.getSubtasks(parent.id).filter(s => !s.completed).forEach(s => this.updateTask(s.id, { completed: true }));
+                this.syncBlocksFromSubtasks(parent);
+                const p = this.getTaskById(parent.id);
+                if (p.completed) return;
+                this.updateTask(p.id, { ...this.buildCompletionUpdates(p), timeBalance: this.calcTimeBalance(p, p.actualTime || 0) });
+                if (p.recurring && p.recurring.enabled && !p.recurringCreated) this.createNextRecurringTask(p);
             }
 
             // 子任務放下：新主任務 = DOM 中往前最近的主任務卡；找不到就還原。順帶搬移已記錄的用時並重編 order
@@ -4890,7 +4904,8 @@
                 } catch (e) {}
             }
             // 睡前視窗的「✅ 標示完成並填寫下一步」：子任務／多 blocks 完成下一段，其他整個完成；填完（含獎勵視窗）再回到彙整
-            finishSleepTask(id) {
+            // v8.2.6：all＝「完成整個任務」（一樣詢問這段用時，剩下的段一併完成，不會再列進要安排到明天的清單）
+            finishSleepTask(id, { all = false } = {}) {
                 let t = this.getTaskById(id);
                 if (!t || t.completed) return;
                 const subs = isSubtask(t) ? [] : this.getSubtasks(t.id).filter(s => !s.completed);
@@ -4898,14 +4913,21 @@
                 if (this.sleepBlocks(t.id)) return;
                 closeModal('sleepModal');
                 this._sleepPending = true;
-                if (isSubtask(t)) return this.openSubtaskTimeModal(t.id);
+                if (isSubtask(t)) return this.openSubtaskTimeModal(t.id, { finishAll: all });
                 const done = t.completedBlocks || 0;
-                if (t.blocks && t.blocks > 1 && done < t.blocks) return this.openBlockTimeModal(t.id, done, done + 1);
+                if (t.blocks && t.blocks > 1 && done < t.blocks) return this.openBlockTimeModal(t.id, done, done + 1, { finishAll: all });
                 const originalState = { completed: t.completed, completedBlocks: t.completedBlocks, completedAt: t.completedAt, completedDate: t.completedDate };
                 this.updateTask(t.id, this.buildCompletionUpdates(t));
                 this.updateUI();
                 if (t.estimatedTime === 'non-continuous') { this.completeNonContinuousTask(t.id); this.checkSleepLock(true); return; }
                 this.openCompleteTimeModal(t.id, null, originalState);
+            }
+            // 還沒完成幾段：有子任務＝未完成子任務數；多 blocks＝剩下的 block 數；其他＝1
+            _remainingSegments(t) {
+                const subs = isSubtask(t) ? [] : this.getSubtasks(t.id);
+                if (subs.length) return subs.filter(s => !s.completed).length;
+                if (t.blocks > 1) return Math.max(0, t.blocks - (t.completedBlocks || 0));
+                return t.completed ? 0 : 1;
             }
             _stopRunning() {
                 this.runningTaskId = null;
@@ -4963,12 +4985,18 @@
                     ? '已經 23:00 了，今天到這裡就好，去睡覺吧！沒做完的明天再補。23:00–06:00 只能編輯任務（規劃明天），不能開始或完成任務。'
                     : '睡前彙整：今天各 block 的產出和下一步。';
                 $('sleepSummaryTable').innerHTML = this._summaryTableHtml(sum);
-                const fin = st.quiet && !st.unlock ? this._sleepFinishTask(st.day) : null;
+                // v8.2.6：緩衝中的任務也顯示；還有不只一段時給兩個按鈕（完成這個 block／完成整個任務），都會詢問用時
+                let fin = st.quiet && !st.unlock ? this._sleepFinishTask(st.day) : null;
+                if (!fin && st.buffer) fin = this.getTaskById(st.buffer.taskId) || null;
                 const finBox = $('sleepFinishBox');
                 finBox.hidden = !fin;
-                finBox.innerHTML = fin ? `<div>⏳ 進行中的任務「<strong>${escapeHtml(fin.title)}</strong>」還沒標示完成：可以先完成、填寫產出和下一步，再回到這裡結算。</div>
-                    <button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 標示完成並填寫下一步</button>` : '';
+                const multi = fin && this._remainingSegments((fin.parentId && this.getTaskById(fin.parentId)) || fin) > 1;
+                finBox.innerHTML = fin ? `<div>⏳ 進行中的任務「<strong>${escapeHtml(fin.title)}</strong>」還沒標示完成：可以先完成、填寫產出和下一步，再回到這裡結算。${multi ? `<br><span class="sleep-hint">「完成整個任務」＝剩下的段一併完成，不會再要求安排到明天。</span>` : ''}</div>
+                    <div class="sleep-finish-btns">${multi
+                        ? `<button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 完成這個 block</button><button type="button" class="btn btn-secondary" id="sleepFinishAllBtn">🏁 完成整個任務</button>`
+                        : `<button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 標示完成並填寫下一步</button>`}</div>` : '';
                 if (fin) $('sleepFinishBtn').onclick = () => this.finishSleepTask(fin.id);
+                if (multi) $('sleepFinishAllBtn').onclick = () => this.finishSleepTask(fin.id, { all: true });
                 $('sleepMarkdown').value = sleepSummaryMarkdown(sum);
                 this.renderSleepOverdue(st.day);
                 const left = Math.max(0, SLEEP_UNLOCK_PER_WEEK - sleepUnlocksInWeek(this.catalog.sleep, st.day).length);
@@ -6269,11 +6297,10 @@
                                     completedBlocks: completedBlocks - 1,
                                     actualTime: Math.max(0, (task.actualTime || 0) - canceledTime)
                                 });
-                            } else if (index === completedBlocks) {
+                            } else {
+                                // v8.2.6：點進度條上任何一個未完成的格子＝完成「下一個」block（詢問用時）
                                 if (this.sleepBlocks(task.id)) return;   // v8.2.3
-                                // 完成該塊：開啟 block 時間記錄 modal
-                                const newCompleted = completedBlocks + 1;
-                                this.openBlockTimeModal(task.id, index, newCompleted);
+                                this.openBlockTimeModal(task.id, completedBlocks, completedBlocks + 1);
                                 return; // updateUI 由 modal 內部處理
                             }
                             this.updateUI();
@@ -7989,13 +8016,16 @@
                 this.grantBlockReward(taskId);
             }
 
-            openBlockTimeModal(taskId, blockIndex, newCompleted) {
+            // finishAll（v8.2.6 睡前「完成整個任務」）：記這一段的用時，剩下的 block 一併標示完成
+            openBlockTimeModal(taskId, blockIndex, newCompleted, { finishAll = false } = {}) {
                 const task = this.getTaskById(taskId);
                 if (!task) return;
                 const totalBlocks = task.blocks;
+                const rest = totalBlocks - newCompleted;
+                if (finishAll) newCompleted = totalBlocks;
 
-                $('blockTimeModalTitle').textContent = `Block ${newCompleted}/${totalBlocks} 完成！`;
-                $('blockTimeModalHint').textContent = `本段預計：${BLOCK_MINUTES} 分鐘（25 分鐘專注＋5 分鐘獎勵）`;
+                $('blockTimeModalTitle').textContent = finishAll ? `🏁 完成整個任務：${task.title}` : `Block ${newCompleted}/${totalBlocks} 完成！`;
+                $('blockTimeModalHint').textContent = `本段預計：${BLOCK_MINUTES} 分鐘（25 分鐘專注＋5 分鐘獎勵）` + (finishAll && rest > 0 ? `；其餘 ${rest} 個 block 一併標示完成` : '');
                 $('blockTimeInput').value = '';
                 $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${BLOCK_MINUTES}分)`;
                 $('blockTimeModal').onclick = null;
@@ -8031,7 +8061,8 @@
                     this.grantBlockReward(taskId);
                 };
                 // 產出存到該任務，標上第幾段，與前幾段串接
-                const updatesNotes = text => this._saveOutputToTask(this.getTaskById(taskId), text, `【Block ${newCompleted}/${totalBlocks}】`, `${task.title}（Block ${newCompleted}/${totalBlocks}）`);
+                const segNo = blockIndex + 1;
+                const updatesNotes = text => this._saveOutputToTask(this.getTaskById(taskId), text, `【Block ${segNo}/${totalBlocks}】`, `${task.title}（Block ${segNo}/${totalBlocks}）`);
 
                 $('blockTimeUseEstimateBtn').onclick = () => confirmBlock(BLOCK_MINUTES);
                 $('blockTimeConfirmBtn').onclick = () => {
