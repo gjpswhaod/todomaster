@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.2.7 -任務管理工具</title>
+    <title>TodoMaster v8.3.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -495,6 +495,10 @@
             border-color: var(--accent-primary);
             background-color: var(--bg-tertiary);
         }
+        /* v8.3.0：卡片底色依分類（顏色同時鐘視圖，低透明度避免妨礙閱讀） */
+        .task-item.cat-tint { background-color: color-mix(in srgb, var(--cat-color) 14%, var(--bg-secondary)); }
+        .form-group .form-tag-picker .tag-item { margin-bottom: 0; font-weight: normal; user-select: none; }
+        .task-item.cat-tint:hover { background-color: color-mix(in srgb, var(--cat-color) 22%, var(--bg-secondary)); }
 
         /* 現在執行中（v7.0.0） */
         .task-item.running {
@@ -913,7 +917,7 @@
         .task-description code { background: var(--bg-secondary); padding: 0 4px; border-radius: 3px; font-family: monospace; }
         .task-description pre { background: var(--bg-secondary); padding: 6px 8px; border-radius: 4px; overflow-x: auto; white-space: pre; }
         .task-description pre code { padding: 0; background: none; }
-        .task-description.collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+        .task-description.collapsed { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; padding-bottom: 0; border-bottom: 8px solid var(--bg-tertiary); }   /* v8.3.0：下方留白改用 border，第 3 行不會從 padding 露出 */
         .desc-more { background: none; border: none; color: var(--accent-primary); cursor: pointer; padding: 2px 0; font-size: 0.85rem; align-self: flex-start; }
 
         .task-description a.desc-link {
@@ -1496,7 +1500,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.2.7';
+        const APP_VERSION = 'v8.3.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2359,10 +2363,7 @@
 
                 <div class="form-group">
                     <label>標籤</label>
-                    <details class="multi-select">
-                        <summary id="tagSummary">未選擇</summary>
-                        <div class="checkbox-group" id="tagCheckboxes"></div>
-                    </details>
+                    <div class="tag-container form-tag-picker" id="tagCheckboxes"></div>
                 </div>
 
                 <div class="form-group">
@@ -5617,13 +5618,15 @@
                 tagCheckboxes.innerHTML = '';
 
                 tags.forEach(tag => {
+                    // v8.3.0：和側欄一樣的小方塊，點文字切換選取（checkbox 隱藏，仍是表單取值來源）
                     const label = document.createElement('label');
-                    label.className = 'checkbox-item';
+                    label.className = 'tag-item';
 
                     const input = document.createElement('input');
                     input.type = 'checkbox';
                     input.value = tag;
                     input.className = 'tag-checkbox';
+                    input.hidden = true;
 
                     if (this.currentEditingTask && this.currentEditingTask.tags && this.currentEditingTask.tags.includes(tag)) {
                         input.checked = true;
@@ -5635,13 +5638,13 @@
                     label.appendChild(document.createTextNode(this.tagText(tag)));
                     tagCheckboxes.appendChild(label);
                 });
+                if (!tags.length) tagCheckboxes.innerHTML = '<div class="catalog-empty">（尚無標籤，可在側欄按 ✏️ 新增）</div>';
                 this.updateTagSummary();
             }
 
-            // 標籤下拉的摘要文字（顯示已選標籤）
+            // 編輯視窗標籤：已選的方塊亮起（同側欄 .active 樣式）
             updateTagSummary() {
-                const picked = [...document.querySelectorAll('.tag-checkbox:checked')].map(el => el.value);
-                $('tagSummary').textContent = picked.length ? `已選 ${picked.length} 項：${picked.join('、')}` : '未選擇';
+                document.querySelectorAll('#tagCheckboxes .tag-checkbox').forEach(el => el.parentElement.classList.toggle('active', el.checked));
             }
 
             renderTasks() {
@@ -6145,15 +6148,12 @@
                 li.classList.add(`time-${task.estimatedTime}`);
 
                 li.dataset.taskId = task.id;
+                // v8.3.0：卡片底色＝分類顏色（與時鐘視圖相同，透明度較低）；分類／標籤／預計時間不再顯示在卡片上
+                li.classList.add('cat-tint');
+                li.style.setProperty('--cat-color', this._taskColor(task));
 
                 const dueStatus = this.getTaskDueStatus(task);
                 const hasSubs = this.getSubtasks(task.id).length > 0;
-
-                // 計算預計時間顯示
-                let estimatedDisplay = TIME_META[task.estimatedTime]?.label;
-                if (task.estimatedTime === '30plus' && task.blocks) {
-                    estimatedDisplay = `${task.blocks} blocks (${task.blocks * BLOCK_MINUTES}分鐘)`;
-                }
 
                 const active = getActiveVariant(task);
                 li.innerHTML = `
@@ -6169,23 +6169,12 @@
                             ${active.description ? `<div class="task-description collapsed">${renderMarkdown(active.description)}</div>` : ''}
                             <div class="task-meta">
                                 <div class="task-chips">
-                                  <div class="task-badges">
-                                    <span class="task-category ${task.category}" style="${categoryStyle(task.category)}">
-                                        ${escapeHtml(categoryText(task.category))}
-                                    </span>
-                                    ${task.tags && task.tags.length > 0 ? `
-                                        <div class="task-tags">
-                                            ${task.tags.map(tag => `<span class="task-tag">${escapeHtml(this.tagText(tag))}</span>`).join('')}
-                                        </div>
-                                    ` : ''}
-                                  </div>
                                   ${task.intensityEnabled && !task.completed ? `<span class="intensity-switch" title="點擊切換強度（普通→高強度→救命）"><button type="button" class="intensity-btn active" data-level="${task.intensity || 'normal'}">${INTENSITY_LABEL[task.intensity || 'normal']}</button></span>` : ''}
                                   ${task.completed || isRewardTask(task) ? '' : '<button type="button" class="subtask-add-btn" title="新增子任務">＋</button>'}
                                   ${task.completed || isRewardTask(task) ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
                                 </div>
-                                ${task.date && !isRewardTask(task) ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
+                                ${task.date && !isRewardTask(task) && task.date !== localDateStr(new Date()) ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
                                 ${task.time ? `<div class="task-meta-item">🕐 ${task.time}</div>` : ''}
-                                <div class="task-meta-item">${TIME_META[task.estimatedTime]?.emoji} ${estimatedDisplay}</div>
                                 ${task.actualTime ? `<div class="task-meta-item">✓ ${task.actualTime}分鐘</div>` : ''}
                                 ${task.recurring && task.recurring.enabled ? `<div class="task-meta-item">🔁 ${task.groupId ? `每${task.recurring.interval}天` : recurLabel(task.recurring)}${task.recurring.repeatCount ? ` 共${task.recurring.repeatCount}次` : ''}${task.recurring.untilDate ? ` 至 ${task.recurring.untilDate}` : ''}${task.recurring.completedCount ? ` · 已完成${task.recurring.completedCount}次` : ''}</div>` : ''}
                                 ${task.paused ? '<div class="task-meta-item">⏸ 已暫停</div>' : ''}
