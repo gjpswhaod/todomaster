@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.3.0 -任務管理工具</title>
+    <title>TodoMaster v8.3.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -495,10 +495,10 @@
             border-color: var(--accent-primary);
             background-color: var(--bg-tertiary);
         }
-        /* v8.3.0：卡片底色依分類（顏色同時鐘視圖，低透明度避免妨礙閱讀） */
-        .task-item.cat-tint { background-color: color-mix(in srgb, var(--cat-color) 14%, var(--bg-secondary)); }
+        /* v8.3.0：卡片底色依分類（顏色同時鐘視圖，低透明度避免妨礙閱讀；v8.3.1 再調暗 14%→8%） */
+        .task-item.cat-tint { background-color: color-mix(in srgb, var(--cat-color) 8%, var(--bg-secondary)); }
         .form-group .form-tag-picker .tag-item { margin-bottom: 0; font-weight: normal; user-select: none; }
-        .task-item.cat-tint:hover { background-color: color-mix(in srgb, var(--cat-color) 22%, var(--bg-secondary)); }
+        .task-item.cat-tint:hover { background-color: color-mix(in srgb, var(--cat-color) 13%, var(--bg-secondary)); }
 
         /* 現在執行中（v7.0.0） */
         .task-item.running {
@@ -1277,6 +1277,16 @@
             .task-header { flex-basis: 100%; }
             .task-content { max-width: 100%; flex-basis: 100%; align-items: flex-start; margin-left: 0; }
             .task-content .task-meta, .task-line { justify-content: flex-start; }
+            /* v8.3.1：名稱／備註只顯示一行（…省略），點一下展開；名稱夠短時 ＋▶️時刻等移到名稱同一行（fitTaskInfo） */
+            .task-item:not(.subtask) .task-header { flex-wrap: nowrap; }
+            .task-header > .task-checkbox { flex-shrink: 0; }
+            .task-header > .task-title { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .task-header > .task-title.expanded { white-space: normal; }
+            .task-header > .task-meta { flex-wrap: nowrap; flex-shrink: 0; }
+            .task-description.collapsed { -webkit-line-clamp: 1; line-clamp: 1; }
+            .task-description.clampable { cursor: pointer; }
+            .desc-more { display: none; }
+            .task-meta { gap: 8px; }
 
             .modal-content {
                 max-width: 90%;
@@ -1500,7 +1510,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.3.0';
+        const APP_VERSION = 'v8.3.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1915,7 +1925,6 @@
             if (meta && meta.parentNode !== line) line.append(meta);
             if (chips && meta && chips.parentNode !== meta) meta.prepend(chips);
             line.style.display = '';
-            if (window.innerWidth <= 768) return;
             const natW = (el, props) => {
                 const prev = Object.keys(props).map(k => el.style[k]);
                 Object.assign(el.style, props);
@@ -1925,6 +1934,18 @@
             };
             const cs = getComputedStyle(li);
             const inner = li.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+            if (window.innerWidth <= 768) {
+                // v8.3.1 手機：名稱不到一行時，＋▶️時刻／暫停迴圈等整組移到名稱同一行；名稱太長（…省略）或已展開就留在下方
+                const title = header.querySelector('.task-title');
+                if (!meta || (title && title.classList.contains('expanded'))) return;
+                const headW = natW(header, { flex: 'none', width: 'max-content' });
+                const metaW = natW(meta, { width: 'max-content', flex: 'none' });
+                if (headW + 12 + metaW <= inner) {
+                    header.append(meta);
+                    if (!line.children.length) line.style.display = 'none';
+                }
+                return;
+            }
             const natural = natW(c, { maxWidth: 'none', flex: 'none', marginLeft: '0' });
             if (natural <= inner * 0.75) return;          // 放得下：與標題並排
             li.classList.add('info-wrap');                // 放不下：資訊換到標題下方
@@ -6176,7 +6197,6 @@
                                 ${task.date && !isRewardTask(task) && task.date !== localDateStr(new Date()) ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
                                 ${task.time ? `<div class="task-meta-item">🕐 ${task.time}</div>` : ''}
                                 ${task.actualTime ? `<div class="task-meta-item">✓ ${task.actualTime}分鐘</div>` : ''}
-                                ${task.recurring && task.recurring.enabled ? `<div class="task-meta-item">🔁 ${task.groupId ? `每${task.recurring.interval}天` : recurLabel(task.recurring)}${task.recurring.repeatCount ? ` 共${task.recurring.repeatCount}次` : ''}${task.recurring.untilDate ? ` 至 ${task.recurring.untilDate}` : ''}${task.recurring.completedCount ? ` · 已完成${task.recurring.completedCount}次` : ''}</div>` : ''}
                                 ${task.paused ? '<div class="task-meta-item">⏸ 已暫停</div>' : ''}
                                 ${task.recurring && task.recurring.enabled && !task.groupId && !task.completed ? `<label class="task-meta-item pause-inline" title="暫停迴圈：改為不限期，恢復時排回今天"><span class="pause-switch"><input type="checkbox" class="pause-toggle" ${task.paused ? 'checked' : ''}><span class="slider"></span></span>暫停迴圈</label>` : ''}
                             </div>
@@ -6218,6 +6238,7 @@
                 if (descEl) {
                     requestAnimationFrame(() => {
                         if (descEl.scrollHeight <= descEl.clientHeight + 1) { descEl.classList.remove('collapsed'); return; }
+                        descEl.classList.add('clampable');   // v8.3.1：手機版點備註本身展開／收合（「...更多」只在桌面版顯示）
                         const more = document.createElement('button');
                         more.type = 'button';
                         more.className = 'desc-more';
@@ -6368,6 +6389,22 @@
 
                 // 點擊編輯（除了塊和複選框外）
                 li.addEventListener('click', (e) => {
+                    // v8.3.1 手機：點被「…」省略的名稱／備註＝展開（再點收合），不開編輯
+                    if (window.innerWidth <= 768 && !this.selectMode) {
+                        const t = e.target.closest('.task-title');
+                        if (t && (t.classList.contains('expanded') || t.scrollWidth > t.clientWidth + 1)) {
+                            t.classList.toggle('expanded');
+                            fitTaskInfo(li);
+                            return;
+                        }
+                        const d = e.target.closest('.task-description.clampable');
+                        if (d && !e.target.closest('a.desc-link')) {
+                            const collapsed = d.classList.toggle('collapsed');
+                            const more = li.querySelector('.desc-more');
+                            if (more) more.textContent = collapsed ? '...更多' : '收合';
+                            return;
+                        }
+                    }
                     if (!e.target.classList.contains('task-block') && e.target !== checkbox
                         && !e.target.classList.contains('reschedule-today-btn')
                         && !e.target.closest('.staging-actions') && !e.target.closest('.subtask-add-btn') && !e.target.closest('.intensity-switch')
