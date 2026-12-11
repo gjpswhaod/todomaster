@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.3.2 -任務管理工具</title>
+    <title>TodoMaster v8.3.3 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1519,7 +1519,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.3.2';
+        const APP_VERSION = 'v8.3.3';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -6211,7 +6211,7 @@
                             <div class="task-meta">
                                 <div class="task-chips">
                                   ${task.intensityEnabled && !task.completed ? `<span class="intensity-switch" title="點擊切換強度（普通→高強度→救命）"><button type="button" class="intensity-btn active" data-level="${task.intensity || 'normal'}">${INTENSITY_LABEL[task.intensity || 'normal']}</button></span>` : ''}
-                                  ${task.completed || isRewardTask(task) ? '' : '<button type="button" class="subtask-add-btn" title="新增子任務">＋</button>'}
+                                  ${task.completed || isRewardTask(task) || !(task.estimatedTime === '30plus' || hasSubs) ? '' : '<button type="button" class="subtask-add-btn" title="新增子任務">＋</button>'}
                                   ${task.completed || isRewardTask(task) ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
                                 </div>
                                 ${task.date && !isRewardTask(task) && task.date !== localDateStr(new Date()) ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
