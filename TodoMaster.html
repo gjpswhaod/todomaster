@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.3.1 -任務管理工具</title>
+    <title>TodoMaster v8.3.2 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1286,7 +1286,16 @@
             .task-description.collapsed { -webkit-line-clamp: 1; line-clamp: 1; }
             .task-description.clampable { cursor: pointer; }
             .desc-more { display: none; }
-            .task-meta { gap: 8px; }
+            .task-meta { gap: 6px; }
+            /* v8.3.2：卡片再緊湊一點；暫停迴圈只留開關（文字藏起來），讓按鈕列放得進名稱／備註那一行 */
+            .task-item:not(.subtask) { padding: 12px; }
+            .task-item:not(.subtask) .task-header { gap: 8px; }
+            .task-item .pause-text, .task-meta .meta-emoji { display: none; }
+            .task-meta .subtask-add-btn, .task-meta .task-run-btn { margin-left: 0; }
+            /* 備註不到一行：備註與按鈕列同一行，放不下時備註以「…」省略 */
+            .task-item.desc-inline .task-line { flex-wrap: nowrap; }
+            .task-item.desc-inline .task-line .task-description { flex: 1 1 auto; min-width: 0; }
+            .task-item.desc-inline .task-line > .task-meta { flex: none; flex-wrap: nowrap; }
 
             .modal-content {
                 max-width: 90%;
@@ -1510,7 +1519,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.3.1';
+        const APP_VERSION = 'v8.3.2';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1917,13 +1926,15 @@
         function fitTaskInfo(li) {
             const c = li.querySelector(':scope > .task-content');
             if (!c) return;
-            li.classList.remove('info-wrap');
+            li.classList.remove('info-wrap', 'desc-inline');
             const header = li.querySelector(':scope > .task-header');
             const line = c.querySelector('.task-line');
             const chips = li.querySelector('.task-chips'), meta = li.querySelector('.task-meta');
-            // 先全部歸位：chips → meta 開頭，meta → 備註列
+            // 先全部歸位：chips → meta 開頭，meta → 備註列，強度鈕 → chips 開頭
             if (meta && meta.parentNode !== line) line.append(meta);
             if (chips && meta && chips.parentNode !== meta) meta.prepend(chips);
+            const intensity = li.querySelector('.intensity-switch');
+            if (intensity && chips && intensity.parentNode !== chips) chips.prepend(intensity);
             line.style.display = '';
             const natW = (el, props) => {
                 const prev = Object.keys(props).map(k => el.style[k]);
@@ -1937,12 +1948,21 @@
             if (window.innerWidth <= 768) {
                 // v8.3.1 手機：名稱不到一行時，＋▶️時刻／暫停迴圈等整組移到名稱同一行；名稱太長（…省略）或已展開就留在下方
                 const title = header.querySelector('.task-title');
+                // v8.3.2：強度鈕（救命／普通／高強度）跟著名稱，按鈕列短一點
+                if (intensity) header.append(intensity);
                 if (!meta || (title && title.classList.contains('expanded'))) return;
                 const headW = natW(header, { flex: 'none', width: 'max-content' });
                 const metaW = natW(meta, { width: 'max-content', flex: 'none' });
-                if (headW + 12 + metaW <= inner) {
+                if (headW + 8 + metaW <= inner) {
                     header.append(meta);
                     if (!line.children.length) line.style.display = 'none';
+                    return;
+                }
+                // v8.3.2：名稱旁放不下 → 備註不到一行（且沒展開）時，按鈕列放到備註同一行，備註至少留 72px（不夠就…省略）
+                const desc = line.querySelector('.task-description');
+                if (desc && !(desc.classList.contains('clampable') && !desc.classList.contains('collapsed'))) {
+                    const descW = natW(desc, { maxWidth: 'none', width: 'max-content', flex: 'none' });
+                    if (descW < inner && inner - 8 - metaW >= 72) li.classList.add('desc-inline');
                 }
                 return;
             }
@@ -6195,10 +6215,10 @@
                                   ${task.completed || isRewardTask(task) ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
                                 </div>
                                 ${task.date && !isRewardTask(task) && task.date !== localDateStr(new Date()) ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
-                                ${task.time ? `<div class="task-meta-item">🕐 ${task.time}</div>` : ''}
+                                ${task.time ? `<div class="task-meta-item"><span class="meta-emoji">🕐</span> ${task.time}</div>` : ''}
                                 ${task.actualTime ? `<div class="task-meta-item">✓ ${task.actualTime}分鐘</div>` : ''}
                                 ${task.paused ? '<div class="task-meta-item">⏸ 已暫停</div>' : ''}
-                                ${task.recurring && task.recurring.enabled && !task.groupId && !task.completed ? `<label class="task-meta-item pause-inline" title="暫停迴圈：改為不限期，恢復時排回今天"><span class="pause-switch"><input type="checkbox" class="pause-toggle" ${task.paused ? 'checked' : ''}><span class="slider"></span></span>暫停迴圈</label>` : ''}
+                                ${task.recurring && task.recurring.enabled && !task.groupId && !task.completed ? `<label class="task-meta-item pause-inline" title="暫停迴圈：改為不限期，恢復時排回今天"><span class="pause-switch"><input type="checkbox" class="pause-toggle" ${task.paused ? 'checked' : ''}><span class="slider"></span></span><span class="pause-text">暫停迴圈</span></label>` : ''}
                             </div>
                             </div>
                             ${task.nextStepNotes ? `
@@ -6402,6 +6422,7 @@
                             const collapsed = d.classList.toggle('collapsed');
                             const more = li.querySelector('.desc-more');
                             if (more) more.textContent = collapsed ? '...更多' : '收合';
+                            fitTaskInfo(li);
                             return;
                         }
                     }
