@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.5.0 -任務管理工具</title>
+    <title>TodoMaster v8.5.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -504,8 +504,11 @@
         .form-group .form-tag-picker .tag-item { margin-bottom: 0; font-weight: normal; user-select: none; }
         .task-item.cat-tint:hover { background-color: color-mix(in srgb, var(--cat-color) 13%, var(--bg-secondary)); }
         /* v8.4.3：Google 日曆活動卡片底色一律黑色（不套分類顏色），側邊色條＝日曆顏色 */
-        .task-item.gcal-card { background-color: #000; }
-        .task-item.gcal-card:hover { background-color: #161616; }
+        /* v8.5.1：日曆活動卡片整塊用日曆顏色（沒有顏色時維持黑色）；淺色底改深色字 */
+        .task-item.gcal-card { background-color: var(--gcal-color, #000); }
+        .task-item.gcal-card:hover { background-color: color-mix(in srgb, var(--gcal-color, #000) 88%, #fff); }
+        .task-item.gcal-card.gcal-dark { --text-secondary: rgba(255, 255, 255, 0.82); }
+        .task-item.gcal-card.gcal-light { --text-primary: #111; --text-secondary: rgba(0, 0, 0, 0.68); }
 
         /* 現在執行中（v7.0.0） */
         .task-item.running {
@@ -1339,6 +1342,12 @@
         .cloud-status.busy { color: var(--accent-primary); }
         .cloud-status.warn { color: var(--category-review); }
         .cloud-status.err { color: var(--accent-secondary); }
+        /* v8.5.1：⚙️ 變更金鑰視窗 */
+        .keys-row { background: var(--bg-tertiary); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+        .keys-row h4 { margin: 0 0 4px; font-size: 0.92rem; color: var(--text-primary); }
+        .keys-row .cloud-status { margin-bottom: 4px; }
+        .keys-row .keys-desc { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.6; }
+        .keys-row .keys-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 
         .sync-help {
             font-size: 0.85rem;
@@ -1526,7 +1535,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.5.0';
+        const APP_VERSION = 'v8.5.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2250,6 +2259,17 @@ function reply(obj) {
         const GCAL_LOCKED_FIELDS = ['title', 'description', 'date', 'time', 'estimatedTime', 'blocks', 'recurring', 'groupId', 'groupOrder', 'groupName'];
         const GCAL_LOCK_MSG = '📅 日曆活動請至日曆編輯';
         const FUTURE_ONLY_MSG = '⏰ 只能重新安排到未來時間';
+        // v8.5.1：日曆活動卡片的底色與字色（#rrggbb 才算；亮度高的顏色改用深色字）
+        function gcalCardColors(color) {
+            if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+            const ch = i => {
+                const v = parseInt(color.slice(i, i + 2), 16) / 255;
+                return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+            };
+            const lum = 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5);
+            return { color: color.toLowerCase(), light: lum > 0.4 };
+        }
+
         function isGcalTask(task) {
             return !!(task && task.gcal);
         }
@@ -2344,40 +2364,20 @@ function reply(obj) {
             </div>
 
             <div class="sidebar-section">
-                <div class="sidebar-section-title">雲端同步</div>
+                <div class="sidebar-section-title">同步</div>
                 <div class="cloud-status" id="cloudSyncStatus">☁️ 未設定</div>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px;" id="cloudSyncNowBtn">
+                <div class="cloud-status" id="gcalStatus">📅 Google 日曆：未連動</div>
+                <div class="cloud-status" id="digestStatus">📝 Obsidian 摘要：未設定</div>
+                <div class="cloud-status" id="settingsSyncStatus">🔑 設定同步：未開啟</div>
+                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px;" id="cloudSyncNowBtn" title="一次完成：Google 日曆、GitHub 雲端資料（.json）、設定同步、寫入 Obsidian 摘要">
                     🔄 立即同步
                 </button>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 12px;" id="cloudSyncSetupBtn">
-                    ⚙️ 雲端同步設定
-                </button>
-                <div class="cloud-status" id="gcalStatus">📅 Google 日曆：未連動</div>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px; display: none;" id="gcalSyncNowBtn">
-                    🔄 立即同步日曆
-                </button>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 14px;" id="gcalSetupBtn">
-                    📅 連動 Google 日曆
-                </button>
-                <div class="cloud-status" id="digestStatus">📝 Obsidian 摘要：未設定</div>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 14px;" id="digestSetupBtn">
-                    📝 摘要輸出到 Obsidian
-                </button>
-                <div class="cloud-status" id="settingsSyncStatus">🔑 設定同步：未開啟</div>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px; display: none;" id="settingsSyncNowBtn">
-                    🔄 立即同步設定
-                </button>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 14px;" id="settingsSyncSetupBtn">
+                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px;" id="settingsSyncSetupBtn" title="用 Google 帳號把金鑰與設定帶到每台裝置">
                     🔑 設定同步（Google 帳號）
                 </button>
-                <div class="sidebar-section-title">備份檔</div>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px;" id="exportFileBtn">
-                    💾 匯出備份檔…
+                <button class="btn btn-secondary" style="width: 100%; justify-content: center;" id="keysHubBtn" title="雲端同步、Google 日曆、Obsidian 摘要、AI 金鑰、備份檔">
+                    ⚙️ 變更金鑰
                 </button>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center;" id="importFileBtn">
-                    📂 匯入備份檔（合併）…
-                </button>
-                <div class="sync-help" style="margin: 8px 0 0; font-size: 0.75rem;">匯出、匯入前都會先詢問要使用哪個資料夾，不會自動下載。</div>
                 <input type="file" id="importFileInput" accept=".json,application/json" style="display: none;">
             </div>
         </aside>
@@ -2684,6 +2684,54 @@ function reply(obj) {
         </div>
     </div>
 
+    <!-- ⚙️ 變更金鑰（v8.5.1）：原本側欄的各項設定、單項同步與備份檔集中在這裡 -->
+    <div class="modal" id="keysModal">
+        <div class="modal-content" style="max-width: 540px;">
+            <div class="modal-header">⚙️ 變更金鑰</div>
+            <div class="sync-help">各項金鑰與設定都在這裡。開啟「🔑 設定同步」後，在任何一台裝置改的設定會自動帶到其他裝置（備份檔除外）。平常只要按側欄「🔄 立即同步」。</div>
+            <div class="keys-list" id="keysList">
+                <div class="keys-row">
+                    <h4>☁️ 雲端同步（GitHub）</h4>
+                    <div class="cloud-status" id="keysCloudStatus"></div>
+                    <div class="keys-desc">任務資料存成 GitHub 私人 repo 裡的 state.json。填入帳號、repo 名稱與 Token；Token 怎麼產生寫在設定視窗裡。新裝置設定連結也在那裡。</div>
+                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="cloudSyncSetupBtn">設定雲端同步</button></div>
+                </div>
+                <div class="keys-row">
+                    <h4>📅 Google 日曆</h4>
+                    <div class="cloud-status" id="keysGcalStatus"></div>
+                    <div class="keys-desc">填入 Google Cloud 的 OAuth 用戶端 ID 並授權（只讀日曆）；「🔑 設定同步」也用同一個用戶端 ID。授權約 1 小時有效，過期按「🔄 立即同步」重新授權。</div>
+                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="gcalSetupBtn">設定日曆</button><button type="button" class="btn btn-secondary btn-small" id="gcalSyncNowBtn" style="display: none;">只同步日曆</button></div>
+                </div>
+                <div class="keys-row">
+                    <h4>📝 Obsidian 摘要</h4>
+                    <div class="cloud-status" id="keysDigestStatus"></div>
+                    <div class="keys-desc">把今天、明天的計畫與統計寫進雲端硬碟的 Obsidian 資料夾。貼上自己 Apps Script 的網址與金鑰（程式碼可在設定視窗複製）；之後每次同步後自動寫入。</div>
+                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="digestSetupBtn">設定摘要</button></div>
+                </div>
+                <div class="keys-row">
+                    <h4>✨ AI 金鑰（Gemini）</h4>
+                    <div class="cloud-status" id="keysAiStatus"></div>
+                    <div class="keys-desc">「✨ AI」新增任務用的 Gemini API Key，到 Google AI Studio 申請。</div>
+                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="keysAiBtn">設定 AI 金鑰</button></div>
+                </div>
+                <div class="keys-row">
+                    <h4>🔑 設定同步</h4>
+                    <div class="cloud-status" id="keysSettingsStatus"></div>
+                    <div class="keys-desc">開啟或關閉、複製新裝置設定連結：按側欄「🔑 設定同步（Google 帳號）」。</div>
+                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="settingsSyncNowBtn" style="display: none;">只同步設定</button></div>
+                </div>
+                <div class="keys-row">
+                    <h4>💾 備份檔</h4>
+                    <div class="keys-desc">把全部任務存成 .json 檔，或從備份檔合併回來（不會刪除現有任務）。匯出、匯入前都會先詢問要使用哪個資料夾，不會自動下載。備份檔不含任何金鑰。</div>
+                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="exportFileBtn">💾 匯出備份檔…</button><button type="button" class="btn btn-secondary btn-small" id="importFileBtn">📂 匯入備份檔（合併）…</button></div>
+                </div>
+            </div>
+            <div class="modal-footer" style="margin-top: 14px;">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('keysModal')">關閉</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 雲端同步設定模態框 -->
     <div class="modal" id="syncModal">
         <div class="modal-content" style="max-width: 480px;">
@@ -2777,7 +2825,7 @@ function reply(obj) {
                     <div class="sync-msg" id="gcalFormMsg"></div>
                 </div>
                 <div class="sync-help" style="font-size: 0.78rem;">
-                    有時刻的活動依起訖時間換算預計時間；全天活動設為「非連續」不計時。授權約 1 小時有效，期間每 15 分鐘與回到 App 時自動同步；過期後按側欄「立即同步日曆」重新授權即可。
+                    有時刻的活動依起訖時間換算預計時間；全天活動設為「非連續」不計時。授權約 1 小時有效，期間每 15 分鐘與回到 App 時自動同步；過期後按側欄「🔄 立即同步」重新授權即可。
                 </div>
                 <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
                     <button type="button" class="btn btn-secondary" id="gcalDisconnectBtn" style="display: none; margin-right: auto;">中斷連動</button>
@@ -2799,7 +2847,7 @@ function reply(obj) {
             <details class="sync-help" style="margin-top: 8px;">
                 <summary style="cursor: pointer;"><strong>第一次使用：在 Google Cloud 開權限（約 3 分鐘，只做一次）</strong></summary>
                 <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
-                    <li>先完成「📅 連動 Google 日曆」的 OAuth 用戶端 ID（設定同步用同一個）</li>
+                    <li>先在「⚙️ 變更金鑰 → 📅 Google 日曆」完成 OAuth 用戶端 ID（設定同步用同一個）</li>
                     <li>到 console.cloud.google.com，選日曆用的<strong>同一個專案</strong></li>
                     <li>「API 和服務 → 程式庫」搜尋並<strong>啟用 Google Drive API</strong></li>
                     <li>「OAuth 同意畫面 → 資料存取（或「範圍」）→ 新增或移除範圍」，在「手動新增範圍」貼上 <code>https://www.googleapis.com/auth/drive.appdata</code>，加入後儲存（App 維持「測試中」、自己在測試使用者裡即可，不用送審）</li>
@@ -2814,7 +2862,7 @@ function reply(obj) {
                 </div>
                 <div class="sync-help" style="font-size: 0.78rem;">
                     同一項設定兩台都改過時，以較晚同步的那台為準。在某台裝置「清除／中斷／停止」只影響那台，不會刪掉雲端的設定。
-                    Google 授權約 1 小時有效；過期後改了設定，會等你按「立即同步設定」（或下次授權日曆）時再上傳。
+                    Google 授權約 1 小時有效；過期後改了設定，會等你按「🔄 立即同步」（或下次授權日曆）時再上傳。
                 </div>
                 <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
                     <button type="button" class="btn btn-secondary" id="settingsSyncOffBtn" style="display: none; margin-right: auto;">關閉設定同步</button>
@@ -3829,12 +3877,12 @@ function reply(obj) {
                 if (res.ok) return res;
                 let detail = '';
                 try { detail = await res.text(); } catch (_) { /* ignore */ }
-                if (res.status === 401) throw Object.assign(new Error('Google 授權已過期，請按「立即同步設定」重新登入'), { expired: true, status: 401 });
+                if (res.status === 401) throw Object.assign(new Error('Google 授權已過期，請按「🔄 立即同步」重新登入'), { expired: true, status: 401 });
                 if (res.status === 403 && /accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(detail)) {
                     throw Object.assign(new Error('請先在 Google Cloud 專案啟用「Google Drive API」（見設定步驟），啟用後等幾分鐘再試'), { status: 403 });
                 }
                 if (res.status === 403 && /insufficient|scope/i.test(detail)) {
-                    throw Object.assign(new Error('這次的 Google 授權沒有包含設定同步權限：請按「立即同步設定」重新登入並允許'), { scope: true, status: 403 });
+                    throw Object.assign(new Error('這次的 Google 授權沒有包含設定同步權限：請按「🔄 立即同步」重新登入並允許'), { scope: true, status: 403 });
                 }
                 throw Object.assign(new Error(`Google 雲端硬碟回應錯誤（${res.status}）`), { status: res.status });
             }
@@ -3896,7 +3944,7 @@ function reply(obj) {
                 } catch (e) {
                     throw new SyncError('網路連線失敗', 'network');
                 }
-                if (res.status === 401) throw new SyncError('Token 無效或已過期，請到「雲端同步設定」重新設定', 'auth');
+                if (res.status === 401) throw new SyncError('Token 無效或已過期，請到「⚙️ 變更金鑰 → 雲端同步」重新設定', 'auth');
                 if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) {
                     throw new SyncError('已達 GitHub API 速率上限，稍後會自動重試', 'rate');
                 }
@@ -4039,7 +4087,7 @@ function reply(obj) {
                 let cls = '';
                 let text;
                 if (!this.configured) {
-                    text = '☁️ 未設定（請點下方「雲端同步設定」）';
+                    text = '☁️ 雲端同步：未設定（請點「⚙️ 變更金鑰」）';
                 } else if (this.state === 'syncing') {
                     cls = 'busy';
                     text = '🔄 同步中…';
@@ -4441,6 +4489,7 @@ function reply(obj) {
                     this.setupGcalListeners();
                     try { this.setupDigestListeners(); } catch (e) { console.error('摘要輸出初始化失敗', e); }
                     try { this.setupSettingsSyncListeners(); } catch (e) { console.error('設定同步初始化失敗', e); }
+                    try { this.setupKeysHubListeners(); } catch (e) { console.error('變更金鑰視窗初始化失敗', e); }
                     this.setupSleepListeners();
                     this.updateDate();
                     setInterval(() => this.updateDate(), 60000);
@@ -6598,9 +6647,15 @@ function reply(obj) {
 
                 li.dataset.taskId = task.id;
                 // v8.3.0：卡片底色＝分類顏色（與時鐘視圖相同，透明度較低）；分類／標籤／預計時間不再顯示在卡片上
-                // v8.4.3：Google 日曆活動卡片底色改黑色，只有非日曆任務用分類顏色
-                if (isGcalTask(task)) li.classList.add('gcal-card');
-                else {
+                // v8.4.3：Google 日曆活動卡片不用分類顏色；v8.5.1：整塊改用日曆顏色（沒有顏色時黑色）
+                if (isGcalTask(task)) {
+                    li.classList.add('gcal-card');
+                    const gc = gcalCardColors(task.gcal.color);
+                    if (gc) {
+                        li.style.setProperty('--gcal-color', gc.color);
+                        li.classList.add(gc.light ? 'gcal-light' : 'gcal-dark');
+                    }
+                } else {
                     li.classList.add('cat-tint');
                     li.style.setProperty('--cat-color', this._taskColor(task));
                 }
@@ -7288,7 +7343,7 @@ function reply(obj) {
                 let text;
                 if (!cfg.enabled || !cfg.clientId) text = '📅 Google 日曆：未連動';
                 else if (this._gcalMsg) text = this._gcalMsg;
-                else if (!this._gcalToken()) text = '📅 Google 日曆：需重新授權（按「立即同步日曆」）';
+                else if (!this._gcalToken()) text = '📅 Google 日曆：需重新授權（按「🔄 立即同步」）';
                 else {
                     const mins = cfg.lastSync ? Math.round((Date.now() - cfg.lastSync) / 60000) : null;
                     text = `📅 Google 日曆：已連動${mins === null ? '' : mins < 1 ? ' · 剛剛' : ` · ${mins} 分鐘前`}`;
@@ -7371,6 +7426,94 @@ function reply(obj) {
             }
 
             // ===== 設定同步（v8.5.0）：Google 帳號 → 雲端硬碟 appDataFolder 的 tdm-settings.json =====
+            // ===== 🔄 立即同步（v8.5.1）=====
+            // 順序：日曆（需要重新授權時，Google 視窗要在按下按鈕後馬上開，否則會被瀏覽器擋）→ 設定同步 → 雲端資料（.json）→ Obsidian 摘要
+            async syncEverything() {
+                if (this._syncAllBusy) return null;
+                const cloud = this.cloud;
+                const g = this.gcalConfig(), d = this.digestConfig();
+                const gcalOn = !!(g.enabled && g.clientId);
+                const digestOn = !!(d.enabled && d.url);
+                const settingsOn = !!this.settingsSyncMeta().enabled;
+                const cloudOn = !!(cloud && cloud.configured);
+                if (!cloudOn && !gcalOn && !digestOn && !settingsOn) { this.openKeysModal(); return null; }
+                this._syncAllBusy = true;
+                const done = [], errs = [];
+                let conflict = false;
+                const fail = (label, e) => errs.push(`${label}：${e && e.message ? e.message : e}`);
+                try {
+                    if (gcalOn) {
+                        try {
+                            const r = await this.gcalSync({ interactive: true });
+                            if (r) done.push(r.added || r.updated || r.removed ? `日曆（新增 ${r.added}、更新 ${r.updated}、移除 ${r.removed}）` : '日曆');
+                        } catch (e) { fail('日曆', e); }
+                    }
+                    if (settingsOn) {
+                        try {
+                            const r = await this.settingsSync({ interactive: !gcalOn });
+                            if (r) done.push(r.applied.length ? `設定（套用 ${r.applied.map(x => SETTINGS_SECTION_LABELS[x]).join('、')}）` : '設定');
+                            if (r && r.failed.length) errs.push(`設定：${r.failed.map(x => SETTINGS_SECTION_LABELS[x]).join('、')}套用失敗`);
+                        } catch (e) { fail('設定', e); }
+                    }
+                    if (cloudOn) {
+                        try {
+                            await cloud.syncNow('manual');
+                            if (cloud.state === 'idle') done.push(cloud.lastApplied ? `雲端資料（更新 ${cloud.lastApplied} 筆）` : '雲端資料');
+                            else if (cloud.state === 'conflict') conflict = true;   // 會直接跳出處理視窗
+                            else errs.push('雲端資料：' + (cloud.message || (cloud.state === 'offline' ? '目前離線，恢復連線後自動同步' : '同步未完成')));
+                        } catch (e) { fail('雲端資料', e); }
+                    }
+                    if (digestOn) {
+                        try { if (await this.digestSend({ force: true })) done.push('Obsidian 摘要'); }
+                        catch (e) { fail('Obsidian 摘要', e); }
+                    }
+                } finally {
+                    this._syncAllBusy = false;
+                }
+                let msg;
+                if (errs.length) msg = '⚠️ ' + errs.join('；') + (done.length ? `（已完成：${done.join('、')}）` : '');
+                else if (conflict) msg = '🔄 雲端資料有衝突，請在視窗中選擇' + (done.length ? `（已完成：${done.join('、')}）` : '');
+                else msg = done.length ? '✅ 已同步：' + done.join('、') : '✅ 已是最新';
+                this.showNotification(msg);
+                return { done, errs, conflict };
+            }
+
+            // ===== ⚙️ 變更金鑰（v8.5.1）=====
+            openKeysModal() {
+                const copy = (to, from) => {
+                    const a = $(to), b = $(from);
+                    if (!a || !b) return;
+                    a.textContent = b.textContent;
+                    a.className = b.className;
+                };
+                this.renderGcalStatus();
+                this.renderDigestStatus();
+                this.renderSettingsSyncStatus();
+                copy('keysCloudStatus', 'cloudSyncStatus');
+                copy('keysGcalStatus', 'gcalStatus');
+                copy('keysDigestStatus', 'digestStatus');
+                copy('keysSettingsStatus', 'settingsSyncStatus');
+                const ai = $('keysAiStatus');
+                if (ai) {
+                    const has = !!this._aiKey();
+                    ai.textContent = has ? '✨ AI 金鑰：已設定' : '✨ AI 金鑰：未設定';
+                    ai.className = 'cloud-status' + (has ? ' ok' : '');
+                }
+                this.openModal('keysModal');
+            }
+
+            setupKeysHubListeners() {
+                $('keysHubBtn').addEventListener('click', () => this.openKeysModal());
+                $('keysAiBtn').addEventListener('click', () => {
+                    this.openAiModal();
+                    this._aiShowKeySetup(true);
+                });
+                // 按了視窗裡任一個按鈕（各自的動作先執行）就收起這個視窗，讓下一個視窗不被擋住
+                $('keysList').addEventListener('click', e => {
+                    if (e.target.closest('button')) closeModal('keysModal');
+                });
+            }
+
             settingsSyncMeta() {
                 const m = lsReadJson(SETTINGS_SYNC_KEY, {}) || {};
                 return {
@@ -7511,7 +7654,7 @@ function reply(obj) {
                 if (!m.enabled) text = '🔑 設定同步：未開啟';
                 else if (this._settingsMsg) text = this._settingsMsg;
                 else if (m.lastError) text = '⚠️ 設定同步：' + m.lastError;
-                else if (!this._driveToken()) text = this._settingsPendingLocal() ? '🔑 設定同步：有變更待上傳（按「立即同步設定」）' : '🔑 設定同步：已開啟（下次授權時同步）';
+                else if (!this._driveToken()) text = this._settingsPendingLocal() ? '🔑 設定同步：有變更待上傳（按「🔄 立即同步」）' : '🔑 設定同步：已開啟（下次授權時同步）';
                 else {
                     const mins = m.lastSync ? Math.round((Date.now() - m.lastSync) / 60000) : null;
                     text = `🔑 設定同步：已同步${mins === null ? '' : mins < 1 ? ' · 剛剛' : ` · ${mins} 分鐘前`}`;
@@ -10410,18 +10553,8 @@ function reply(obj) {
             setupSyncListeners() {
                 const cloud = this.cloud;
 
-                $('cloudSyncNowBtn').addEventListener('click', async () => {
-                    if (!cloud.configured) {
-                        this.openSyncModal();
-                        return;
-                    }
-                    await cloud.syncNow('manual');
-                    if (cloud.state === 'idle') {
-                        if (cloud.lastApplied === 0 && cloud.lastResolved === 0) this.showNotification('✅ 已是最新');
-                    } else if (cloud.state !== 'conflict') {   // 有衝突時會直接跳出處理視窗，不另外提示
-                        this.showNotification('⚠️ ' + (cloud.message || (cloud.state === 'offline' ? '目前離線，恢復連線後自動同步' : '同步未完成')));
-                    }
-                });
+                // v8.5.1：「🔄 立即同步」一次完成日曆、雲端資料、設定同步與 Obsidian 摘要
+                $('cloudSyncNowBtn').addEventListener('click', () => this.syncEverything());
                 $('cloudSyncSetupBtn').addEventListener('click', () => this.openSyncModal());
 
                 $('syncForm').addEventListener('submit', async e => {
