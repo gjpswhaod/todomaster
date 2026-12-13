@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.3.4 -任務管理工具</title>
+    <title>TodoMaster v8.3.5 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1523,7 +1523,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.3.4';
+        const APP_VERSION = 'v8.3.5';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -3024,8 +3024,8 @@
         // 新增的分類 key = c_xxx、新增的群組 id = grp_xxx（尚無任務時只存在 catalog）
         // 各鍵以 at 較晚者為準；tagRenames 讓另一台裝置帶著舊標籤名合併時也會被改名（to=null 代表已刪除），
         // to 等於自己代表「此名稱目前有效」（改回舊名或重新新增被刪過的標籤時寫入，用來蓋掉較早的改名/刪除紀錄）
-        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep', 'run'];   // reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）；run（v8.2.7）：現在執行中（cur 一筆，跨裝置共用）
-        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {}, run: {} }; }
+        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep', 'run', 'weekly'];   // reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）；run（v8.2.7）：現在執行中（cur 一筆，跨裝置共用）；weekly（v8.3.5）：AI 週報（cur 一筆，跨裝置共用）
+        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {}, run: {}, weekly: {} }; }
         function normalizeCatalog(c) {
             const out = emptyCatalog();
             if (!c || typeof c !== 'object') return out;
@@ -8448,13 +8448,36 @@
             }
 
             // ===== AI 週報（v8.2.0）=====
-            _wrLoad() { return lsReadJson(WR_STORAGE, null); }
-            _wrSave(r) { try { localStorage.setItem(WR_STORAGE, JSON.stringify(r)); } catch (e) { /* 容量不足時略過 */ } }
+            // v8.3.5：週報存在 catalog.weekly.cur 隨雲端同步（以 at 較晚者為準）；舊版存在這台裝置的 localStorage，還沒有同步版時讀它
+            _wrLoad() {
+                const cur = this.catalog.weekly && this.catalog.weekly.cur;
+                if (cur && cur.start) { const { at, ...r } = cur; return r; }
+                return lsReadJson(WR_STORAGE, null);
+            }
+            // 舊版留在 localStorage 的週報搬進同步資料（at＝產生時間，別台較晚產生的版本仍優先）
+            _wrMigrate() {
+                if (this.catalog.weekly && this.catalog.weekly.cur) return;
+                const old = lsReadJson(WR_STORAGE, null);
+                if (!old || !old.start) return;
+                const { items, ...stats } = old.stats || {};
+                this.catalog.weekly = { ...(this.catalog.weekly || {}), cur: { ...old, stats, at: old.generatedAt || 1 } };
+                this.saveToStorage();
+                try { localStorage.removeItem(WR_STORAGE); } catch (e) { /* 略過 */ }
+            }
+            _wrSave(r) {
+                const weekly = this.catalog.weekly || {};
+                const prevAt = (weekly.cur && weekly.cur.at) || 0;
+                const { items, ...stats } = r.stats || {};   // 任務明細只給 AI 用，不進同步檔（重新產生時會重算）
+                this.catalog.weekly = { ...weekly, cur: { ...r, stats, at: Math.max(this._now(), prevAt + 1) } };
+                this.saveToStorage();
+                try { localStorage.removeItem(WR_STORAGE); } catch (e) { /* 略過 */ }
+            }
 
             // 開 App／回到前景時檢查：上週的報告還沒產出 → 產出並跳出；之前因沒網路／沒 Key 只有統計 → 條件允許時補上 AI 分析
             async checkWeeklyReport() {
                 if (this._wrBusy) return;
                 const { start, end } = weekRangeFor(localDateStr());
+                this._wrMigrate();
                 const r = this._wrLoad();
                 const fresh = !r || r.start !== start;
                 const retryAi = !fresh && !r.ai && r.stats && r.stats.count > 0 && !!this._aiKey()
