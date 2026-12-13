@@ -106,3 +106,44 @@ test('Apps Script 範本：檢查金鑰、寫到 Obsidian/TodoMaster/TDM-摘要.
     assert.match(src, /function doPost\(e\)/);
     assert.doesNotThrow(() => new Function(src.replace(/^(const|let) /gm, 'var ')));
 });
+
+// v8.4.1：只有讀到 { ok: true } 才算成功；讀不到回應（no-cors）要提示，不能顯示成功
+const cfgOn = () => ({ url: 'https://script.google.com/macros/s/x/exec', key: 'k', enabled: true });
+const appWith = fetchImpl => {
+    const app = makeApp(lib, []);
+    app.renderDigestStatus = () => {};
+    app._digestFetch = fetchImpl;
+    lib.localStorage.removeItem('todoDigestConfig');
+    app.digestSaveConfig(cfgOn());
+    return app;
+};
+
+test('v8.4.1 讀到 ok:true 才算寫入成功', async () => {
+    const calls = [];
+    const app = appWith(async (url, opts) => { calls.push(opts.mode || 'cors'); return { status: 200, json: async () => ({ ok: true }) }; });
+    assert.equal(await app.digestSend({ force: true }), true);
+    assert.deepEqual(calls, ['cors']);
+    const c = app.digestConfig();
+    assert.equal(c.lastError, '');
+    assert.ok(c.lastSent > 0);
+});
+
+test('v8.4.1 讀不到回應改送 no-cors 時，丟出提示而不是成功', async () => {
+    const calls = [];
+    const app = appWith(async (url, opts) => {
+        calls.push(opts.mode || 'cors');
+        if (!opts.mode) throw new TypeError('Failed to fetch');
+        return { status: 0, type: 'opaque' };
+    });
+    await assert.rejects(app.digestSend({ force: true }), /讀不到 Apps Script 的回應/);
+    assert.deepEqual(calls, ['cors', 'no-cors']);
+    assert.match(app.digestConfig().lastError, /myFunction/);
+});
+
+test('v8.4.1 回應不是 JSON（例如 Apps Script 錯誤頁）或回 ok:false 都算失敗', async () => {
+    const html = appWith(async () => ({ status: 200, json: async () => { throw new SyntaxError('html'); } }));
+    await assert.rejects(html.digestSend({ force: true }), /讀不到 Apps Script 的回應/);
+    assert.equal(html.digestConfig().lastSent, 0);
+    const bad = appWith(async () => ({ status: 200, json: async () => ({ ok: false, error: '金鑰不符' }) }));
+    await assert.rejects(bad.digestSend({ force: true }), /金鑰不符/);
+});

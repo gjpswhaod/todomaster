@@ -203,15 +203,14 @@ Claude Code 作為 AI 協助工具，根據使用者的功能要求，進行以�
 
 > 只詳列最新一版，其餘一行一版（v6 以前按大版本合併）。每版完整內容用 `git log` / `git show <commit>` 查（GitHub 從 v6.3.1 起每版都有 commit）。新增版本時：把上一版的詳列濃縮成表格第一列，再寫新版詳列。
 
-### v8.4.0 (2026-12-13) - 摘要輸出到 Obsidian
-- 📝 側欄「雲端同步」下新增「摘要輸出到 Obsidian」：把今天／明天排程、已過日期未完成、今天與昨天的計畫 vs 實際（含時間收支）、逾期損失、過去七天依分類的項數／預估／實際、超時最多與近七天「產出和下一步」整理成 Markdown（`buildDigestMarkdown()`），POST 到使用者自己的 Google Apps Script，由它覆寫雲端硬碟的 `Obsidian/TodoMaster/TDM-摘要.md`，讓讀得到雲端硬碟、讀不到 GitHub 的排程助理（早安匯報、check-in、週復盤）直接讀
-- 單向、只寫出：雲端同步成功後自動寫一次（同一天至少隔 20 分鐘、內容沒變不寫、換日一定寫），另外開 App／回到前景／每 10 分鐘檢查；沒設定雲端同步的裝置也能用
-- 網址與金鑰只存在這台裝置的 `localStorage.todoDigestConfig`，**不進同步資料、不進 repo**，每台裝置各自設定；設定視窗內附 Apps Script 程式碼（一鍵複製，`DIGEST_APPS_SCRIPT`）與建立步驟，金鑰放在 Apps Script 的指令碼屬性 `DIGEST_KEY`
-- 以 `text/plain` 送出避免 CORS 預檢；讀不到回應時改用 `no-cors` 再送（送得出去但無法確認結果）
-- 測試 125 個（新增 `tests/v840.test.js`）
+### v8.4.1 (2026-12-13) - 摘要寫入確認
+- 🐛 修正：讀不到 Apps Script 回應時（例如程式碼被貼進預設的 `myFunction` 裡、Apps Script 回錯誤頁），v8.4.0 會改用 `no-cors` 送出並顯示「已寫入」，其實沒寫成。現在只有讀到 `{ ok: true }` 才算成功；否則側欄與設定視窗顯示原因與檢查方式（`DIGEST_NO_REPLY_MSG`）
+- 設定步驟補充：要刪掉預設的 `function myFunction() { }` 再貼程式碼；改程式碼後要部署「新版本」才會生效
+- `_digestFetch()` 包一層 `fetch`，方便測試；測試 128 個
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| v8.4.0 | 12-13 | 📝 摘要輸出到 Obsidian：經自己的 Google Apps Script 覆寫雲端硬碟 `Obsidian/TodoMaster/TDM-摘要.md`（`buildDigestMarkdown()`；網址與金鑰只存本機 `todoDigestConfig`）；測試 125 個 |
 | v8.3.5 | 12-13 | 🧠 AI 週報改存 `catalog.weekly.cur` 跨裝置同步（不存任務明細）；舊版本機週報搬進同步資料（`_wrMigrate()`）；測試 117 個 |
 | v8.3.4 | 12-13 | 📝 今日產出頁最下面新增「🧠 本週週報」，週報整週都看得到（`_wrHtml()` 與週報視窗共用） |
 | v8.3.3 | 12-11 | ＋（新增子任務）按鈕只出現在多 blocks 任務（已有子任務的照常顯示） |

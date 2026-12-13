@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.4.0 -任務管理工具</title>
+    <title>TodoMaster v8.4.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1523,7 +1523,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.4.0';
+        const APP_VERSION = 'v8.4.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1712,6 +1712,7 @@
         const DIGEST_MIN_GAP_MS = 20 * 60000;     // 同一天兩次寫入至少間隔 20 分鐘（換日或手動測試不受限）
         const DIGEST_OVERDUE_MAX = 15;
         const DIGEST_OUTPUT_MAX = 20;
+        const DIGEST_NO_REPLY_MSG = '讀不到 Apps Script 的回應，無法確認有寫入。請檢查：程式碼沒有包在 myFunction 裡、部署存取權是「所有人」，改完要部署「新版本」';
         // 使用者自己貼到 script.google.com 的中繼程式（設定視窗裡可一鍵複製；不含任何金鑰）
         const DIGEST_APPS_SCRIPT = `// TodoMaster 摘要中繼：把摘要寫進雲端硬碟 Obsidian/TodoMaster/TDM-摘要.md
 const FOLDER_PATH = ['Obsidian', 'TodoMaster'];
@@ -2788,10 +2789,11 @@ function reply(obj) {
                 <summary style="cursor: pointer;"><strong>第一次使用：建立 Google Apps Script（約 5 分鐘）</strong></summary>
                 <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
                     <li>用<strong>擁有 Obsidian 資料夾的 Google 帳號</strong>開 script.google.com →「新專案」</li>
-                    <li>刪掉預設內容，貼上下方程式碼並儲存</li>
+                    <li><strong>全選刪掉</strong>預設的 <code>function myFunction() { }</code>（不要把程式碼貼在它的大括號裡），貼上下方程式碼並儲存</li>
                     <li>左側「專案設定 → 指令碼屬性」新增屬性 <code>DIGEST_KEY</code>，值自己取一串不容易猜的字（等一下貼到這裡的「金鑰」）</li>
                     <li>右上「部署 → 新增部署作業」，類型選「網頁應用程式」：執行身分＝<strong>我</strong>、存取權＝<strong>所有人</strong>；按部署並授權</li>
                     <li>複製「網頁應用程式網址」（https://script.google.com/macros/s/…/exec）貼到下方</li>
+                    <li>之後改了程式碼：「部署 → 管理部署作業 → ✏️ 編輯 → 版本選『新版本』→ 部署」，網址不變；只按儲存不會生效</li>
                 </ol>
                 <button type="button" class="btn btn-secondary" id="digestCopyScriptBtn" style="margin-top: 8px;">📋 複製程式碼</button>
                 <pre id="digestScriptCode" style="max-height: 180px; overflow: auto; font-size: 0.72rem; white-space: pre; margin-top: 8px; padding: 8px; border-radius: 6px; background: rgba(127,127,127,0.12);"></pre>
@@ -7166,26 +7168,30 @@ function reply(obj) {
                     const markdown = buildDigestMarkdown(state, today, nowMs, this.deviceId);
                     const body = JSON.stringify({ key: cfg.key, markdown });
                     const headers = { 'Content-Type': 'text/plain;charset=utf-8' };   // 簡單請求，不觸發 CORS 預檢
-                    let error = '';
+                    // 只有讀到 Apps Script 回 { ok: true } 才算寫入成功（v8.4.1：讀不到回應不再當成成功）
+                    let error = '', unconfirmed = false;
                     try {
-                        const res = await fetch(cfg.url, { method: 'POST', headers, body, redirect: 'follow' });
+                        const res = await this._digestFetch(cfg.url, { method: 'POST', headers, body, redirect: 'follow' });
                         const j = await res.json().catch(() => null);
-                        if (!j || !j.ok) error = (j && j.error) || `回應異常（HTTP ${res.status}）`;
+                        if (!j) error = DIGEST_NO_REPLY_MSG;
+                        else if (!j.ok) error = String(j.error || '寫入失敗');
                     } catch (_) {
-                        // 讀不到回應（例如瀏覽器擋 CORS）：改用 no-cors 再送一次，送得出去但無法確認結果
-                        try { await fetch(cfg.url, { method: 'POST', mode: 'no-cors', headers, body }); }
+                        // 讀不到回應（Apps Script 出錯時回的錯誤頁沒有 CORS 標頭）：改用 no-cors 再送一次，但結果無法確認，只能提示
+                        try { await this._digestFetch(cfg.url, { method: 'POST', mode: 'no-cors', headers, body }); unconfirmed = true; }
                         catch (e2) { error = '連線失敗：' + (e2 && e2.message ? e2.message : e2); }
                     }
                     const latest = this.digestConfig();   // 送出期間設定可能被改過
                     if (error) this.digestSaveConfig({ ...latest, lastError: error });
+                    else if (unconfirmed) this.digestSaveConfig({ ...latest, lastSent: nowMs, lastDay: today, lastSig: sig, lastError: DIGEST_NO_REPLY_MSG });
                     else this.digestSaveConfig({ ...latest, lastSent: nowMs, lastDay: today, lastSig: sig, lastError: '' });
                     this.renderDigestStatus();
-                    if (error) throw new Error(error);
+                    if (error || unconfirmed) throw new Error(error || DIGEST_NO_REPLY_MSG);
                     return true;
                 } finally {
                     this._digestBusy = false;
                 }
             }
+            _digestFetch(url, opts) { return fetch(url, opts); }   // 測試可替換
             // 雲端同步成功後呼叫：非同步、失敗不影響同步
             _digestAfterSync() {
                 setTimeout(() => { this.digestSend().catch(() => {}); }, 0);
