@@ -53,6 +53,7 @@ const EXPORTS = [
     'computeRewardState', 'timeControlOf', 'planStatusOf', 'timeBalanceOf', 'weekRangeFor', 'buildWeeklyStats', 'applyCatalogToTasks', 'countsAsMini',
     'isSleepMinute', 'sleepDayOf', 'weekStartOf', 'sleepScheduleError', 'normalizeSleepDev', 'pruneSleepDev', 'sleepUnlocksInWeek',
     'activeSleepUnlock', 'buildSleepSummary', 'sleepSummaryMarkdown', 'SLEEP_UNLOCK_PER_WEEK', 'SLEEP_UNLOCK_MS',
+    'buildDigestMarkdown', 'DIGEST_APPS_SCRIPT', 'DIGEST_MIN_GAP_MS',
     'localStorage'   // 沙箱裡的假 localStorage（測試用來設定執行中任務等本機狀態）
 ];
 

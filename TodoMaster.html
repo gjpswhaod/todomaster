@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.3.5 -任務管理工具</title>
+    <title>TodoMaster v8.4.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1523,7 +1523,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.3.5';
+        const APP_VERSION = 'v8.4.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1703,6 +1703,137 @@
                 summary.reasons.forEach(u => lines.push(`- ${hm(u.at)}–${hm(u.until)}：${String(u.reason || '').trim().replace(/\r?\n/g, ' ')}`));
             }
             return lines.join('\n');
+        }
+        // ===== 摘要輸出到 Obsidian（v8.4.0）=====
+        // 把計畫與實際整理成一份 Markdown，POST 到使用者自己的 Google Apps Script，由它覆寫雲端硬碟裡的
+        // Obsidian/TodoMaster/TDM-摘要.md，讓早安匯報／check-in／週復盤（讀得到雲端硬碟、讀不到 GitHub）直接讀。
+        // 網址與金鑰只存在這台裝置的 localStorage，不進同步資料。
+        const DIGEST_CFG_KEY = 'todoDigestConfig';
+        const DIGEST_MIN_GAP_MS = 20 * 60000;     // 同一天兩次寫入至少間隔 20 分鐘（換日或手動測試不受限）
+        const DIGEST_OVERDUE_MAX = 15;
+        const DIGEST_OUTPUT_MAX = 20;
+        // 使用者自己貼到 script.google.com 的中繼程式（設定視窗裡可一鍵複製；不含任何金鑰）
+        const DIGEST_APPS_SCRIPT = `// TodoMaster 摘要中繼：把摘要寫進雲端硬碟 Obsidian/TodoMaster/TDM-摘要.md
+const FOLDER_PATH = ['Obsidian', 'TodoMaster'];
+const FILE_NAME = 'TDM-摘要.md';
+
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents);
+    const key = PropertiesService.getScriptProperties().getProperty('DIGEST_KEY');
+    if (!key || data.key !== key) return reply({ ok: false, error: '金鑰不符' });
+    if (typeof data.markdown !== 'string' || data.markdown.length > 500000) return reply({ ok: false, error: '內容格式不對' });
+    let folder = DriveApp.getRootFolder();
+    FOLDER_PATH.forEach(function (name) {
+      const it = folder.getFoldersByName(name);
+      folder = it.hasNext() ? it.next() : folder.createFolder(name);
+    });
+    const files = folder.getFilesByName(FILE_NAME);
+    if (files.hasNext()) files.next().setContent(data.markdown);
+    else folder.createFile(FILE_NAME, data.markdown, MimeType.PLAIN_TEXT);
+    return reply({ ok: true, at: new Date().toISOString() });
+  } catch (err) {
+    return reply({ ok: false, error: String(err) });
+  }
+}
+
+function reply(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+`;
+        function buildDigestMarkdown(state, today, nowMs, deviceId) {
+            const tasks = ((state && state.tasks) || []).filter(t => t && !isSubtask(t));
+            const oneLine = v => String(v ?? '').trim().replace(/\s*\r?\n\s*/g, ' ');
+            const cellOf = v => oneLine(v).replace(/\|/g, '\\|');
+            const plan = t => (Number(t.plannedTime) > 0 ? Number(t.plannedTime) : getTaskPlannedMinutes(t));
+            const cat = t => categoryText(t.category) || '未分類';
+            const num = v => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null);
+            const signed = n => (n > 0 ? `+${n}` : `${n}`);
+            const yest = addDaysToDate(today, -1);
+            const tmr = addDaysToDate(today, 1);
+            const weekStart = addDaysToDate(today, -7);
+            const byTime = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99');
+            const isDated = d => !!d && d !== '9999-12-31';
+            const taskLine = t => {
+                const st = t.completed ? '✅' : t.paused ? '⏸️' : '⬜';
+                const p = plan(t);
+                const blocks = t.blocks > 1 ? `，${t.completedBlocks || 0}/${t.blocks} 段` : '';
+                return `- ${t.time || '--:--'} ${st} ${oneLine(t.title)}（${cat(t)}${p ? `，預估 ${p} 分` : ''}${blocks}）`;
+            };
+            const dayList = d => tasks.filter(t => t.date === d && !t.compressed && !isRewardTask(t)).sort(byTime);
+            const doneOn = d => tasks.filter(t => t.completed && t.completedDate === d && !isRewardTask(t));
+            const planVsActual = t => {
+                const p = plan(t), a = num(t.actualTime), b = num(t.timeBalance);
+                return `- ${oneLine(t.title)}：預估 ${p || '?'} 分，實際 ${a ?? '?'} 分${b !== null ? `（收支 ${signed(b)}）` : ''}`;
+            };
+            const loss = (state && state.overdueLossLog) || [];
+            const lossSum = list => list.reduce((s, l) => s + (Number(l.minutes) || 0), 0);
+            const now = new Date(nowMs);
+            const L = [];
+
+            L.push('# TodoMaster 摘要', '');
+            L.push(`> 產生於 ${localDateStr(now)} ${localTimeStr(now)}${deviceId ? `（裝置 ${String(deviceId).slice(0, 8)}）` : ''}。由 TodoMaster 自動覆寫，請勿手動編輯；排程以 TodoMaster 為準。`);
+            L.push('> 「收支」＝時間收支（分鐘）：正數代表比預估省時（累積型則是做得比預估多），負數代表超時。');
+
+            const tl = dayList(today);
+            L.push('', `## 今天 ${today}（${tl.length} 項，已完成 ${tl.filter(t => t.completed).length}）`);
+            if (tl.length) tl.forEach(t => L.push(taskLine(t))); else L.push('- （今天沒有排程）');
+
+            const ml = dayList(tmr);
+            L.push('', `## 明天 ${tmr}（${ml.length} 項）`);
+            if (ml.length) ml.forEach(t => L.push(taskLine(t))); else L.push('- （明天沒有排程）');
+
+            const overdue = tasks.filter(t => !t.completed && !t.paused && !t.compressed && !isRewardTask(t) && isDated(t.date) && t.date < today)
+                .sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));
+            L.push('', `## 已過日期仍未完成（${overdue.length} 項）`);
+            if (overdue.length) {
+                overdue.slice(0, DIGEST_OVERDUE_MAX).forEach(t => L.push(`- ${t.date} ${oneLine(t.title)}（${cat(t)}）`));
+                if (overdue.length > DIGEST_OVERDUE_MAX) L.push(`- ……另有 ${overdue.length - DIGEST_OVERDUE_MAX} 項`);
+            } else L.push('- （沒有）');
+
+            const ty = doneOn(today);
+            if (ty.length) {
+                L.push('', `## 今天已完成：計畫 vs 實際（${ty.length} 項）`);
+                ty.forEach(t => L.push(planVsActual(t)));
+            }
+            const yd = doneOn(yest);
+            L.push('', `## 昨天 ${yest} 完成：計畫 vs 實際（${yd.length} 項）`);
+            if (yd.length) yd.forEach(t => L.push(planVsActual(t))); else L.push('- （沒有完成紀錄）');
+            const yLoss = loss.filter(l => l.date === yest);
+            if (yLoss.length) L.push(`- 逾期損失：${lossSum(yLoss)} 分（${yLoss.length} 項）`);
+
+            // 過去七天（不含今天）
+            const inWeek = d => !!d && d >= weekStart && d < today;
+            const wk = tasks.filter(t => t.completed && inWeek(t.completedDate) && !isRewardTask(t));
+            L.push('', `## 過去七天 ${weekStart}～${yest}：完成 ${wk.length} 項`);
+            if (wk.length) {
+                const by = new Map();
+                wk.forEach(t => {
+                    const k = cat(t);
+                    const r = by.get(k) || { n: 0, p: 0, a: 0 };
+                    r.n++; r.p += plan(t) || 0; r.a += num(t.actualTime) || 0;
+                    by.set(k, r);
+                });
+                L.push('', '| 類別 | 項數 | 預估（分） | 實際（分） |', '| --- | --- | --- | --- |');
+                [...by.entries()].sort((a, b) => b[1].n - a[1].n).forEach(([k, r]) => L.push(`| ${cellOf(k)} | ${r.n} | ${r.p} | ${r.a} |`));
+                const over = wk.filter(t => num(t.timeBalance) !== null && num(t.timeBalance) < 0)
+                    .sort((a, b) => num(a.timeBalance) - num(b.timeBalance)).slice(0, 5);
+                if (over.length) {
+                    L.push('', '**超時最多**');
+                    over.forEach(t => L.push(`- ${t.completedDate} ${oneLine(t.title)}：${signed(num(t.timeBalance))} 分`));
+                }
+            }
+            const wLoss = loss.filter(l => inWeek(l.date));
+            L.push('', `**逾期損失**：${lossSum(wLoss)} 分（${wLoss.length} 筆）`);
+
+            const outs = sleepDevs(state && state.catalog && state.catalog.sleep).flatMap(d => d.outputs)
+                .filter(o => inWeek(o.day) || o.day === today).sort((a, b) => a.at - b.at);
+            L.push('', `## 完成後的產出和下一步（近七天與今天，${outs.length} 則）`);
+            if (outs.length) {
+                outs.slice(-DIGEST_OUTPUT_MAX).forEach(o => L.push(`- ${o.day} ${oneLine(o.task)}：${oneLine(o.text)}`));
+                if (outs.length > DIGEST_OUTPUT_MAX) L.push(`- （只列最近 ${DIGEST_OUTPUT_MAX} 則）`);
+            } else L.push('- （沒有）');
+            return L.join('\n') + '\n';
         }
         // 預設 4 個分類；名稱/emoji/顏色/順序可自訂，也可新增分類（key = c_xxx），皆存在 catalog.categories，
         // applyCategoryCatalog() 依 order 重建 CATEGORY_META（物件鍵順序即顯示順序）
@@ -2223,6 +2354,10 @@
                 <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 14px;" id="gcalSetupBtn">
                     📅 連動 Google 日曆
                 </button>
+                <div class="cloud-status" id="digestStatus">📝 Obsidian 摘要：未設定</div>
+                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 14px;" id="digestSetupBtn">
+                    📝 摘要輸出到 Obsidian
+                </button>
                 <div class="sidebar-section-title">備份檔</div>
                 <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px;" id="exportFileBtn">
                     💾 匯出備份檔…
@@ -2636,6 +2771,45 @@
                     <button type="button" class="btn btn-secondary" id="gcalDisconnectBtn" style="display: none; margin-right: auto;">中斷連動</button>
                     <button type="button" class="btn btn-secondary" onclick="closeModal('gcalModal')">關閉</button>
                     <button type="submit" class="btn btn-primary" id="gcalSaveBtn">授權並同步</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 📝 摘要輸出到 Obsidian（v8.4.0，單向：TDM → 雲端硬碟 .md） -->
+    <div class="modal" id="digestModal">
+        <div class="modal-content" style="max-width: 560px;">
+            <div class="modal-header">📝 摘要輸出到 Obsidian</div>
+            <div class="sync-help">
+                把今天／明天排程、逾期、計畫 vs 實際、近七天統計與產出整理成 Markdown，寫進雲端硬碟的 <code>Obsidian/TodoMaster/TDM-摘要.md</code>（每次覆寫同一個檔）。
+                同步成功後自動更新，同一天最多每 20 分鐘一次；只寫出、不讀回。網址與金鑰只存在這台裝置，<strong>每台裝置要各自設定一次</strong>（不設定的裝置不會寫）。
+            </div>
+            <details class="sync-help" style="margin-top: 8px;">
+                <summary style="cursor: pointer;"><strong>第一次使用：建立 Google Apps Script（約 5 分鐘）</strong></summary>
+                <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
+                    <li>用<strong>擁有 Obsidian 資料夾的 Google 帳號</strong>開 script.google.com →「新專案」</li>
+                    <li>刪掉預設內容，貼上下方程式碼並儲存</li>
+                    <li>左側「專案設定 → 指令碼屬性」新增屬性 <code>DIGEST_KEY</code>，值自己取一串不容易猜的字（等一下貼到這裡的「金鑰」）</li>
+                    <li>右上「部署 → 新增部署作業」，類型選「網頁應用程式」：執行身分＝<strong>我</strong>、存取權＝<strong>所有人</strong>；按部署並授權</li>
+                    <li>複製「網頁應用程式網址」（https://script.google.com/macros/s/…/exec）貼到下方</li>
+                </ol>
+                <button type="button" class="btn btn-secondary" id="digestCopyScriptBtn" style="margin-top: 8px;">📋 複製程式碼</button>
+                <pre id="digestScriptCode" style="max-height: 180px; overflow: auto; font-size: 0.72rem; white-space: pre; margin-top: 8px; padding: 8px; border-radius: 6px; background: rgba(127,127,127,0.12);"></pre>
+            </details>
+            <form id="digestForm" autocomplete="off" style="margin-top: 12px;">
+                <div class="form-group">
+                    <label for="digestUrl">Apps Script 網頁應用程式網址</label>
+                    <input type="url" id="digestUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" required>
+                </div>
+                <div class="form-group">
+                    <label for="digestKey">金鑰（和指令碼屬性 DIGEST_KEY 相同）</label>
+                    <input type="password" id="digestKey" autocomplete="off" required>
+                    <div class="sync-msg" id="digestFormMsg"></div>
+                </div>
+                <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
+                    <button type="button" class="btn btn-secondary" id="digestDisconnectBtn" style="display: none; margin-right: auto;">停止輸出</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('digestModal')">關閉</button>
+                    <button type="submit" class="btn btn-primary" id="digestSaveBtn">儲存並寫入一次</button>
                 </div>
             </form>
         </div>
@@ -3822,6 +3996,7 @@
                         this.meta.lastSyncedAt = Date.now();
                         this._saveMeta();
                         this._setState('idle');
+                        if (typeof app._digestAfterSync === 'function') app._digestAfterSync();
                         return;
                     }
 
@@ -3898,6 +4073,7 @@
                     this._conflict = null;
                     if (this.meta.dirty) this.schedulePush(1500);
                     this._setState('idle');
+                    if (typeof app._digestAfterSync === 'function') app._digestAfterSync();
                     if (this.lastResolved > 0) app.showNotification(`☁️ 已依「${CONFLICT_MODE_LABELS[resolve.mode]}」處理 ${this.lastResolved} 個衝突並同步`);
                     else if (this.lastApplied > 0) app.showNotification(`☁️ 已同步 ${this.lastApplied} 項變更`);
                     return;
@@ -4066,6 +4242,7 @@
                     this.updateUI();
                     this._autoCompressQuiet();   // 完成超過 3 天的任務自動壓縮（v8.0.1）
                     this.setupGcalListeners();
+                    try { this.setupDigestListeners(); } catch (e) { console.error('摘要輸出初始化失敗', e); }
                     this.setupSleepListeners();
                     this.updateDate();
                     setInterval(() => this.updateDate(), 60000);
@@ -6953,6 +7130,135 @@
                 setInterval(() => this.renderGcalStatus(), 60000);
                 this.renderGcalStatus();
                 auto();
+            }
+
+            // ===== 摘要輸出到 Obsidian（v8.4.0）=====
+            digestConfig() {
+                const c = lsReadJson(DIGEST_CFG_KEY, {}) || {};
+                return {
+                    url: typeof c.url === 'string' ? c.url : '', key: typeof c.key === 'string' ? c.key : '',
+                    enabled: !!c.enabled, lastSent: Number(c.lastSent) || 0, lastDay: c.lastDay || '', lastSig: c.lastSig || '',
+                    lastError: c.lastError || ''
+                };
+            }
+            digestSaveConfig(cfg) {
+                try { localStorage.setItem(DIGEST_CFG_KEY, JSON.stringify(cfg)); } catch (_) { /* ignore */ }
+            }
+            // 是否該寫出：手動一律寫；內容沒變就不寫；換日一定寫；同一天至少隔 DIGEST_MIN_GAP_MS
+            _digestDue(cfg, today, sig, nowMs, force) {
+                if (!cfg.enabled || !cfg.url) return false;
+                if (force) return true;
+                if (cfg.lastDay !== today) return true;
+                if (sig === cfg.lastSig) return false;
+                return nowMs - cfg.lastSent >= DIGEST_MIN_GAP_MS;
+            }
+            async digestSend({ force = false } = {}) {
+                if (this._digestBusy) return null;
+                const cfg = this.digestConfig();
+                const nowMs = Date.now();
+                const today = localDateStr(new Date(nowMs));
+                const state = this._exportState();
+                const sig = today + ':' + stateDigest(state);
+                if (!this._digestDue(cfg, today, sig, nowMs, force)) return null;
+                if (!/^https:\/\//.test(cfg.url)) throw new Error('網址要以 https:// 開頭');
+                this._digestBusy = true;
+                try {
+                    const markdown = buildDigestMarkdown(state, today, nowMs, this.deviceId);
+                    const body = JSON.stringify({ key: cfg.key, markdown });
+                    const headers = { 'Content-Type': 'text/plain;charset=utf-8' };   // 簡單請求，不觸發 CORS 預檢
+                    let error = '';
+                    try {
+                        const res = await fetch(cfg.url, { method: 'POST', headers, body, redirect: 'follow' });
+                        const j = await res.json().catch(() => null);
+                        if (!j || !j.ok) error = (j && j.error) || `回應異常（HTTP ${res.status}）`;
+                    } catch (_) {
+                        // 讀不到回應（例如瀏覽器擋 CORS）：改用 no-cors 再送一次，送得出去但無法確認結果
+                        try { await fetch(cfg.url, { method: 'POST', mode: 'no-cors', headers, body }); }
+                        catch (e2) { error = '連線失敗：' + (e2 && e2.message ? e2.message : e2); }
+                    }
+                    const latest = this.digestConfig();   // 送出期間設定可能被改過
+                    if (error) this.digestSaveConfig({ ...latest, lastError: error });
+                    else this.digestSaveConfig({ ...latest, lastSent: nowMs, lastDay: today, lastSig: sig, lastError: '' });
+                    this.renderDigestStatus();
+                    if (error) throw new Error(error);
+                    return true;
+                } finally {
+                    this._digestBusy = false;
+                }
+            }
+            // 雲端同步成功後呼叫：非同步、失敗不影響同步
+            _digestAfterSync() {
+                setTimeout(() => { this.digestSend().catch(() => {}); }, 0);
+            }
+            renderDigestStatus() {
+                const el = $('digestStatus');
+                if (!el) return;
+                const cfg = this.digestConfig();
+                let text = '📝 Obsidian 摘要：未設定', cls = 'cloud-status';
+                if (cfg.enabled && cfg.url) {
+                    if (cfg.lastError) { text = '📝 Obsidian 摘要：⚠️ ' + cfg.lastError; cls += ' err'; }
+                    else if (cfg.lastSent) {
+                        const mins = Math.floor((Date.now() - cfg.lastSent) / 60000);
+                        text = `📝 Obsidian 摘要：已寫入 · ${mins < 1 ? '剛剛' : mins < 60 ? `${mins} 分鐘前` : `${Math.floor(mins / 60)} 小時前`}`;
+                        cls += ' ok';
+                    } else text = '📝 Obsidian 摘要：已設定，等待第一次寫入';
+                }
+                el.textContent = text;
+                el.className = cls;
+            }
+            openDigestModal() {
+                const cfg = this.digestConfig();
+                $('digestUrl').value = cfg.url;
+                $('digestKey').value = cfg.key;
+                $('digestScriptCode').textContent = DIGEST_APPS_SCRIPT;
+                $('digestDisconnectBtn').style.display = cfg.enabled ? '' : 'none';
+                $('digestFormMsg').textContent = cfg.lastError ? '上次寫入失敗：' + cfg.lastError : '';
+                $('digestFormMsg').className = cfg.lastError ? 'sync-msg err' : 'sync-msg';
+                this.openModal('digestModal');
+            }
+            setupDigestListeners() {
+                $('digestSetupBtn').addEventListener('click', () => this.openDigestModal());
+                $('digestCopyScriptBtn').addEventListener('click', async () => {
+                    try { await navigator.clipboard.writeText(DIGEST_APPS_SCRIPT); this.showNotification('📋 已複製 Apps Script 程式碼'); }
+                    catch (_) { this.showNotification('⚠️ 無法自動複製，請手動選取程式碼'); }
+                });
+                $('digestForm').addEventListener('submit', async e => {
+                    e.preventDefault();
+                    const msg = $('digestFormMsg');
+                    const url = $('digestUrl').value.trim();
+                    const key = $('digestKey').value.trim();
+                    if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
+                        msg.textContent = '網址格式應為 https://script.google.com/macros/s/…/exec';
+                        msg.className = 'sync-msg err';
+                        return;
+                    }
+                    if (!key) { msg.textContent = '請填金鑰'; msg.className = 'sync-msg err'; return; }
+                    this.digestSaveConfig({ ...this.digestConfig(), url, key, enabled: true, lastError: '' });
+                    msg.textContent = '寫入中…';
+                    msg.className = 'sync-msg';
+                    try {
+                        await this.digestSend({ force: true });
+                        closeModal('digestModal');
+                        this.showNotification('📝 摘要已寫入雲端硬碟');
+                    } catch (err) {
+                        msg.textContent = '寫入失敗：' + (err && err.message ? err.message : err);
+                        msg.className = 'sync-msg err';
+                    }
+                });
+                $('digestDisconnectBtn').addEventListener('click', () => {
+                    if (!confirm('要停止這台裝置的摘要輸出嗎？\n雲端硬碟裡已寫入的檔案會保留。')) return;
+                    this.digestSaveConfig({ ...this.digestConfig(), enabled: false });
+                    closeModal('digestModal');
+                    this.renderDigestStatus();
+                    this.showNotification('已停止摘要輸出');
+                });
+                // 開啟時（換日的第一次）、回到前景、每 10 分鐘檢查一次；沒設定雲端同步的裝置也會照常寫出
+                const tick = () => { if (!document.hidden) this.digestSend().catch(() => {}); };
+                document.addEventListener('visibilitychange', tick);
+                setInterval(tick, 10 * 60000);
+                setInterval(() => this.renderDigestStatus(), 60000);
+                this.renderDigestStatus();
+                setTimeout(tick, 3000);
             }
 
             // ===== 時鐘視圖／日曆視圖（v8.0.0）=====
