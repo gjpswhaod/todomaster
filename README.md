@@ -5,7 +5,7 @@
 此資料夾用於 **Claude Code 維護和開發 TodoMaster 應用**。
 
 **主應用**：`TodoMaster.html`  
-**版本**：8.3.5 (2026-12-13)  
+**版本**：8.4.2 (2026-12-13)  
 **狀態**：✅ 穩定版本  
 **責任方**：Claude Code
 
@@ -203,13 +203,15 @@ Claude Code 作為 AI 協助工具，根據使用者的功能要求，進行以�
 
 > 只詳列最新一版，其餘一行一版（v6 以前按大版本合併）。每版完整內容用 `git log` / `git show <commit>` 查（GitHub 從 v6.3.1 起每版都有 commit）。新增版本時：把上一版的詳列濃縮成表格第一列，再寫新版詳列。
 
-### v8.4.1 (2026-12-13) - 摘要寫入確認
-- 🐛 修正：讀不到 Apps Script 回應時（例如程式碼被貼進預設的 `myFunction` 裡、Apps Script 回錯誤頁），v8.4.0 會改用 `no-cors` 送出並顯示「已寫入」，其實沒寫成。現在只有讀到 `{ ok: true }` 才算成功；否則側欄與設定視窗顯示原因與檢查方式（`DIGEST_NO_REPLY_MSG`）
-- 設定步驟補充：要刪掉預設的 `function myFunction() { }` 再貼程式碼；改程式碼後要部署「新版本」才會生效
-- `_digestFetch()` 包一層 `fetch`，方便測試；測試 128 個
+### v8.4.2 (2026-12-13) - 日曆顏色與限制往前重排
+- 🎨 Google 日曆活動卡片的側邊顏色＝日曆上設定的顏色：活動有自訂顏色用活動色，否則用該日曆的顏色（同步時讀 `calendarList`）。API 給的是舊版色票，用 `GCAL_EVENT_COLORS`／`GCAL_CAL_COLORS` 換成目前 Google 日曆畫面上的顏色；存在 `task.gcal.color`，日曆換色（活動沒改）也會更新
+- ⏰ 重新安排只能排到未來：拖曳到早於現在的時刻（或過去的日期）時，預定時刻改成現在（日期改今天），並提示「只能重新安排到未來時間」（`FUTURE_ONLY_MSG`）。適用首頁三區塊拖曳、日曆視圖拖到某天、日曆清單內拖曳（`dropReschedule()`／`_viewDropDate()`）
+- 今天的任務因前面任務移走而往前補位時，最多補到現在，不會被拉到過去（`dropReschedule()`／`reflowOnMove()`）
+- 測試 134 個（`tests/v842.test.js`；`drop.test.js` 改用未來日期）
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| v8.4.1 | 12-13 | 🐛 摘要寫入：只有讀到 Apps Script `{ ok: true }` 才算成功，否則顯示原因（`DIGEST_NO_REPLY_MSG`）；設定步驟補充；測試 128 個 |
 | v8.4.0 | 12-13 | 📝 摘要輸出到 Obsidian：經自己的 Google Apps Script 覆寫雲端硬碟 `Obsidian/TodoMaster/TDM-摘要.md`（`buildDigestMarkdown()`；網址與金鑰只存本機 `todoDigestConfig`）；測試 125 個 |
 | v8.3.5 | 12-13 | 🧠 AI 週報改存 `catalog.weekly.cur` 跨裝置同步（不存任務明細）；舊版本機週報搬進同步資料（`_wrMigrate()`）；測試 117 個 |
 | v8.3.4 | 12-13 | 📝 今日產出頁最下面新增「🧠 本週週報」，週報整週都看得到（`_wrHtml()` 與週報視窗共用） |

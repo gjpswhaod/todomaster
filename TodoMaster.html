@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.4.1 -任務管理工具</title>
+    <title>TodoMaster v8.4.2 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1523,7 +1523,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.4.1';
+        const APP_VERSION = 'v8.4.2';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2246,6 +2246,7 @@ function reply(obj) {
         // Google 日曆匯入的任務（v8.0.4 起唯讀）：不能在 TDM 刪除，名稱／備註／日期／時刻／預計時間等以日曆為準
         const GCAL_LOCKED_FIELDS = ['title', 'description', 'date', 'time', 'estimatedTime', 'blocks', 'recurring', 'groupId', 'groupOrder', 'groupName'];
         const GCAL_LOCK_MSG = '📅 日曆活動請至日曆編輯';
+        const FUTURE_ONLY_MSG = '⏰ 只能重新安排到未來時間';
         function isGcalTask(task) {
             return !!(task && task.gcal);
         }
@@ -3315,6 +3316,20 @@ function reply(obj) {
                 .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n').replace(/<[^>]+>/g, '')
                 .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
                 .replace(/\n{3,}/g, '\n\n').trim();
+        }
+        // v8.4.2：日曆活動卡片側邊顏色＝日曆上的顏色。API 回傳的是舊版色票，換成目前 Google 日曆畫面上的顏色；
+        // 活動有自訂顏色（colorId 1–11）用活動色，否則用日曆本身的顏色（自訂色碼不在對照表裡就直接用）
+        const GCAL_EVENT_COLORS = { 1: '#7986cb', 2: '#33b679', 3: '#8e24aa', 4: '#e67c73', 5: '#f6bf26', 6: '#f4511e', 7: '#039be5', 8: '#616161', 9: '#3f51b5', 10: '#0b8043', 11: '#d50000' };
+        const GCAL_CAL_COLORS = {
+            '#ac725e': '#795548', '#d06b64': '#e67c73', '#f83a22': '#d50000', '#fa573c': '#f4511e', '#ff7537': '#ef6c00', '#ffad46': '#f09300',
+            '#42d692': '#009688', '#16a765': '#0b8043', '#7bd148': '#7cb342', '#b3dc6c': '#c0ca33', '#fbe983': '#e4c441', '#fad165': '#f6bf26',
+            '#92e1c0': '#33b679', '#9fe1e7': '#039be5', '#9fc6e7': '#4285f4', '#4986e7': '#3f51b5', '#9a9cff': '#7986cb', '#b99aff': '#b39ddb',
+            '#c2c2c2': '#616161', '#cabdbf': '#a79b8e', '#cca6ac': '#ad1457', '#f691b2': '#d81b60', '#cd74e6': '#8e24aa', '#a47ae2': '#9e69af'
+        };
+        function gcalColor(ev, calColor) {
+            if (ev && GCAL_EVENT_COLORS[ev.colorId]) return GCAL_EVENT_COLORS[ev.colorId];
+            const c = String(calColor || '').toLowerCase();
+            return GCAL_CAL_COLORS[c] || (/^#[0-9a-f]{6}$/.test(c) ? c : '');
         }
         // 日曆活動 → 任務欄位（日期、時刻、預計時間由活動起訖推算；全天活動＝不計時）
         function gcalEventToFields(ev) {
@@ -6404,6 +6419,8 @@ function reply(obj) {
                 // v8.3.0：卡片底色＝分類顏色（與時鐘視圖相同，透明度較低）；分類／標籤／預計時間不再顯示在卡片上
                 li.classList.add('cat-tint');
                 li.style.setProperty('--cat-color', this._taskColor(task));
+                // v8.4.2：日曆活動的側邊顏色＝日曆上設定的顏色
+                if (isGcalTask(task) && /^#[0-9a-f]{6}$/i.test(task.gcal.color || '')) li.style.borderLeftColor = task.gcal.color;
 
                 const dueStatus = this.getTaskDueStatus(task);
                 const hasSubs = this.getSubtasks(task.id).length > 0;
@@ -6733,6 +6750,12 @@ function reply(obj) {
                 }, { offset: Number.NEGATIVE_INFINITY }).element;
             }
 
+            // v8.4.2：重新安排只能排到未來。回傳今天日期與現在分鐘數，供拖曳重排檢查
+            _nowSlot() {
+                const now = new Date();
+                return { today: localDateStr(now), nowMin: now.getHours() * 60 + now.getMinutes() };
+            }
+
             // 拖曳落點（v8.0.2）：同一時段子清單中，往前找最近一張「有時刻」的主任務卡（不含子任務）→ 回傳其 id；
             // 找不到（落在子清單最前面）→ prevId 為 null，由 dropReschedule() 改用該時段開始時刻。拖進未指定時間 → clear。
             computeDropAnchor(draggingEl) {
@@ -6757,6 +6780,7 @@ function reply(obj) {
             dropReschedule(task, oldDate, oldTime, { prevId = null, nextId = null, fallback = null } = {}) {
                 if (isGcalTask(task)) { this.showNotification(GCAL_LOCK_MSG); return { newTime: task.time || null, shifted: 0 }; }
                 const dur = getTaskPlannedMinutes(task);
+                const { today, nowMin } = this._nowSlot();
                 const shifts = new Map();   // id → 新分鐘數
                 const eff = t => shifts.has(t.id) ? shifts.get(t.id) : timeToMinutes(t.time);
                 const dayTasks = date => this.tasks
@@ -6768,7 +6792,8 @@ function reply(obj) {
                         const t = eff(n);
                         if (t > cur || isGcalTask(n)) break;   // 有空檔，或遇到日曆活動（時間固定）：連續中斷
                         cur = t + getTaskPlannedMinutes(n);
-                        shifts.set(n.id, Math.max(0, t - dur));
+                        // v8.4.2：今天的任務往前補位最多補到現在，不會被拉到過去
+                        shifts.set(n.id, Math.max(0, oldDate === today ? Math.min(t, nowMin) : 0, t - dur));
                     }
                 }
                 const prev = prevId && this.getTaskById(prevId);
@@ -6777,6 +6802,13 @@ function reply(obj) {
                 if (prev && prev.time) newMin = eff(prev) + getTaskPlannedMinutes(prev);
                 else if (next && next.time) newMin = Math.max(0, eff(next) - dur);
                 else newMin = timeToMinutes(fallback);
+                // v8.4.2：只能重新安排到未來；落點早於現在（或在過去的日期）→ 預定時刻改成現在
+                let clamped = false;
+                if (newMin !== null && task.date && (task.date < today || (task.date === today && newMin < nowMin))) {
+                    if (task.date !== today) this.updateTask(task.id, { date: today });
+                    newMin = nowMin;
+                    clamped = true;
+                }
                 if (newMin !== null && task.date) {
                     let cur = newMin + dur;
                     for (const n of dayTasks(task.date).filter(t => eff(t) >= newMin).sort((a, b) => eff(a) - eff(b))) {
@@ -6794,7 +6826,8 @@ function reply(obj) {
                     if (t && t.time !== v) { this.updateTask(id, { time: v }); shifted++; }
                 });
                 if (shifted) this.showNotification(`⏱️ 已連動調整 ${shifted} 項任務時間`);
-                return { newTime, shifted };
+                if (clamped) this.showNotification(FUTURE_ONLY_MSG);
+                return { newTime, shifted, clamped };
             }
 
             // 拖曳後連動調整時間（v6.5.2）：「連續」＝前一張結束時刻（time＋預計分鐘）等於下一張開始時刻。
@@ -6803,6 +6836,7 @@ function reply(obj) {
             reflowOnMove(task, oldDate, oldTime, newTime) {
                 const dur = getTaskPlannedMinutes(task);
                 if (dur <= 0) return 0;
+                const { today, nowMin } = this._nowSlot();
                 const shifts = new Map();   // id → 新分鐘數
                 const dayTasks = date => this.tasks
                     .filter(t => t.id !== task.id && t.date === date && t.time && !isSubtask(t) && !t.compressed);
@@ -6816,7 +6850,9 @@ function reply(obj) {
                         if (t < cur) continue;        // 重疊：不處理
                         if (t > cur || isGcalTask(n)) break;   // 有空檔，或遇到日曆活動（時間固定）：連續中斷
                         cur = t + getTaskPlannedMinutes(n);
-                        shifts.set(n.id, Math.max(0, t + delta));
+                        // v8.4.2：今天的任務往前補位最多補到現在
+                        const floor = delta < 0 && date === today ? Math.min(t, nowMin) : 0;
+                        shifts.set(n.id, Math.max(0, floor, t + delta));
                     }
                 };
                 const oldMin = timeToMinutes(oldTime);
@@ -6909,7 +6945,7 @@ function reply(obj) {
             }
 
             // 套用某個日曆在 [from, to] 期間的活動：新增／更新／刪除對應任務。回傳 { added, updated, removed }
-            gcalApply(calendarId, events, from, to, cfg) {
+            gcalApply(calendarId, events, from, to, cfg, calColor = '') {
                 const res = { added: 0, updated: 0, removed: 0 };
                 const seen = new Set();
                 const category = CATEGORY_META[cfg.category] ? cfg.category : Object.keys(CATEGORY_META)[0];
@@ -6919,7 +6955,7 @@ function reply(obj) {
                     seen.add(id);
                     const fields = gcalEventToFields(ev);
                     if (!fields.date) continue;
-                    const meta = { calendarId, eventId: ev.id, updated: ev.updated || '', link: ev.htmlLink || '' };
+                    const meta = { calendarId, eventId: ev.id, updated: ev.updated || '', link: ev.htmlLink || '', color: gcalColor(ev, calColor) };
                     const task = this.tasks.find(t => t.id === id);
                     if (!task) {
                         // v8.0.4 起日曆活動不能在 TDM 刪除：舊版留下的刪除標記一律作廢，活動照常匯入
@@ -6937,7 +6973,7 @@ function reply(obj) {
                         // 已完成的任務只更新名稱與說明，不動日期與時間統計
                         const upd = task.completed ? { title: fields.title, description: fields.description } : fields;
                         const diverged = Object.keys(upd).some(k => (task[k] ?? null) !== (upd[k] ?? null));
-                        if (!task.gcal || task.gcal.updated !== meta.updated || diverged) {
+                        if (!task.gcal || task.gcal.updated !== meta.updated || (task.gcal.color || '') !== meta.color || diverged) {
                             Object.assign(task, upd, { gcal: meta });
                             res.updated++;
                         }
@@ -6987,6 +7023,16 @@ function reply(obj) {
                 });
             }
 
+            // 日曆本身的顏色（calendarList）；拿不到就回傳空字串，卡片維持原本的側邊顏色
+            async _gcalFetchCalColor(token, calendarId) {
+                try {
+                    const res = await fetch(`https://www.googleapis.com/calendar/v3/users/me/calendarList/${encodeURIComponent(calendarId)}`, { headers: { Authorization: `Bearer ${token}` } });
+                    if (!res.ok) return '';
+                    const data = await res.json();
+                    return data.backgroundColor || '';
+                } catch (_) { return ''; }
+            }
+
             async _gcalFetchEvents(token, calendarId, timeMin, timeMax) {
                 const items = [];
                 let pageToken = '';
@@ -7027,7 +7073,8 @@ function reply(obj) {
                     const total = { added: 0, updated: 0, removed: 0 };
                     for (const cal of this._gcalCalendars(cfg)) {
                         const events = await this._gcalFetchEvents(token, cal, timeMin, timeMax);
-                        const r = this.gcalApply(cal, events, from, to, cfg);
+                        const calColor = await this._gcalFetchCalColor(token, cal);
+                        const r = this.gcalApply(cal, events, from, to, cfg, calColor);
                         total.added += r.added; total.updated += r.updated; total.removed += r.removed;
                     }
                     this.gcalSaveConfig({ ...this.gcalConfig(), lastSync: Date.now() });
@@ -7620,12 +7667,17 @@ function reply(obj) {
                 if (isGcalTask(task) && task.date !== date) this.showNotification(GCAL_LOCK_MSG);
                 else if (task.date !== date) {
                     const oldDate = task.date, oldTime = task.time || null;
-                    this.updateTask(id, { date });
+                    // v8.4.2：只能重新安排到未來；拖到過去的日期、或拖到今天但時刻已過 → 今天、預定時刻＝現在
+                    const { today, nowMin } = this._nowSlot();
+                    const tMin = timeToMinutes(task.time);
+                    const clamped = date < today || (date === today && tMin !== null && tMin < nowMin);
+                    const upd = clamped ? { date: today, time: minutesToTime(nowMin) } : { date };
+                    this.updateTask(id, upd);
                     this.reflowOnMove(task, oldDate, oldTime, task.time || null);
                     if (task.groupId && getRecurMode(task) === 'auto') this.updateGroupTaskDates(task.groupId, task.id);
                     else if (!task.groupId) this.recomputeRecurringUntil(task);
                     this.saveToStorage();
-                    this.showNotification(`📅 已移到 ${date}`);
+                    this.showNotification(clamped ? FUTURE_ONLY_MSG : `📅 已移到 ${date}`);
                 }
                 this.updateUI();
             }
@@ -7649,7 +7701,7 @@ function reply(obj) {
                 }
                 if (res.newTime !== oldTime || res.shifted) {
                     this.saveToStorage();
-                    if (res.newTime !== oldTime) this.showNotification(res.newTime ? `🕐 時刻改為 ${res.newTime}` : '🕐 已清除時刻');
+                    if (res.newTime !== oldTime && !res.clamped) this.showNotification(res.newTime ? `🕐 時刻改為 ${res.newTime}` : '🕐 已清除時刻');
                 }
                 this.updateUI();
             }

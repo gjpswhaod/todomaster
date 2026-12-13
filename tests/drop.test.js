@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { loadApp, makeApp } = require('./load-app');
 
 const lib = loadApp();
-const D = '2026-12-01';
+const D = '2099-12-01';   // v8.4.2 起不能排到過去，測試用未來日期
 const t = (id, time, est = '30min') => ({ id, title: id, date: D, time, estimatedTime: est, blocks: 2, category: 'career', tags: [], completed: false });
 const times = app => Object.fromEntries(app.tasks.map(x => [x.id, x.time]));
 
