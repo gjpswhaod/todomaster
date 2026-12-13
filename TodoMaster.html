@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.4.2 -任務管理工具</title>
+    <title>TodoMaster v8.4.3 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -503,6 +503,9 @@
         .task-item.cat-tint { background-color: color-mix(in srgb, var(--cat-color) 8%, var(--bg-secondary)); }
         .form-group .form-tag-picker .tag-item { margin-bottom: 0; font-weight: normal; user-select: none; }
         .task-item.cat-tint:hover { background-color: color-mix(in srgb, var(--cat-color) 13%, var(--bg-secondary)); }
+        /* v8.4.3：Google 日曆活動卡片底色一律黑色（不套分類顏色），側邊色條＝日曆顏色 */
+        .task-item.gcal-card { background-color: #000; }
+        .task-item.gcal-card:hover { background-color: #161616; }
 
         /* 現在執行中（v7.0.0） */
         .task-item.running {
@@ -1523,7 +1526,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.4.2';
+        const APP_VERSION = 'v8.4.3';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -6417,8 +6420,12 @@ function reply(obj) {
 
                 li.dataset.taskId = task.id;
                 // v8.3.0：卡片底色＝分類顏色（與時鐘視圖相同，透明度較低）；分類／標籤／預計時間不再顯示在卡片上
-                li.classList.add('cat-tint');
-                li.style.setProperty('--cat-color', this._taskColor(task));
+                // v8.4.3：Google 日曆活動卡片底色改黑色，只有非日曆任務用分類顏色
+                if (isGcalTask(task)) li.classList.add('gcal-card');
+                else {
+                    li.classList.add('cat-tint');
+                    li.style.setProperty('--cat-color', this._taskColor(task));
+                }
                 // v8.4.2：日曆活動的側邊顏色＝日曆上設定的顏色
                 if (isGcalTask(task) && /^#[0-9a-f]{6}$/i.test(task.gcal.color || '')) li.style.borderLeftColor = task.gcal.color;
 
@@ -7344,6 +7351,12 @@ function reply(obj) {
                 return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#94a3b8';
             }
 
+            // v8.4.3：時鐘視圖顏色——Google 日曆活動用日曆上設定的顏色（task.gcal.color），其他任務用分類顏色
+            _clockColor(task) {
+                if (isGcalTask(task) && /^#[0-9a-f]{6}$/i.test(task.gcal.color || '')) return task.gcal.color;
+                return this._taskColor(task);
+            }
+
             // --- 時鐘視圖：上午／下午兩個 12 小時鐘面，任務依時刻與預計時間畫成扇形，指針＝現在 ---
             renderClockView(box) {
                 const now = new Date();
@@ -7405,7 +7418,7 @@ function reply(obj) {
                         if (m1 <= m0) return;
                         const r1 = R - 2 - s.lane * band, r0 = Math.max(30, r1 - band + 2);
                         const title = `${s.t.time}${s.dur ? `–${minutesToTime(s.t.time ? s.start + s.dur : 0)}` : ''} ${s.t.title}${s.t.completed ? '（已完成）' : ''}`;
-                        svg += `<path d="${arc(m0, m1, r0, r1)}" fill="${this._taskColor(s.t)}" class="clock-seg${s.t.completed ? ' done' : ''}" data-id="${escapeHtml(s.t.id)}"><title>${escapeHtml(title)}</title></path>`;
+                        svg += `<path d="${arc(m0, m1, r0, r1)}" fill="${this._clockColor(s.t)}" class="clock-seg${s.t.completed ? ' done' : ''}" data-id="${escapeHtml(s.t.id)}"><title>${escapeHtml(title)}</title></path>`;
                     });
                     // 刻度與數字
                     for (let h = 0; h < 12; h++) {
