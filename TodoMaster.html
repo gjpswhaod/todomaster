@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.5.1 -任務管理工具</title>
+    <title>TodoMaster v8.5.2 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -504,11 +504,9 @@
         .form-group .form-tag-picker .tag-item { margin-bottom: 0; font-weight: normal; user-select: none; }
         .task-item.cat-tint:hover { background-color: color-mix(in srgb, var(--cat-color) 13%, var(--bg-secondary)); }
         /* v8.4.3：Google 日曆活動卡片底色一律黑色（不套分類顏色），側邊色條＝日曆顏色 */
-        /* v8.5.1：日曆活動卡片整塊用日曆顏色（沒有顏色時維持黑色）；淺色底改深色字 */
-        .task-item.gcal-card { background-color: var(--gcal-color, #000); }
-        .task-item.gcal-card:hover { background-color: color-mix(in srgb, var(--gcal-color, #000) 88%, #fff); }
-        .task-item.gcal-card.gcal-dark { --text-secondary: rgba(255, 255, 255, 0.82); }
-        .task-item.gcal-card.gcal-light { --text-primary: #111; --text-secondary: rgba(0, 0, 0, 0.68); }
+        /* v8.5.2：日曆活動有顏色時用 cat-tint（和一般任務同樣的淡化程度，顏色＝日曆顏色）；沒有顏色時黑色 */
+        .task-item.gcal-card { background-color: #000; }
+        .task-item.gcal-card:hover { background-color: #161616; }
 
         /* 現在執行中（v7.0.0） */
         .task-item.running {
@@ -1535,7 +1533,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.5.1';
+        const APP_VERSION = 'v8.5.2';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -6647,14 +6645,13 @@ function reply(obj) {
 
                 li.dataset.taskId = task.id;
                 // v8.3.0：卡片底色＝分類顏色（與時鐘視圖相同，透明度較低）；分類／標籤／預計時間不再顯示在卡片上
-                // v8.4.3：Google 日曆活動卡片不用分類顏色；v8.5.1：整塊改用日曆顏色（沒有顏色時黑色）
+                // v8.4.3：Google 日曆活動卡片不用分類顏色；v8.5.2：底色＝日曆顏色，淡化程度和一般任務相同（沒有顏色時黑色）
                 if (isGcalTask(task)) {
-                    li.classList.add('gcal-card');
                     const gc = gcalCardColors(task.gcal.color);
                     if (gc) {
-                        li.style.setProperty('--gcal-color', gc.color);
-                        li.classList.add(gc.light ? 'gcal-light' : 'gcal-dark');
-                    }
+                        li.classList.add('cat-tint');
+                        li.style.setProperty('--cat-color', gc.color);
+                    } else li.classList.add('gcal-card');
                 } else {
                     li.classList.add('cat-tint');
                     li.style.setProperty('--cat-color', this._taskColor(task));
