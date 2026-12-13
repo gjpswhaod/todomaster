@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.5.2 -任務管理工具</title>
+    <title>TodoMaster v8.5.3 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1533,7 +1533,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.5.2';
+        const APP_VERSION = 'v8.5.3';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -5415,11 +5415,7 @@ function reply(obj) {
                 if (isSubtask(t)) return this.openSubtaskTimeModal(t.id, { finishAll: all });
                 const done = t.completedBlocks || 0;
                 if (t.blocks && t.blocks > 1 && done < t.blocks) return this.openBlockTimeModal(t.id, done, done + 1, { finishAll: all });
-                const originalState = { completed: t.completed, completedBlocks: t.completedBlocks, completedAt: t.completedAt, completedDate: t.completedDate };
-                this.updateTask(t.id, this.buildCompletionUpdates(t));
-                this.updateUI();
-                if (t.estimatedTime === 'non-continuous') { this.completeNonContinuousTask(t.id); this.checkSleepLock(true); return; }
-                this.openCompleteTimeModal(t.id, null, originalState);
+                if (this.beginCompleteTask(t.id) === 'done') this.checkSleepLock(true);
             }
             // 還沒完成幾段：有子任務＝未完成子任務數；多 blocks＝剩下的 block 數；其他＝1
             _remainingSegments(t) {
@@ -6750,24 +6746,9 @@ function reply(obj) {
                     if (checkbox.checked && !task.completed && this.sleepBlocks(task.id)) { checkbox.checked = false; return; }   // v8.2.3
 
                     if (checkbox.checked && !task.completed && !task.actualTime) {
-                        // 完成任務但未設置實際時間，詢問用戶
-                        // 保存原始狀態，供使用者取消時恢復
-                        const originalState = {
-                            completed: task.completed,
-                            completedBlocks: task.completedBlocks,
-                            completedAt: task.completedAt,
-                            completedDate: task.completedDate
-                        };
-                        // 如果有 blocks，先完成所有剩餘的 blocks
-                        this.updateTask(task.id, this.buildCompletionUpdates(task));
-                        this.updateUI();  // ✅ 重新渲染任務列表，使任務立即變為半透明
-
-                        if (task.estimatedTime === 'non-continuous') {
-                            this.completeNonContinuousTask(task.id);
-                            return;
-                        }
-
-                        this.openCompleteTimeModal(task.id, checkbox, originalState);
+                        // 完成任務但未設置實際時間，詢問用戶（v8.5.3：按確認才真正完成，見 beginCompleteTask）
+                        li.classList.add('completed');   // 只改畫面，讓卡片立即變半透明；資料不動
+                        this.beginCompleteTask(task.id, checkbox);
                     } else if (checkbox.checked) {
                         // 已設置時間或已完成過，直接更新
                         this.updateTask(task.id, this.buildCompletionUpdates(task));
@@ -8966,6 +8947,20 @@ function reply(obj) {
                 }
             }
 
+            // v8.5.3：開始完成一個還沒記用時的任務。非連續任務直接完成；其他先跳出用時視窗，按「確認／使用預計時間」才寫入
+            // （以前先存成已完成再問用時：視窗沒按確認就關掉或離開 App，任務會停在已完成，卻沒有用時、也沒建立迴圈的下一次）
+            beginCompleteTask(taskId, checkbox = null) {
+                const task = this.getTaskById(taskId);
+                if (!task) return null;
+                if (task.estimatedTime === 'non-continuous') {
+                    this.updateTask(taskId, this.buildCompletionUpdates(task));
+                    this.completeNonContinuousTask(taskId);
+                    return 'done';
+                }
+                this.openCompleteTimeModal(taskId, checkbox, null);
+                return 'asked';
+            }
+
             openCompleteTimeModal(taskId, checkbox, originalState) {
                 const task = this.getTaskById(taskId);
                 if (!task) return;
@@ -9029,6 +9024,7 @@ function reply(obj) {
                 const timeBalance = this.calcTimeBalance(task, actualTime);
 
                 const updates = {
+                    ...(task ? this.buildCompletionUpdates(task) : {}),   // v8.5.3：剩下的 blocks 也在這時才一併完成
                     completed: true,
                     actualTime,
                     timeBalance
