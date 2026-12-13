@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.4.3 -任務管理工具</title>
+    <title>TodoMaster v8.5.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1526,7 +1526,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.4.3';
+        const APP_VERSION = 'v8.5.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2363,6 +2363,13 @@ function reply(obj) {
                 <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 14px;" id="digestSetupBtn">
                     📝 摘要輸出到 Obsidian
                 </button>
+                <div class="cloud-status" id="settingsSyncStatus">🔑 設定同步：未開啟</div>
+                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px; display: none;" id="settingsSyncNowBtn">
+                    🔄 立即同步設定
+                </button>
+                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 14px;" id="settingsSyncSetupBtn">
+                    🔑 設定同步（Google 帳號）
+                </button>
                 <div class="sidebar-section-title">備份檔</div>
                 <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px;" id="exportFileBtn">
                     💾 匯出備份檔…
@@ -2713,7 +2720,7 @@ function reply(obj) {
                 </div>
             </form>
             <div class="sync-link-box" id="syncLinkBox" style="display: none;">
-                <div class="sync-help" style="margin-bottom: 8px;">
+                <div class="sync-help" style="margin-bottom: 8px;" id="syncLinkHelp">
                     <strong>新裝置設定連結</strong>：在另一台裝置（例如手機）開啟此連結，就會自動帶入上面的設定。
                     連結<strong>含有 Token</strong>，請只傳給自己，用完就刪除。
                 </div>
@@ -2731,7 +2738,7 @@ function reply(obj) {
             <div class="modal-header">📅 連動 Google 日曆</div>
             <div class="sync-help">
                 把 Google 日曆的活動同步成任務（<strong>單向</strong>）：日曆新增／修改／刪除活動會反映到 TodoMaster；在 TodoMaster 裡的修改<strong>不會</strong>改到日曆。
-                只要求<strong>唯讀</strong>權限；設定與授權只存在這台裝置，匯入的任務會照常隨雲端同步到其他裝置。
+                只要求<strong>唯讀</strong>權限；設定存在這台裝置（開啟「🔑 設定同步」後會自動帶到其他裝置），授權每台裝置各自一次；匯入的任務會照常隨雲端同步到其他裝置。
             </div>
             <details class="sync-help" style="margin-top: 8px;">
                 <summary style="cursor: pointer;"><strong>第一次使用：建立 OAuth 用戶端 ID（約 5 分鐘）</strong></summary>
@@ -2781,13 +2788,57 @@ function reply(obj) {
         </div>
     </div>
 
+    <!-- 🔑 設定同步（v8.5.0）：用 Google 帳號把各項設定帶到每台裝置 -->
+    <div class="modal" id="settingsSyncModal">
+        <div class="modal-content" style="max-width: 540px;">
+            <div class="modal-header">🔑 設定同步（Google 帳號）</div>
+            <div class="sync-help">
+                把<strong>雲端同步（GitHub Token）、AI 金鑰、Google 日曆設定、Obsidian 摘要網址與金鑰</strong>存到你 Google 雲端硬碟的「應用程式資料夾」：只有 TodoMaster 讀得到，雲端硬碟畫面上看不到，也<strong>不會放進 GitHub</strong>。
+                新裝置只要開「新裝置設定連結」、用 Google 登入一次，全部設定自動套用。
+            </div>
+            <details class="sync-help" style="margin-top: 8px;">
+                <summary style="cursor: pointer;"><strong>第一次使用：在 Google Cloud 開權限（約 3 分鐘，只做一次）</strong></summary>
+                <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
+                    <li>先完成「📅 連動 Google 日曆」的 OAuth 用戶端 ID（設定同步用同一個）</li>
+                    <li>到 console.cloud.google.com，選日曆用的<strong>同一個專案</strong></li>
+                    <li>「API 和服務 → 程式庫」搜尋並<strong>啟用 Google Drive API</strong></li>
+                    <li>「OAuth 同意畫面 → 資料存取（或「範圍」）→ 新增或移除範圍」，在「手動新增範圍」貼上 <code>https://www.googleapis.com/auth/drive.appdata</code>，加入後儲存（App 維持「測試中」、自己在測試使用者裡即可，不用送審）</li>
+                    <li>回到這裡按「用 Google 登入並同步」，授權畫面若有勾選框，記得勾選允許 TodoMaster 存取自己的設定資料</li>
+                </ol>
+            </details>
+            <form id="settingsSyncForm" autocomplete="off" style="margin-top: 12px;">
+                <div class="form-group">
+                    <label for="settingsClientId">OAuth 用戶端 ID（和 Google 日曆同一個）</label>
+                    <input type="text" id="settingsClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off" required>
+                    <div class="sync-msg" id="settingsSyncMsg"></div>
+                </div>
+                <div class="sync-help" style="font-size: 0.78rem;">
+                    同一項設定兩台都改過時，以較晚同步的那台為準。在某台裝置「清除／中斷／停止」只影響那台，不會刪掉雲端的設定。
+                    Google 授權約 1 小時有效；過期後改了設定，會等你按「立即同步設定」（或下次授權日曆）時再上傳。
+                </div>
+                <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
+                    <button type="button" class="btn btn-secondary" id="settingsSyncOffBtn" style="display: none; margin-right: auto;">關閉設定同步</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('settingsSyncModal')">關閉</button>
+                    <button type="submit" class="btn btn-primary" id="settingsSyncSaveBtn">用 Google 登入並同步</button>
+                </div>
+            </form>
+            <div class="sync-link-box" id="settingsLinkBox" style="display: none;">
+                <div class="sync-help" style="margin-bottom: 8px;">
+                    <strong>新裝置設定連結</strong>：只含 OAuth 用戶端 ID，<strong>沒有任何 Token 或金鑰</strong>。在新裝置開啟後按「用 Google 登入並同步」，雲端同步、AI、日曆、摘要設定全部自動帶入。
+                </div>
+                <textarea id="settingsLinkText" readonly></textarea>
+                <button type="button" class="btn btn-secondary" id="settingsCopyLinkBtn" style="margin-top: 8px;">📋 複製連結</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 📝 摘要輸出到 Obsidian（v8.4.0，單向：TDM → 雲端硬碟 .md） -->
     <div class="modal" id="digestModal">
         <div class="modal-content" style="max-width: 560px;">
             <div class="modal-header">📝 摘要輸出到 Obsidian</div>
             <div class="sync-help">
                 把今天／明天排程、逾期、計畫 vs 實際、近七天統計與產出整理成 Markdown，寫進雲端硬碟的 <code>Obsidian/TodoMaster/TDM-摘要.md</code>（每次覆寫同一個檔）。
-                同步成功後自動更新，同一天最多每 20 分鐘一次；只寫出、不讀回。網址與金鑰只存在這台裝置，<strong>每台裝置要各自設定一次</strong>（不設定的裝置不會寫）。
+                同步成功後自動更新，同一天最多每 20 分鐘一次；只寫出、不讀回。網址與金鑰存在這台裝置；開啟「🔑 設定同步」後其他裝置會自動帶入，否則<strong>每台裝置要各自設定一次</strong>（不設定的裝置不會寫）。
             </div>
             <details class="sync-help" style="margin-top: 8px;">
                 <summary style="cursor: pointer;"><strong>第一次使用：建立 Google Apps Script（約 5 分鐘）</strong></summary>
@@ -2828,7 +2879,7 @@ function reply(obj) {
             <div id="aiKeySetup">
                 <div class="sync-help">
                     使用 <strong>Google Gemini API（免費版）</strong> 解析你的描述。請到 <strong>aistudio.google.com</strong> → Get API key 免費建立，不用綁信用卡。
-                    Key 只存在<strong>這台裝置</strong>，不會進雲端同步與備份檔。
+                    Key 存在<strong>這台裝置</strong>，不會進雲端同步（GitHub）與備份檔；開啟「🔑 設定同步」後會經你的 Google 帳號帶到其他裝置。
                     <br>⚠️ 免費版輸入的內容<strong>可能被 Google 用於改善產品</strong>，請勿輸入敏感資料。
                 </div>
                 <form id="aiKeyForm" autocomplete="off">
@@ -3688,6 +3739,132 @@ function reply(obj) {
         }
         // SYNC-CORE-END
 
+        // ===== 設定同步（v8.5.0）：用 Google 帳號把各裝置的設定存在雲端硬碟「應用程式資料夾」（appDataFolder）=====
+        // 只有這個 OAuth 用戶端讀得到（雲端硬碟畫面看不到、其他 App 讀不到），GitHub 資料 repo 裡不放任何金鑰。
+        // 同步的四項設定：sync（GitHub owner/repo/token）、ai（Gemini Key）、gcal（日曆設定，不含授權）、digest（摘要網址＋金鑰）
+        const DRIVE_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+        const DRIVE_API = 'https://www.googleapis.com/drive/v3';
+        const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+        const SETTINGS_SYNC_KEY = 'todoSettingsSync';   // 本機狀態 { enabled, base: {各項指紋}, fileId, lastSync, lastError }
+        const SETTINGS_FILE_NAME = 'tdm-settings.json';
+        const SETTINGS_SECTIONS = ['sync', 'ai', 'gcal', 'digest'];
+        const SETTINGS_SECTION_LABELS = { sync: '雲端同步', ai: 'AI 金鑰', gcal: 'Google 日曆', digest: 'Obsidian 摘要' };
+        const GCAL_CLIENT_ID_RE = /^[\w.-]+\.apps\.googleusercontent\.com$/;
+
+        // 讀出這台裝置目前的設定（只取要跨裝置的欄位；沒設定的項目為 null）
+        function collectDeviceSettings(ls) {
+            const read = k => { try { const v = ls.getItem(k); return v ? JSON.parse(v) : null; } catch (_) { return null; } };
+            const out = { sync: null, ai: null, gcal: null, digest: null };
+            const sc = read(SYNC_CFG_KEY);
+            if (sc && !sc.apiBase && SYNC_SAFE_NAME.test(sc.owner || '') && SYNC_SAFE_NAME.test(sc.repo || '') && typeof sc.token === 'string' && sc.token) {
+                out.sync = { owner: sc.owner, repo: sc.repo, token: sc.token };
+            }
+            let key = '';
+            try { key = ls.getItem(AI_KEY_STORAGE) || ''; } catch (_) { /* ignore */ }
+            if (key) out.ai = { key };
+            const g = read('todoGcalConfig');
+            if (g && g.enabled && GCAL_CLIENT_ID_RE.test(g.clientId || '')) {   // 只帶這台有在用的設定
+                out.gcal = {
+                    clientId: g.clientId, calendars: String(g.calendars || 'primary'), category: String(g.category || GCAL_DEFAULTS.category),
+                    pastDays: Number.isFinite(+g.pastDays) ? +g.pastDays : GCAL_DEFAULTS.pastDays,
+                    futureDays: Number.isFinite(+g.futureDays) ? +g.futureDays : GCAL_DEFAULTS.futureDays
+                };
+            }
+            const d = read(DIGEST_CFG_KEY);
+            if (d && d.enabled && typeof d.url === 'string' && d.url && typeof d.key === 'string' && d.key) out.digest = { url: d.url, key: d.key };
+            return out;
+        }
+        function settingsFp(v) { return v ? stableStringify(v) : ''; }
+
+        // 三向合併（本機、雲端、上次同步後雙方一致的指紋 base）。null（這台沒設定／清掉）不會蓋掉另一邊。
+        // 回傳 { merged, apply: 要套用到本機的項目, push: 是否要上傳 }
+        function mergeDeviceSettings(local, remote, base) {
+            base = base || {};
+            const merged = {}, apply = [];
+            let push = false;
+            for (const s of SETTINGS_SECTIONS) {
+                const L = (local && local[s]) || null, R = (remote && remote[s]) || null;
+                const lf = settingsFp(L), rf = settingsFp(R), b = base[s];
+                let pick;
+                if (!R) pick = L;
+                else if (!L || lf === rf) pick = R;
+                else if (b === undefined) pick = R;             // 這台第一次同步：以雲端為準
+                else if (lf !== b && rf === b) pick = L;        // 只有這台改過
+                else if (rf !== b && lf === b) pick = R;        // 只有別台改過
+                else pick = L;                                  // 兩邊都改過：這次同步的這台為準
+                merged[s] = pick;
+                if (pick && pick === R && rf !== lf) apply.push(s);
+                if (settingsFp(pick) !== rf) push = true;
+            }
+            return { merged, apply, push };
+        }
+
+        // 新裝置設定連結（#setup=…）：只帶 OAuth 用戶端 ID，不含任何 Token 或金鑰
+        function encodeSettingsLink(clientId) {
+            return utf8ToB64(JSON.stringify({ c: clientId })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+        function decodeSettingsLink(s) {
+            try {
+                let b64 = String(s).replace(/-/g, '+').replace(/_/g, '/');
+                b64 += '='.repeat((4 - (b64.length % 4)) % 4);
+                const o = JSON.parse(b64ToUtf8(b64));
+                if (o && GCAL_CLIENT_ID_RE.test(o.c || '')) return o.c;
+            } catch (_) { /* 無效連結 */ }
+            return null;
+        }
+
+        // 雲端硬碟 appDataFolder 的讀寫（Drive API v3）
+        class DriveAppData {
+            constructor(token, fetchFn) {
+                this.token = token;
+                this._fetch = fetchFn || ((...a) => fetch(...a));
+            }
+            async _req(url, opts = {}) {
+                let res;
+                try {
+                    res = await this._fetch(url, { ...opts, headers: { Authorization: `Bearer ${this.token}`, ...(opts.headers || {}) } });
+                } catch (_) {
+                    throw Object.assign(new Error('無法連線到 Google 雲端硬碟（請確認已連網）'), { offline: true });
+                }
+                if (res.ok) return res;
+                let detail = '';
+                try { detail = await res.text(); } catch (_) { /* ignore */ }
+                if (res.status === 401) throw Object.assign(new Error('Google 授權已過期，請按「立即同步設定」重新登入'), { expired: true, status: 401 });
+                if (res.status === 403 && /accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(detail)) {
+                    throw Object.assign(new Error('請先在 Google Cloud 專案啟用「Google Drive API」（見設定步驟），啟用後等幾分鐘再試'), { status: 403 });
+                }
+                if (res.status === 403 && /insufficient|scope/i.test(detail)) {
+                    throw Object.assign(new Error('這次的 Google 授權沒有包含設定同步權限：請按「立即同步設定」重新登入並允許'), { scope: true, status: 403 });
+                }
+                throw Object.assign(new Error(`Google 雲端硬碟回應錯誤（${res.status}）`), { status: res.status });
+            }
+            async find() {
+                const q = new URLSearchParams({ spaces: 'appDataFolder', q: `name='${SETTINGS_FILE_NAME}' and trashed=false`, fields: 'files(id,modifiedTime)', pageSize: '10' });
+                const data = await (await this._req(`${DRIVE_API}/files?${q}`)).json();
+                return (data && data.files && data.files[0] && data.files[0].id) || null;
+            }
+            async read(id) {
+                const text = await (await this._req(`${DRIVE_API}/files/${encodeURIComponent(id)}?alt=media`)).text();
+                try { return JSON.parse(text); } catch (_) { return null; }
+            }
+            async create(doc) {
+                const boundary = 'tdm' + Math.random().toString(36).slice(2);
+                const meta = { name: SETTINGS_FILE_NAME, parents: ['appDataFolder'], mimeType: 'application/json' };
+                const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`
+                    + `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(doc)}\r\n--${boundary}--`;
+                const res = await this._req(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id`, {
+                    method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body
+                });
+                return (await res.json()).id;
+            }
+            async update(id, doc) {
+                await this._req(`${DRIVE_UPLOAD}/files/${encodeURIComponent(id)}?uploadType=media&fields=id`, {
+                    method: 'PATCH', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(doc)
+                });
+                return id;
+            }
+        }
+
         // ===== 傳輸層：GitHub Contents API =====
         // 樂觀並發：PUT 需帶目前檔案的 blob sha，過期回 409（缺 sha 回 422）→ 上層重新拉取、合併、重試。
         class GitHubTransport {
@@ -4263,6 +4440,7 @@ function reply(obj) {
                     this._autoCompressQuiet();   // 完成超過 3 天的任務自動壓縮（v8.0.1）
                     this.setupGcalListeners();
                     try { this.setupDigestListeners(); } catch (e) { console.error('摘要輸出初始化失敗', e); }
+                    try { this.setupSettingsSyncListeners(); } catch (e) { console.error('設定同步初始化失敗', e); }
                     this.setupSleepListeners();
                     this.updateDate();
                     setInterval(() => this.updateDate(), 60000);
@@ -7014,13 +7192,16 @@ function reply(obj) {
                 if (!cfg.clientId) throw new Error('請先填入 OAuth 用戶端 ID');
                 if (location.protocol === 'file:') throw new Error('Google 授權不支援直接開啟的檔案（file://），請改用 GitHub Pages 網址開啟');
                 await this._loadGis();
+                // v8.5.0：開啟設定同步時，同一次授權順便要「只能存取 TodoMaster 自己的設定資料夾」的權限
+                const wantDrive = this.settingsSyncMeta().enabled;
                 return new Promise((resolve, reject) => {
                     const client = google.accounts.oauth2.initTokenClient({
                         client_id: cfg.clientId,
-                        scope: GCAL_SCOPE,
+                        scope: wantDrive ? `${GCAL_SCOPE} ${DRIVE_APPDATA_SCOPE}` : GCAL_SCOPE,
                         callback: r => {
                             if (r && r.access_token) {
-                                try { localStorage.setItem('todoGcalToken', JSON.stringify({ token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 })); } catch (_) {}
+                                try { localStorage.setItem('todoGcalToken', JSON.stringify({ token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000, scope: r.scope || '' })); } catch (_) {}
+                                if (wantDrive) setTimeout(() => this.settingsSync().catch(() => {}), 0);   // 授權日曆時順便同步設定（設定同步進行中會自動略過）
                                 resolve(r.access_token);
                             } else reject(new Error((r && (r.error_description || r.error)) || '授權失敗'));
                         },
@@ -7158,12 +7339,13 @@ function reply(obj) {
                     const prev = this.gcalConfig();
                     if (prev.clientId && prev.clientId !== clientId) localStorage.removeItem('todoGcalToken');
                     this.gcalSaveConfig({
-                        ...prev, clientId, enabled: true,
+                        ...prev, clientId, enabled: true, userDisabled: false,
                         calendars: $('gcalCalendars').value.trim() || 'primary',
                         category: $('gcalCategory').value,
                         pastDays: Math.min(365, Math.max(0, parseInt($('gcalPastDays').value) || 0)),
                         futureDays: Math.min(365, Math.max(1, parseInt($('gcalFutureDays').value) || 60))
                     });
+                    this.settingsChanged();
                     msg.textContent = '授權與同步中…';
                     msg.className = 'sync-msg';
                     if (await syncAndReport()) closeModal('gcalModal');
@@ -7174,7 +7356,7 @@ function reply(obj) {
                     const tok = this._gcalToken();
                     try { if (tok && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(tok, () => {}); } catch (_) {}
                     localStorage.removeItem('todoGcalToken');
-                    this.gcalSaveConfig({ ...this.gcalConfig(), enabled: false });
+                    this.gcalSaveConfig({ ...this.gcalConfig(), enabled: false, userDisabled: true });   // 只停這台；設定同步不會再自動打開
                     closeModal('gcalModal');
                     this.renderGcalStatus();
                     this.showNotification('已中斷 Google 日曆連動');
@@ -7188,13 +7370,243 @@ function reply(obj) {
                 auto();
             }
 
+            // ===== 設定同步（v8.5.0）：Google 帳號 → 雲端硬碟 appDataFolder 的 tdm-settings.json =====
+            settingsSyncMeta() {
+                const m = lsReadJson(SETTINGS_SYNC_KEY, {}) || {};
+                return {
+                    enabled: !!m.enabled, base: m.base && typeof m.base === 'object' ? m.base : {}, fileId: typeof m.fileId === 'string' ? m.fileId : '',
+                    lastSync: Number(m.lastSync) || 0, lastError: m.lastError || ''
+                };
+            }
+            settingsSyncSaveMeta(m) {
+                try { localStorage.setItem(SETTINGS_SYNC_KEY, JSON.stringify(m)); } catch (_) { /* ignore */ }
+            }
+            // 有效、且包含 drive.appdata 權限的 Google 授權
+            _driveToken() {
+                const t = lsReadJson('todoGcalToken', null);
+                return t && t.token && t.exp > Date.now() + 60000 && String(t.scope || '').split(/\s+/).includes(DRIVE_APPDATA_SCOPE) ? t.token : null;
+            }
+            _driveClient(token) { return new DriveAppData(token); }
+            // 本機有尚未上傳的設定變更
+            _settingsPendingLocal() {
+                const m = this.settingsSyncMeta();
+                const local = collectDeviceSettings(localStorage);
+                return SETTINGS_SECTIONS.some(s => local[s] && settingsFp(local[s]) !== m.base[s]);
+            }
+            // 這台的設定存檔後呼叫：授權有效就稍後自動上傳，否則顯示「有變更待上傳」
+            settingsChanged() {
+                if (!this.settingsSyncMeta().enabled) return;
+                clearTimeout(this._settingsTimer);
+                this._settingsTimer = setTimeout(() => this.settingsSync().catch(() => {}), 1500);
+                this.renderSettingsSyncStatus();
+            }
+
+            // interactive：使用者按按鈕觸發，可跳 Google 登入視窗；自動同步只在授權有效時進行
+            async settingsSync({ interactive = false } = {}) {
+                if (!this.settingsSyncMeta().enabled) return null;
+                if (this._settingsBusy) return null;
+                this._settingsBusy = true;
+                this._settingsMsg = '⏳ 同步設定中…';
+                this.renderSettingsSyncStatus();
+                try {
+                    let token = this._driveToken();
+                    if (!token) {
+                        if (!interactive) { this._settingsMsg = ''; return null; }
+                        await this.gcalAuthorize();
+                        token = this._driveToken();
+                        if (!token) throw new Error('Google 沒有給設定同步權限：登入時請允許 TodoMaster 存取自己的設定資料（若沒有這個選項，請先完成設定步驟）');
+                    }
+                    const drive = this._driveClient(token);
+                    const meta = this.settingsSyncMeta();
+                    let fileId = meta.fileId, doc = null;
+                    if (fileId) {
+                        try { doc = await drive.read(fileId); }
+                        catch (e) { if (e && e.status === 404) fileId = ''; else throw e; }
+                    }
+                    if (!fileId) {
+                        fileId = (await drive.find()) || '';
+                        if (fileId) doc = await drive.read(fileId);
+                    }
+                    const remote = doc && doc.settings && typeof doc.settings === 'object' ? doc.settings : null;
+                    const local = collectDeviceSettings(localStorage);
+                    const r = mergeDeviceSettings(local, remote, meta.base);
+                    const failed = await this._applyDeviceSettings(r.merged, r.apply);
+                    if (r.push) {
+                        const out = { app: 'TodoMaster', v: 1, updatedAt: Date.now(), device: this.deviceId || '', settings: r.merged };
+                        if (fileId) await drive.update(fileId, out);
+                        else fileId = await drive.create(out);
+                    }
+                    // 套用失敗的項目：base 記本機現況 → 下次同步會再套用一次（不會把本機舊值當成新修改上傳）
+                    const base = {};
+                    SETTINGS_SECTIONS.forEach(s => { base[s] = settingsFp(failed.includes(s) ? local[s] : r.merged[s]); });
+                    const lastError = failed.length ? `${failed.map(s => SETTINGS_SECTION_LABELS[s]).join('、')}套用失敗，下次同步再試` : '';
+                    this.settingsSyncSaveMeta({ ...this.settingsSyncMeta(), fileId, base, lastSync: Date.now(), lastError });
+                    this._settingsMsg = '';
+                    return { applied: r.apply.filter(s => !failed.includes(s)), pushed: r.push, failed };
+                } catch (e) {
+                    if (e && e.expired) localStorage.removeItem('todoGcalToken');
+                    const msg = e && e.message ? e.message : String(e);
+                    this.settingsSyncSaveMeta({ ...this.settingsSyncMeta(), lastError: msg });
+                    this._settingsMsg = '';
+                    throw e;
+                } finally {
+                    this._settingsBusy = false;
+                    this.renderSettingsSyncStatus();
+                }
+            }
+
+            // 把雲端的設定寫進這台裝置；回傳套用失敗的項目
+            async _applyDeviceSettings(s, sections) {
+                const failed = [];
+                for (const k of sections) {
+                    const v = s[k];
+                    if (!v) continue;
+                    try {
+                        if (k === 'ai') {
+                            localStorage.setItem(AI_KEY_STORAGE, v.key);
+                        } else if (k === 'gcal') {
+                            const prev = this.gcalConfig();
+                            this.gcalSaveConfig({
+                                ...prev, clientId: v.clientId, calendars: v.calendars, category: v.category,
+                                pastDays: v.pastDays, futureDays: v.futureDays, enabled: !prev.userDisabled
+                            });
+                        } else if (k === 'digest') {
+                            const prev = this.digestConfig();
+                            this.digestSaveConfig({ ...prev, url: v.url, key: v.key, enabled: !prev.userDisabled, lastError: '' });
+                        } else if (k === 'sync') {
+                            const c = this.cloud;
+                            if (!c) throw new Error('雲端同步尚未初始化');
+                            if (c.configured && (c.cfg.owner !== v.owner || c.cfg.repo !== v.repo)
+                                && !confirm(`設定同步要把這台裝置的雲端同步改成 ${v.owner}/${v.repo}（目前是 ${c.cfg.owner}/${c.cfg.repo}）。\n要改嗎？`)) {
+                                failed.push(k);
+                                continue;
+                            }
+                            await c.connect({ owner: v.owner, repo: v.repo, token: v.token });
+                        }
+                    } catch (e) {
+                        console.error('設定同步：套用失敗', k, e);
+                        failed.push(k);
+                    }
+                }
+                if (sections.includes('gcal') && !failed.includes('gcal')) {
+                    this.renderGcalStatus();
+                    setTimeout(() => this.gcalSync().catch(() => {}), 0);
+                }
+                if (sections.includes('digest') && !failed.includes('digest')) this.renderDigestStatus();
+                return failed;
+            }
+
+            buildSettingsSetupLink() {
+                const g = this.gcalConfig();
+                if (!this.settingsSyncMeta().enabled || !GCAL_CLIENT_ID_RE.test(g.clientId || '')) return '';
+                const base = location.protocol === 'file:' ? SYNC_SETUP_BASE : location.origin + location.pathname;
+                return `${base}#setup=${encodeSettingsLink(g.clientId)}`;
+            }
+
+            renderSettingsSyncStatus() {
+                const el = $('settingsSyncStatus');
+                if (!el) return;
+                const m = this.settingsSyncMeta();
+                let text;
+                if (!m.enabled) text = '🔑 設定同步：未開啟';
+                else if (this._settingsMsg) text = this._settingsMsg;
+                else if (m.lastError) text = '⚠️ 設定同步：' + m.lastError;
+                else if (!this._driveToken()) text = this._settingsPendingLocal() ? '🔑 設定同步：有變更待上傳（按「立即同步設定」）' : '🔑 設定同步：已開啟（下次授權時同步）';
+                else {
+                    const mins = m.lastSync ? Math.round((Date.now() - m.lastSync) / 60000) : null;
+                    text = `🔑 設定同步：已同步${mins === null ? '' : mins < 1 ? ' · 剛剛' : ` · ${mins} 分鐘前`}`;
+                }
+                el.textContent = text;
+                const now = $('settingsSyncNowBtn');
+                if (now) now.style.display = m.enabled ? '' : 'none';
+            }
+
+            openSettingsSyncModal(notice = '') {
+                const m = this.settingsSyncMeta();
+                $('settingsClientId').value = this.gcalConfig().clientId || '';
+                const msg = $('settingsSyncMsg');
+                msg.textContent = notice || (m.enabled && m.lastError ? '上次同步：' + m.lastError : '');
+                msg.className = 'sync-msg' + (!notice && m.lastError ? ' err' : '');
+                $('settingsSyncOffBtn').style.display = m.enabled ? '' : 'none';
+                const link = this.buildSettingsSetupLink();
+                $('settingsLinkBox').style.display = link ? '' : 'none';
+                $('settingsLinkText').value = link;
+                this.openModal('settingsSyncModal');
+            }
+
+            _settingsSyncReport(r) {
+                if (!r) return;
+                const parts = [];
+                if (r.applied.length) parts.push(`已套用 ${r.applied.map(s => SETTINGS_SECTION_LABELS[s]).join('、')}`);
+                if (r.pushed) parts.push('已上傳這台的設定');
+                if (r.failed.length) parts.push(`${r.failed.map(s => SETTINGS_SECTION_LABELS[s]).join('、')}套用失敗`);
+                this.showNotification(`🔑 設定同步${parts.length ? '：' + parts.join('；') : '：已是最新'}`);
+            }
+
+            setupSettingsSyncListeners() {
+                $('settingsSyncSetupBtn').addEventListener('click', () => this.openSettingsSyncModal());
+                $('settingsSyncNowBtn').addEventListener('click', async () => {
+                    try { this._settingsSyncReport(await this.settingsSync({ interactive: true })); }
+                    catch (e) { this.showNotification('⚠️ ' + (e && e.message ? e.message : e)); }
+                });
+                $('settingsSyncForm').addEventListener('submit', async e => {
+                    e.preventDefault();
+                    const msg = $('settingsSyncMsg');
+                    const clientId = $('settingsClientId').value.trim();
+                    if (!GCAL_CLIENT_ID_RE.test(clientId)) {
+                        msg.textContent = '用戶端 ID 格式應為 xxxx.apps.googleusercontent.com';
+                        msg.className = 'sync-msg err';
+                        return;
+                    }
+                    const g = this.gcalConfig();
+                    if (g.clientId !== clientId) {
+                        localStorage.removeItem('todoGcalToken');
+                        this.gcalSaveConfig({ ...g, clientId });
+                    }
+                    this.settingsSyncSaveMeta({ ...this.settingsSyncMeta(), enabled: true });
+                    const btn = $('settingsSyncSaveBtn');
+                    btn.disabled = true;
+                    msg.textContent = 'Google 登入與同步中…';
+                    msg.className = 'sync-msg';
+                    try {
+                        const r = await this.settingsSync({ interactive: true });
+                        closeModal('settingsSyncModal');
+                        this._settingsSyncReport(r);
+                    } catch (err) {
+                        msg.textContent = '同步失敗：' + (err && err.message ? err.message : err);
+                        msg.className = 'sync-msg err';
+                    } finally {
+                        btn.disabled = false;
+                        this.renderSettingsSyncStatus();
+                    }
+                });
+                $('settingsSyncOffBtn').addEventListener('click', () => {
+                    if (!confirm('要關閉這台裝置的設定同步嗎？\n這台的設定會保留，雲端的設定也不會刪除。')) return;
+                    this.settingsSyncSaveMeta({ ...this.settingsSyncMeta(), enabled: false });
+                    closeModal('settingsSyncModal');
+                    this.renderSettingsSyncStatus();
+                    this.showNotification('已關閉設定同步');
+                });
+                $('settingsCopyLinkBtn').addEventListener('click', async () => {
+                    try { await navigator.clipboard.writeText($('settingsLinkText').value); this.showNotification('✅ 已複製連結（不含 Token）'); }
+                    catch (_) { $('settingsLinkText').select(); this.showNotification('⚠️ 無法自動複製，請手動選取連結'); }
+                });
+                // 自動同步：開啟時、回到前景、每 15 分鐘（授權仍有效時）
+                const auto = () => { if (!document.hidden) this.settingsSync().catch(() => {}); };
+                document.addEventListener('visibilitychange', () => { if (!document.hidden) auto(); });
+                setInterval(auto, 15 * 60000);
+                setInterval(() => this.renderSettingsSyncStatus(), 60000);
+                this.renderSettingsSyncStatus();
+                auto();
+            }
+
             // ===== 摘要輸出到 Obsidian（v8.4.0）=====
             digestConfig() {
                 const c = lsReadJson(DIGEST_CFG_KEY, {}) || {};
                 return {
                     url: typeof c.url === 'string' ? c.url : '', key: typeof c.key === 'string' ? c.key : '',
                     enabled: !!c.enabled, lastSent: Number(c.lastSent) || 0, lastDay: c.lastDay || '', lastSig: c.lastSig || '',
-                    lastError: c.lastError || ''
+                    lastError: c.lastError || '', userDisabled: !!c.userDisabled
                 };
             }
             digestSaveConfig(cfg) {
@@ -7293,7 +7705,8 @@ function reply(obj) {
                         return;
                     }
                     if (!key) { msg.textContent = '請填金鑰'; msg.className = 'sync-msg err'; return; }
-                    this.digestSaveConfig({ ...this.digestConfig(), url, key, enabled: true, lastError: '' });
+                    this.digestSaveConfig({ ...this.digestConfig(), url, key, enabled: true, userDisabled: false, lastError: '' });
+                    this.settingsChanged();
                     msg.textContent = '寫入中…';
                     msg.className = 'sync-msg';
                     try {
@@ -7307,7 +7720,7 @@ function reply(obj) {
                 });
                 $('digestDisconnectBtn').addEventListener('click', () => {
                     if (!confirm('要停止這台裝置的摘要輸出嗎？\n雲端硬碟裡已寫入的檔案會保留。')) return;
-                    this.digestSaveConfig({ ...this.digestConfig(), enabled: false });
+                    this.digestSaveConfig({ ...this.digestConfig(), enabled: false, userDisabled: true });   // 只停這台
                     closeModal('digestModal');
                     this.renderDigestStatus();
                     this.showNotification('已停止摘要輸出');
@@ -9294,6 +9707,23 @@ function reply(obj) {
 
             // 「新裝置設定連結」(#sync=…) 開啟時：帶入設定並啟用同步；不論結果都立刻清掉網址上的 fragment（內含 Token）
             _consumeSetupHash() {
+                // v8.5.0：設定同步的新裝置連結（#setup=…，只含 OAuth 用戶端 ID）
+                const sm = /^#setup=([A-Za-z0-9_-]+)$/.exec(location.hash || '');
+                if (sm) {
+                    try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { location.hash = ''; }
+                    const clientId = decodeSettingsLink(sm[1]);
+                    if (!clientId) { this.showNotification('⚠️ 設定同步連結無效'); return; }
+                    if (!confirm(`偵測到設定同步連結：\n\nOAuth 用戶端 ID：${clientId}\n\n要在這台裝置開啟設定同步，用 Google 登入帶入你的設定嗎？\n（若這不是你自己建立的連結，請按「取消」）`)) return;
+                    const g = this.gcalConfig();
+                    if (g.clientId !== clientId) {
+                        localStorage.removeItem('todoGcalToken');
+                        this.gcalSaveConfig({ ...g, clientId });
+                    }
+                    this.settingsSyncSaveMeta({ ...this.settingsSyncMeta(), enabled: true });
+                    this.renderSettingsSyncStatus();
+                    this.openSettingsSyncModal('已帶入用戶端 ID。按「用 Google 登入並同步」，雲端同步、AI、日曆、摘要設定會自動套用。');
+                    return;
+                }
                 const m = /^#sync=([A-Za-z0-9_-]+)$/.exec(location.hash || '');
                 if (!m) return;
                 try {
@@ -9309,7 +9739,7 @@ function reply(obj) {
                 const ok = confirm(`偵測到雲端同步設定連結：\n\nRepo：${cfg.owner}/${cfg.repo}\n\n要讓這台裝置的任務與此 repo 同步嗎？\n（若這不是你自己建立的連結，請按「取消」）`);
                 if (!ok) return;
                 this.cloud.connect(cfg)
-                    .then(() => this.showNotification('✅ 雲端同步已啟用'))
+                    .then(() => { this.showNotification('✅ 雲端同步已啟用'); this.settingsChanged(); })
                     .catch(e => alert('雲端同步設定失敗：' + (e && e.message ? e.message : e)));
             }
 
@@ -9323,7 +9753,13 @@ function reply(obj) {
                 $('syncFormMsg').textContent = '';
                 $('syncFormMsg').className = 'sync-msg';
                 $('syncDisconnectBtn').style.display = c.configured ? '' : 'none';
-                const link = c.buildSetupLink();
+                // v8.5.0：開了設定同步就改給不含 Token 的連結（新裝置用 Google 登入帶入全部設定）
+                const sLink = c.configured ? this.buildSettingsSetupLink() : '';
+                const link = sLink || c.buildSetupLink();
+                this._syncLinkHasToken = !sLink;
+                $('syncLinkHelp').innerHTML = sLink
+                    ? '<strong>新裝置設定連結</strong>：<strong>不含 Token</strong>，只有 OAuth 用戶端 ID。在新裝置開啟後用 Google 登入，雲端同步與其他設定會自動帶入。'
+                    : '<strong>新裝置設定連結</strong>：在另一台裝置（例如手機）開啟此連結，就會自動帶入上面的設定。連結<strong>含有 Token</strong>，請只傳給自己，用完就刪除。';
                 $('syncLinkBox').style.display = link ? '' : 'none';
                 $('syncLinkText').value = link;
                 this.openModal('syncModal');
@@ -9965,6 +10401,7 @@ function reply(obj) {
                         msg.className = 'sync-msg err';
                         return;
                     }
+                    this.settingsChanged();
                     this._aiShowKeySetup(false);
                     $('aiInput').focus();
                 });
@@ -10005,6 +10442,7 @@ function reply(obj) {
                     msg.className = 'sync-msg';
                     try {
                         await cloud.connect({ owner, repo, token });
+                        this.settingsChanged();
                         $('syncToken').value = '';
                         closeModal('syncModal');
                         this.showNotification('✅ 雲端同步已啟用');
@@ -10026,7 +10464,7 @@ function reply(obj) {
                     const box = $('syncLinkText');
                     try {
                         await navigator.clipboard.writeText(box.value);
-                        this.showNotification('✅ 已複製連結（含 Token，請勿公開）');
+                        this.showNotification(this._syncLinkHasToken === false ? '✅ 已複製連結（不含 Token）' : '✅ 已複製連結（含 Token，請勿公開）');
                     } catch (_) {
                         box.select();
                         document.execCommand('copy');
