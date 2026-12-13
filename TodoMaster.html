@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.3.3 -任務管理工具</title>
+    <title>TodoMaster v8.3.4 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -147,6 +147,10 @@
         .out-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
         .out-title { font-size: 1.15rem; font-weight: 700; }
         .out-view .sleep-day { font-size: 0.85rem; font-weight: 400; color: var(--text-secondary); }
+        .out-weekly { margin-top: 18px; background: var(--bg-secondary); border-radius: 10px; padding: 10px 14px; }
+        .out-weekly > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
+        .out-weekly-body { margin-top: 10px; }
+        .out-weekly-actions { display: flex; justify-content: flex-end; }
         .home-clock { margin-bottom: 20px; }
         .cv-summary { background: var(--bg-secondary); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
         .cv-now { font-size: 1.3rem; font-weight: 700; margin-bottom: 6px; }
@@ -1519,7 +1523,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.3.3';
+        const APP_VERSION = 'v8.3.4';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -5104,9 +5108,38 @@
                             <summary>Markdown 原文（複製失敗時可手動選取）</summary>
                             <textarea id="outMarkdown" class="sleep-md" readonly></textarea>
                         </details>
+                        ${this._outWeeklyHtml()}
                     </div>`;
                 $('outMarkdown').value = sleepSummaryMarkdown(sum);
                 $('outCopyBtn').addEventListener('click', () => this.copySleepSummary($('outMarkdown')));
+                const wk = $('outWeekly');
+                if (wk) {
+                    wk.open = !!this._outWeeklyOpen;
+                    wk.addEventListener('toggle', () => { this._outWeeklyOpen = wk.open; });
+                    const gen = $('outWeeklyGen');
+                    if (gen) gen.addEventListener('click', () => this.openWeeklyReport());
+                    const regen = $('outWeeklyRegen');
+                    if (regen) regen.addEventListener('click', async () => {
+                        if (this._wrBusy) return;
+                        const r = this._wrLoad();
+                        regen.disabled = true; regen.textContent = '⏳ 產生中…';
+                        await this.generateWeeklyReport(r.start, r.end);
+                    });
+                }
+            }
+            // 「今日產出」分頁底部的本週週報（v8.3.4）：週日產出的上週週報整週都看得到，下週日換成新的一份
+            _outWeeklyHtml() {
+                const { start, end } = weekRangeFor(localDateStr());
+                const r = this._wrLoad();
+                const range = `${start.slice(5)}（日）～${end.slice(5)}（六）`;
+                let body;
+                if (r && r.start === start) {
+                    body = this._wrHtml(r) + `<div class="out-weekly-actions"><button type="button" class="btn btn-secondary" id="outWeeklyRegen">🔄 重新產生</button></div>`;
+                } else {
+                    body = `<div class="sleep-hint">這週的週報還沒產生（週日第一次開 App 會自動產生）。</div>
+                        <div class="out-weekly-actions"><button type="button" class="btn btn-secondary" id="outWeeklyGen">🧠 產生上週週報</button></div>`;
+                }
+                return `<details class="out-weekly" id="outWeekly"><summary>🧠 本週週報 <span class="sleep-day">上週 ${range}</span></summary><div class="out-weekly-body">${body}</div></details>`;
             }
             copySleepSummary(ta = $('sleepMarkdown')) {
                 const fallback = () => { ta.focus(); ta.select(); this.showNotification('已選取彙整文字，請按 Ctrl+C／長按複製'); };
@@ -8447,6 +8480,7 @@
                         catch (e) { report.aiError = (e && e.message ? e.message : String(e)) + '（下次開啟會自動再試，也可按「🔄 重新產生」）'; }
                     }
                     this._wrSave(report);
+                    if (this.currentFilter === 'output') setTimeout(() => this.renderTasks(), 0);   // 今日產出分頁上的週報跟著更新
                     return report;
                 } finally {
                     this._wrBusy = false;
@@ -8527,6 +8561,18 @@
             }
 
             showWeeklyReport(r) {
+                $('wrTitle').textContent = `🧠 週報：${r.start.slice(5)}（日）～${r.end.slice(5)}（六）`;
+                $('wrBody').innerHTML = this._wrHtml(r);
+                $('wrRegenBtn').onclick = () => this._wrRegen(r);
+                this.openModal('weeklyReportModal');
+            }
+            async _wrRegen(r) {
+                if (this._wrBusy) return;
+                this._wrLoading(r.start, r.end);
+                this.showWeeklyReport(await this.generateWeeklyReport(r.start, r.end));
+            }
+            // 週報內容 HTML：週報視窗與「今日產出」分頁共用（v8.3.4）
+            _wrHtml(r) {
                 const st = r.stats;
                 const li = arr => arr.length ? `<ul>${arr.join('')}</ul>` : '<div class="wr-note">（無）</div>';
                 const pct = x => `${Math.round(x.ratio * 100)}%`;
@@ -8537,8 +8583,7 @@
                 const periodDist = WR_PERIODS.map(([n, a, b]) => `${n}（${a}–${b} 點）${st.periods[n].count} 個`).join('、');
                 const lateWarn = st.lateNight >= 2 || (st.count && st.lateNight / st.count >= 0.25)
                     ? `<div class="wr-note" style="color:#ffa94d;">⚠️ 有 ${st.lateNight} 個任務在 23:00–05:00 完成，可能是作息混亂或在趕工</div>` : '';
-                $('wrTitle').textContent = `🧠 週報：${r.start.slice(5)}（日）～${r.end.slice(5)}（六）`;
-                $('wrBody').innerHTML = `
+                return `
                     <div class="sd-grid">
                         <div class="sd-box"><div class="sd-title">完成任務</div><div class="sd-val">${st.count}</div><div class="sd-sub">${st.nonContinuous ? `另有 ${st.nonContinuous} 個非連續` : '計時任務'}</div></div>
                         <div class="sd-box"><div class="sd-title">預估 → 實際</div><div class="sd-val">${st.planned}→${st.actual}</div><div class="sd-sub">分鐘</div></div>
@@ -8555,12 +8600,6 @@
                     <div class="wr-section"><h4>🤖 AI 洞察與建議</h4>
                         ${r.ai ? `<div class="wr-ai">${renderMarkdown(r.ai)}</div>` : `<div class="wr-note">${escapeHtml(r.aiError || '尚未產生')}</div>`}
                         <div class="wr-note">產生時間：${new Date(r.generatedAt).toLocaleString('zh-TW', { hour12: false })}。AI 分析會把上週已完成任務的名稱與時間送到 Google Gemini（免費版內容可能被用於改善產品）。</div></div>`;
-                $('wrRegenBtn').onclick = async () => {
-                    if (this._wrBusy) return;
-                    this._wrLoading(r.start, r.end);
-                    this.showWeeklyReport(await this.generateWeeklyReport(r.start, r.end));
-                };
-                this.openModal('weeklyReportModal');
             }
 
             openStatsModal() {
