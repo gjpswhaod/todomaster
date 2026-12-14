@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.5.3 -任務管理工具</title>
+    <title>TodoMaster v8.6.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -139,18 +139,21 @@
 
         /* ===== 時鐘視圖／日曆視圖（v8.0.0）===== */
         .special-view[hidden] { display: none; }
-        .clock-view, .cal-view, .out-view { max-width: 900px; margin: 0 auto; }
+        .clock-view, .cal-view { max-width: 900px; margin: 0 auto; }
         /* v8.2.4：兩個鐘面＋摘要卡水平並排，摘要一行一項 */
         .clock-view { display: flex; gap: 16px; align-items: stretch; max-width: 1100px; margin-bottom: 14px; }
         .clock-view .clock-faces { flex: 2 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; margin-bottom: 0; }
         .clock-view .cv-summary { flex: 0 0 230px; margin-bottom: 0; display: flex; flex-direction: column; justify-content: center; }
         .out-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
-        .out-title { font-size: 1.15rem; font-weight: 700; }
-        .out-view .sleep-day { font-size: 0.85rem; font-weight: 400; color: var(--text-secondary); }
-        .out-weekly { margin-top: 18px; background: var(--bg-secondary); border-radius: 10px; padding: 10px 14px; }
-        .out-weekly > summary { cursor: pointer; font-weight: 700; font-size: 1.05rem; }
-        .out-weekly-body { margin-top: 10px; }
-        .out-weekly-actions { display: flex; justify-content: flex-end; }
+        /* 統計視窗：本日產出／上週 AI 週報（v8.6.0） */
+        .so-box { margin-top: 16px; }
+        .so-box .sleep-day { font-size: 0.85rem; font-weight: 400; color: var(--text-secondary); }
+        .so-table td.so-act { width: 34px; text-align: center; vertical-align: top; }
+        .so-edit { background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 2px 4px; border-radius: 4px; }
+        .so-edit:hover { background: var(--bg-tertiary); }
+        .so-time { font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; }
+        .so-input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); resize: vertical; }
+        .so-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
         .home-clock { margin-bottom: 20px; }
         .cv-summary { background: var(--bg-secondary); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
         .cv-now { font-size: 1.3rem; font-weight: 700; margin-bottom: 6px; }
@@ -1533,7 +1536,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.5.3';
+        const APP_VERSION = 'v8.6.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1666,6 +1669,8 @@
         // 各裝置分開記錄（catalog.sleep['d_<裝置id>']，只有該裝置會寫，同 v8.2.1 獎勵）→ 多台同時用不互蓋：
         //   outputs：[{ at, day, task, text }] block 產出（task＝彙整第一欄；10 分鐘×4 合併成一格）
         //   unlocks：[{ at, until, day, reason }] 緊急解鎖
+        //   edits：[{ ref, day, text, at }] 事後編輯產出（v8.6.0）。ref＝'<裝置key>:<產出 at>'，可以改別台裝置的產出，
+        //          所以編輯記在自己這台；所有裝置裡同一個 ref 以 at 最新的為準，text 空白＝刪除
         function normalizeSleepDev(d) {
             const src = d && typeof d === 'object' ? d : {};
             const str = v => (typeof v === 'string' ? v : '');
@@ -1673,7 +1678,9 @@
                 .map(o => ({ at: +o.at, day: str(o.day), task: str(o.task), text: str(o.text) })) : [];
             const unlocks = Array.isArray(src.unlocks) ? src.unlocks.filter(u => u && Number.isFinite(+u.at))
                 .map(u => ({ at: +u.at, until: Number.isFinite(+u.until) ? +u.until : +u.at + SLEEP_UNLOCK_MS, day: str(u.day), reason: str(u.reason) })) : [];
-            return { outputs, unlocks };
+            const edits = Array.isArray(src.edits) ? src.edits.filter(e => e && typeof e.ref === 'string' && Number.isFinite(+e.at))
+                .map(e => ({ ref: e.ref, day: str(e.day), text: str(e.text), at: +e.at })) : [];
+            return { outputs, unlocks, edits };
         }
         function sleepDevs(sleep) {
             return Object.entries(sleep || {}).filter(([k]) => k.startsWith(SLEEP_DEV_PREFIX)).map(([, v]) => normalizeSleepDev(v));
@@ -1681,7 +1688,18 @@
         // 只保留最近 SLEEP_KEEP_DAYS 天（避免同步資料無限長大）
         function pruneSleepDev(dev, today) {
             const cut = addDaysToDate(today, -SLEEP_KEEP_DAYS);
-            return { outputs: dev.outputs.filter(o => o.day >= cut), unlocks: dev.unlocks.filter(u => u.day >= cut) };
+            return { outputs: dev.outputs.filter(o => o.day >= cut), unlocks: dev.unlocks.filter(u => u.day >= cut),
+                edits: (dev.edits || []).filter(e => e.day >= cut) };
+        }
+        // 所有裝置的 block 產出（套用事後編輯；編輯成空白的不列），依時間排序；每筆帶 ref 供編輯
+        function sleepOutputs(sleep) {
+            const devs = Object.entries(sleep || {}).filter(([k]) => k.startsWith(SLEEP_DEV_PREFIX)).map(([k, v]) => [k, normalizeSleepDev(v)]);
+            const latest = {};
+            devs.forEach(([, d]) => d.edits.forEach(e => { if (!latest[e.ref] || e.at >= latest[e.ref].at) latest[e.ref] = e; }));
+            return devs.flatMap(([k, d]) => d.outputs.map(o => {
+                const ref = k + ':' + o.at, e = latest[ref];
+                return e ? { ...o, ref, text: e.text, edited: true } : { ...o, ref };
+            })).filter(o => o.text.trim()).sort((a, b) => a.at - b.at);
         }
         // 本週（睡眠日所在的週一～週日）已用掉的緊急解鎖（所有裝置合計）
         function sleepUnlocksInWeek(sleep, day) {
@@ -1697,7 +1715,7 @@
             const prev = addDaysToDate(day, -1);
             return {
                 day,
-                rows: devs.flatMap(d => d.outputs).filter(o => o.day === day).sort((a, b) => a.at - b.at),
+                rows: sleepOutputs(sleep).filter(o => o.day === day),
                 reasons: devs.flatMap(d => d.unlocks).filter(u => u.day === prev).sort((a, b) => a.at - b.at)
             };
         }
@@ -1837,8 +1855,8 @@ function reply(obj) {
             const wLoss = loss.filter(l => inWeek(l.date));
             L.push('', `**逾期損失**：${lossSum(wLoss)} 分（${wLoss.length} 筆）`);
 
-            const outs = sleepDevs(state && state.catalog && state.catalog.sleep).flatMap(d => d.outputs)
-                .filter(o => inWeek(o.day) || o.day === today).sort((a, b) => a.at - b.at);
+            const outs = sleepOutputs(state && state.catalog && state.catalog.sleep)
+                .filter(o => inWeek(o.day) || o.day === today);
             L.push('', `## 完成後的產出和下一步（近七天與今天，${outs.length} 則）`);
             if (outs.length) {
                 outs.slice(-DIGEST_OUTPUT_MAX).forEach(o => L.push(`- ${o.day} ${oneLine(o.task)}：${oneLine(o.text)}`));
@@ -2408,7 +2426,6 @@ function reply(obj) {
                     <div class="view-tabs" role="tablist" aria-label="切換視圖">
                         <button type="button" class="view-tab" data-view="clock" role="tab" aria-selected="false" title="首頁：時鐘＋任務卡片">🕐 時鐘視圖</button>
                         <button type="button" class="view-tab" data-view="calendar" role="tab" aria-selected="false" title="再點一次回到首頁">📅 日曆視圖</button>
-                        <button type="button" class="view-tab" data-view="output" role="tab" aria-selected="false" title="今天各 block 的產出和下一步（＝睡前彙整），再點一次回到首頁">📝 今日產出</button>
                     </div>
                     <div class="running-box">
                         <div class="running-label">▶ 現在執行中：</div>
@@ -3144,8 +3161,11 @@ function reply(obj) {
                 <button class="btn btn-primary" id="todayStatsBtn" style="flex: 1;">
                     今天
                 </button>
-                <button class="btn btn-secondary" id="weekStatsBtn" style="flex: 1;">
+                <button class="btn btn-secondary" id="weekStatsBtn" style="flex: 1;" title="最近 7 天">
                     本週
+                </button>
+                <button class="btn btn-secondary" id="lastWeekStatsBtn" style="flex: 1;" title="上週日～週六＋AI 週報">
+                    上週
                 </button>
                 <button class="btn btn-secondary" id="monthStatsBtn" style="flex: 1;">
                     本月
@@ -3156,8 +3176,10 @@ function reply(obj) {
                 <div id="statsDefs"></div>
                 <div id="statsTable"></div>
                 <div id="nonContinuousCount" style="margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary);"></div>
+                <div id="statsOutputs"></div>
                 <div id="categoryBreakdown" style="margin-top: 16px;"></div>
                 <div id="dailyTrendChart" style="margin-top: 16px;"></div>
+                <div id="statsWeekly"></div>
             </div>
 
             <div style="margin-top: 20px; padding: 12px; background-color: var(--bg-tertiary); border-radius: 6px;">
@@ -3178,7 +3200,6 @@ function reply(obj) {
             </div>
 
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" id="openWeeklyReportBtn" title="上週日～週六的時間洞察（Gemini）">🧠 AI 週報</button>
                 <button type="button" class="btn btn-secondary" onclick="closeModal('statsModal')">
                     關閉
                 </button>
@@ -5330,10 +5351,20 @@ function reply(obj) {
             // block 產出 → 睡前彙整（cell＝「任務」欄，text＝該 block 寫的文字原文）
             logSleepOutput(cell, text) {
                 if (!text) return;
-                const now = this._now();
                 const dev = this._sleepDev();
+                const now = Math.max(this._now(), ...dev.outputs.map(o => o.at + 1));   // at 不重複（事後編輯用 at 認產出）
                 dev.outputs.push({ at: now, day: sleepDayOf(now), task: String(cell || ''), text: String(text) });
                 this._saveSleepDev(dev);
+            }
+            // 事後編輯某一則產出（v8.6.0）：記在這台裝置的 edits；空白＝刪除
+            editSleepOutput(ref, text) {
+                const o = sleepOutputs(this.catalog.sleep).find(x => x.ref === ref);
+                if (!o) return false;
+                const dev = this._sleepDev();
+                dev.edits = dev.edits.filter(e => e.ref !== ref);
+                dev.edits.push({ ref, day: o.day, text: String(text || '').trim(), at: Math.max(this._now(), ...sleepDevs(this.catalog.sleep).flatMap(d => d.edits).filter(e => e.ref === ref).map(e => e.at + 1)) });
+                this._saveSleepDev(dev);
+                return true;
             }
             // 緩衝：23:00–23:25 第一次檢查時，23:00 前就開始的「現在執行中」任務可以做完當下那一段；
             // 該段完成（或任務完成／刪除）或到 23:25 即結束。紀錄存在本機（todoSleepBuffer），每晚判定一次
@@ -5501,7 +5532,7 @@ function reply(obj) {
                 $('sleepPlanBtn').textContent = st.locked ? '📝 規劃明天（只能編輯任務）' : '關閉';
                 this.openModal('sleepModal');
             }
-            // 彙整表格 HTML（睡前視窗與「今日產出」分頁共用）
+            // 睡前視窗的彙整表格 HTML
             _summaryTableHtml(sum) {
                 const hm = ms => localTimeStr(new Date(ms));
                 return `<table class="sleep-table"><thead><tr><th>任務</th><th>產出和下一步</th></tr></thead><tbody>${
@@ -5510,54 +5541,77 @@ function reply(obj) {
                     (sum.reasons.length ? `<div class="sleep-reasons"><strong>昨晚緊急解鎖理由</strong><ul>${sum.reasons.map(u =>
                         `<li>${hm(u.at)}–${hm(u.until)}：${escapeHtml(u.reason)}</li>`).join('')}</ul></div>` : '');
             }
-            // 「今日產出」分頁（v8.2.4）：內容＝睡前彙整（今天 block 產出和下一步），可複製成 Markdown
-            renderOutputView(box) {
+            // 統計「今天」：本日產出（v8.6.0，原「今日產出」分頁，v8.2.4）＝睡前彙整的 block 產出和下一步；每則可事後編輯，可複製成 Markdown
+            _renderStatsOutputs(period) {
+                const el = $('statsOutputs');
+                if (!el) return;
+                if (period !== 'today') { el.innerHTML = ''; return; }
                 const day = this.sleepStatus().day;
                 const sum = buildSleepSummary(this.catalog.sleep, day);
-                box.innerHTML = `
-                    <div class="out-view">
+                const hm = ms => localTimeStr(new Date(ms));
+                const rows = sum.rows.length ? sum.rows.map(r => `<tr data-ref="${escapeHtml(r.ref)}">
+                        <td>${escapeHtml(r.task)}<div class="so-time">${hm(r.at)}${r.edited ? ' · 已編輯' : ''}</div></td>
+                        <td class="so-text">${escapeHtml(r.text).replace(/\n/g, '<br>')}</td>
+                        <td class="so-act"><button type="button" class="so-edit" title="編輯這則產出" aria-label="編輯這則產出">✏️</button></td></tr>`).join('')
+                    : '<tr><td colspan="3" class="sleep-empty">今天沒有 block 產出紀錄</td></tr>';
+                el.innerHTML = `
+                    <div class="so-box">
                         <div class="out-head">
-                            <div class="out-title">📝 今日產出 <span class="sleep-day">${escapeHtml(day)}</span></div>
-                            <button type="button" class="btn btn-secondary" id="outCopyBtn">📋 複製為 .md</button>
+                            <div class="sd-head" style="margin:0;">📝 本日產出 <span class="sleep-day">${escapeHtml(day)}</span></div>
+                            <button type="button" class="btn btn-secondary" id="soCopyBtn">📋 複製為 .md</button>
                         </div>
-                        <div class="sleep-hint">每完成一個 block 填的「產出和下一步」會列在這裡，內容與 23:00 睡前彙整相同。</div>
-                        ${this._summaryTableHtml(sum)}
+                        <div class="sleep-hint">每完成一個 block 填的「產出和下一步」，內容與 23:00 睡前彙整相同。按 ✏️ 可以事後修改；清空內容＝刪除這則。</div>
+                        <table class="sleep-table so-table"><thead><tr><th>任務</th><th>產出和下一步</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+                        ${sum.reasons.length ? `<div class="sleep-reasons"><strong>昨晚緊急解鎖理由</strong><ul>${sum.reasons.map(u =>
+                            `<li>${hm(u.at)}–${hm(u.until)}：${escapeHtml(u.reason)}</li>`).join('')}</ul></div>` : ''}
                         <details class="sleep-md-wrap">
                             <summary>Markdown 原文（複製失敗時可手動選取）</summary>
-                            <textarea id="outMarkdown" class="sleep-md" readonly></textarea>
+                            <textarea id="soMarkdown" class="sleep-md" readonly></textarea>
                         </details>
-                        ${this._outWeeklyHtml()}
                     </div>`;
-                $('outMarkdown').value = sleepSummaryMarkdown(sum);
-                $('outCopyBtn').addEventListener('click', () => this.copySleepSummary($('outMarkdown')));
-                const wk = $('outWeekly');
-                if (wk) {
-                    wk.open = !!this._outWeeklyOpen;
-                    wk.addEventListener('toggle', () => { this._outWeeklyOpen = wk.open; });
-                    const gen = $('outWeeklyGen');
-                    if (gen) gen.addEventListener('click', () => this.openWeeklyReport());
-                    const regen = $('outWeeklyRegen');
-                    if (regen) regen.addEventListener('click', async () => {
-                        if (this._wrBusy) return;
-                        const r = this._wrLoad();
-                        regen.disabled = true; regen.textContent = '⏳ 產生中…';
-                        await this.generateWeeklyReport(r.start, r.end);
+                $('soMarkdown').value = sleepSummaryMarkdown(sum);
+                $('soCopyBtn').addEventListener('click', () => this.copySleepSummary($('soMarkdown')));
+                el.querySelectorAll('.so-edit').forEach(btn => btn.addEventListener('click', () => {
+                    const tr = btn.closest('tr');
+                    const row = sum.rows.find(r => r.ref === tr.dataset.ref);
+                    if (!row) return;
+                    const cell = tr.querySelector('.so-text');
+                    cell.innerHTML = `<textarea class="so-input" rows="3"></textarea>
+                        <div class="so-btns"><button type="button" class="btn btn-secondary so-cancel">取消</button><button type="button" class="btn btn-primary so-save">儲存</button></div>`;
+                    const ta = cell.querySelector('.so-input');
+                    ta.value = row.text;
+                    ta.focus();
+                    btn.hidden = true;
+                    cell.querySelector('.so-cancel').addEventListener('click', () => this._renderStatsOutputs('today'));
+                    cell.querySelector('.so-save').addEventListener('click', () => {
+                        const text = ta.value.trim();
+                        if (text === row.text.trim()) { this._renderStatsOutputs('today'); return; }
+                        if (!text && !confirm('內容清空會刪除這則產出，確定嗎？')) return;
+                        if (this.editSleepOutput(row.ref, text)) this.showNotification(text ? '✏️ 已更新產出' : '🗑️ 已刪除這則產出');
+                        this._renderStatsOutputs('today');
                     });
-                }
+                }));
             }
-            // 「今日產出」分頁底部的本週週報（v8.3.4）：週日產出的上週週報整週都看得到，下週日換成新的一份
-            _outWeeklyHtml() {
+            // 統計「上週」：上週日～週六的 AI 週報（v8.6.0，原放在「今日產出」分頁底部，v8.3.4）
+            _renderStatsWeekly(period) {
+                const el = $('statsWeekly');
+                if (!el) return;
+                if (period !== 'lastweek') { el.innerHTML = ''; return; }
                 const { start, end } = weekRangeFor(localDateStr());
                 const r = this._wrLoad();
                 const range = `${start.slice(5)}（日）～${end.slice(5)}（六）`;
-                let body;
-                if (r && r.start === start) {
-                    body = this._wrHtml(r) + `<div class="out-weekly-actions"><button type="button" class="btn btn-secondary" id="outWeeklyRegen">🔄 重新產生</button></div>`;
-                } else {
-                    body = `<div class="sleep-hint">這週的週報還沒產生（週日第一次開 App 會自動產生）。</div>
-                        <div class="out-weekly-actions"><button type="button" class="btn btn-secondary" id="outWeeklyGen">🧠 產生上週週報</button></div>`;
-                }
-                return `<details class="out-weekly" id="outWeekly"><summary>🧠 本週週報 <span class="sleep-day">上週 ${range}</span></summary><div class="out-weekly-body">${body}</div></details>`;
+                const have = r && r.start === start;
+                el.innerHTML = `<div class="so-box">
+                        <div class="out-head"><div class="sd-head" style="margin:0;">🧠 上週 AI 週報 <span class="sleep-day">${range}</span></div>
+                            <button type="button" class="btn btn-secondary" id="swGenBtn">${have ? '🔄 重新產生' : '🧠 產生上週週報'}</button></div>
+                        ${have ? this._wrHtml(r) : '<div class="sleep-hint">上週的週報還沒產生（週日第一次開 App 會自動產生）。</div>'}
+                    </div>`;
+                $('swGenBtn').addEventListener('click', async () => {
+                    if (this._wrBusy) return;
+                    const b = $('swGenBtn');
+                    b.disabled = true; b.textContent = '⏳ 產生中…';
+                    await this.generateWeeklyReport(start, end);
+                });
             }
             copySleepSummary(ta = $('sleepMarkdown')) {
                 const fallback = () => { ta.focus(); ta.select(); this.showNotification('已選取彙整文字，請按 Ctrl+C／長按複製'); };
@@ -7862,7 +7916,7 @@ function reply(obj) {
                 const box = $('specialView');
                 const taskList = $('taskList');
                 const emptyState = $('emptyState');
-                const special = view === 'calendar' || view === 'output';
+                const special = view === 'calendar';
                 if (box) box.hidden = !special;
                 if (!special) { taskList.style.display = ''; return false; }
                 taskList.style.display = 'none';
@@ -7870,8 +7924,7 @@ function reply(obj) {
                 emptyState.style.display = 'none';
                 const pauseBar = $('groupPauseBar');
                 if (pauseBar) pauseBar.hidden = true;
-                if (view === 'output') this.renderOutputView(box);
-                else this.renderCalendarView(box);
+                this.renderCalendarView(box);
                 return true;
             }
 
@@ -9429,7 +9482,7 @@ function reply(obj) {
                         catch (e) { report.aiError = (e && e.message ? e.message : String(e)) + '（下次開啟會自動再試，也可按「🔄 重新產生」）'; }
                     }
                     this._wrSave(report);
-                    if (this.currentFilter === 'output') setTimeout(() => this.renderTasks(), 0);   // 今日產出分頁上的週報跟著更新
+                    if ($('statsModal').classList.contains('active') && this._statsPeriod === 'lastweek') setTimeout(() => this._renderStatsWeekly('lastweek'), 0);   // 統計「上週」上的週報跟著更新
                     return report;
                 } finally {
                     this._wrBusy = false;
@@ -9520,7 +9573,7 @@ function reply(obj) {
                 this._wrLoading(r.start, r.end);
                 this.showWeeklyReport(await this.generateWeeklyReport(r.start, r.end));
             }
-            // 週報內容 HTML：週報視窗與「今日產出」分頁共用（v8.3.4）
+            // 週報內容 HTML：週報視窗與統計「上週」共用（v8.3.4／v8.6.0）
             _wrHtml(r) {
                 const st = r.stats;
                 const li = arr => arr.length ? `<ul>${arr.join('')}</ul>` : '<div class="wr-note">（無）</div>';
@@ -9553,11 +9606,11 @@ function reply(obj) {
 
             openStatsModal() {
                 this.openModal('statsModal');
-                $('openWeeklyReportBtn').onclick = () => { closeModal('statsModal'); this.openWeeklyReport(); };
 
                 const statsPeriodBtns = [
                     { btn: $('todayStatsBtn'), period: 'today' },
                     { btn: $('weekStatsBtn'), period: 'week' },
+                    { btn: $('lastWeekStatsBtn'), period: 'lastweek' },
                     { btn: $('monthStatsBtn'), period: 'month' }
                 ];
                 statsPeriodBtns.forEach(({ btn, period }) => {
@@ -9572,6 +9625,7 @@ function reply(obj) {
                 statsPeriodBtns.forEach(({ btn, period: p }) => {
                     btn.classList.toggle('active', p === period);
                 });
+                this._statsPeriod = period;
                 this.renderStats(period);
             }
 
@@ -10613,10 +10667,12 @@ function reply(obj) {
             }
 
             renderStats(period) {
-                const { startDateStr, stats, nonContinuousTasks, totalTimeBalance, hasOverdueLossInRange } = this._collectStatsData(period);
+                const { startDateStr, endDateStr, stats, nonContinuousTasks, totalTimeBalance, hasOverdueLossInRange } = this._collectStatsData(period);
 
                 this._renderStatsSummary(stats, totalTimeBalance);
                 this._renderStatsDefs(stats);
+                this._renderStatsOutputs(period);   // 今天：本日產出（v8.6.0，原「今日產出」分頁）
+                this._renderStatsWeekly(period);    // 上週：AI 週報（v8.6.0）
 
                 // 若區間內有逾期重新安排的損失記錄，即使沒有已完成任務，仍須往下渲染每日趨勢圖
                 if (stats.tasks.length === 0 && nonContinuousTasks.length === 0 && !hasOverdueLossInRange) {
@@ -10629,18 +10685,25 @@ function reply(obj) {
 
                 this._renderStatsTable(stats, nonContinuousTasks, period);
                 this._renderCategoryBreakdown(stats);
-                this._renderDailyTrend(stats, period, startDateStr);
+                this._renderDailyTrend(stats, period, startDateStr, endDateStr);
+            }
+
+            // 統計期間（含頭尾的日期字串）：今天／最近 7 天／上週日～週六／最近 30 天
+            _statsRange(period) {
+                const today = localDateStr();
+                if (period === 'lastweek') { const { start, end } = weekRangeFor(today); return { startDateStr: start, endDateStr: end }; }
+                return { startDateStr: addDaysToDate(today, -({ today: 0, week: 6, month: 29 }[period] || 0)), endDateStr: today };
             }
 
             // 蒐集指定期間的統計資料（暫存任務排除；壓縮任務已預存 plannedTime/actualTime，與一般任務同路徑）
             _collectStatsData(period) {
-                const startDateStr = addDaysToDate(localDateStr(), -{ today: 0, week: 6, month: 29 }[period]);
+                const { startDateStr, endDateStr } = this._statsRange(period);
 
                 // 分離非連續與有時間的任務（含壓縮任務）
                 const allCompleted = this.tasks.filter(t => {
                     if (!t.completed || isStagedTask(t) || isSubtask(t)) return false;
                     const d = t.completedDate || (t.completedAt ? t.completedAt.split('T')[0] : null);
-                    return d && d >= startDateStr;
+                    return d && d >= startDateStr && d <= endDateStr;
                 });
 
                 const nonContinuousTasks = allCompleted.filter(t => t.estimatedTime === 'non-continuous');
@@ -10659,12 +10722,12 @@ function reply(obj) {
                 });
 
                 // 時間收支總計（含壓縮任務 timeBalance），扣除原定日期落在區間內的逾期「重新安排到今天」損失
-                const lossInRange = this.overdueLossLog.filter(rec => rec.date >= startDateStr);
+                const lossInRange = this.overdueLossLog.filter(rec => rec.date >= startDateStr && rec.date <= endDateStr);
                 const totalTimeBalance = stats.tasks.reduce((sum, t) => sum + (t.timeBalance ?? 0), 0)
                     - lossInRange.reduce((sum, rec) => sum + rec.minutes, 0);
                 const hasOverdueLossInRange = lossInRange.length > 0;
 
-                return { startDateStr, stats, nonContinuousTasks, totalTimeBalance, hasOverdueLossInRange };
+                return { startDateStr, endDateStr, stats, nonContinuousTasks, totalTimeBalance, hasOverdueLossInRange };
             }
 
             // 耗時控制／計畫安排摘要（v8.2.0）
@@ -10781,9 +10844,9 @@ function reply(obj) {
             }
 
             // 每日趨勢圖（本週／本月模式）：預定時間／實際時間折線圖，日期名稱融入當日提前/準時/超時 emoji
-            _renderDailyTrend(stats, period, startDateStr) {
+            _renderDailyTrend(stats, period, startDateStr, endDateStr = localDateStr()) {
                 const trendEl = $('dailyTrendChart');
-                if (period === 'week' || period === 'month') {
+                if (period === 'week' || period === 'month' || period === 'lastweek') {
                     const dayStats = {};
                     const dayOf = key => (dayStats[key] ??= { actual: 0, planned: 0, balance: 0, hasAhead: false });
                     stats.tasks.forEach(t => {
@@ -10799,11 +10862,12 @@ function reply(obj) {
                     // 逾期任務「重新安排到今天」的損失，記到原定日期那一天（僅視為當天的負值時間收支）；
                     // 不增加當天預定時間——任務改期後會在新日期再計一次預定時間，這裡再加會重複計算
                     this.overdueLossLog.forEach(rec => {
-                        if (rec.date >= startDateStr) dayOf(rec.date).balance -= rec.minutes;
+                        if (rec.date >= startDateStr && rec.date <= endDateStr) dayOf(rec.date).balance -= rec.minutes;
                     });
 
-                    const days = period === 'week' ? 7 : 30;
-                    const today = new Date();
+                    const days = period === 'month' ? 30 : 7;
+                    const [ey, em, ed] = endDateStr.split('-').map(Number);
+                    const today = new Date(ey, em - 1, ed);
                     const dayLabels = [];
                     const dailyPlanned = [];
                     const dailyActual = [];
