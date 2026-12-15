@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.6.0 -任務管理工具</title>
+    <title>TodoMaster v8.7.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1536,7 +1536,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.6.0';
+        const APP_VERSION = 'v8.7.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1740,6 +1740,7 @@
         const DIGEST_MIN_GAP_MS = 20 * 60000;     // 同一天兩次寫入至少間隔 20 分鐘（換日或手動測試不受限）
         const DIGEST_OVERDUE_MAX = 15;
         const DIGEST_OUTPUT_MAX = 20;
+        const DIGEST_AHEAD_DAYS = 7;          // v8.7.0：摘要列出明天起算的天數
         const DIGEST_NO_REPLY_MSG = '讀不到 Apps Script 的回應，無法確認有寫入。請檢查：程式碼沒有包在 myFunction 裡、部署存取權是「所有人」，改完要部署「新版本」';
         // 使用者自己貼到 script.google.com 的中繼程式（設定視窗裡可一鍵複製；不含任何金鑰）
         const DIGEST_APPS_SCRIPT = `// TodoMaster 摘要中繼：把摘要寫進雲端硬碟 Obsidian/TodoMaster/TDM-摘要.md
@@ -1808,9 +1809,16 @@ function reply(obj) {
             L.push('', `## 今天 ${today}（${tl.length} 項，已完成 ${tl.filter(t => t.completed).length}）`);
             if (tl.length) tl.forEach(t => L.push(taskLine(t))); else L.push('- （今天沒有排程）');
 
-            const ml = dayList(tmr);
-            L.push('', `## 明天 ${tmr}（${ml.length} 項）`);
-            if (ml.length) ml.forEach(t => L.push(taskLine(t))); else L.push('- （明天沒有排程）');
+            // v8.7.0：未來 7 天（明天起算，取代原本的「明天」段落），每天一個小標題，方便滾動調整讀書分配
+            const weekdayOf = d => { const [y, m, dd] = d.split('-').map(Number); return WEEKDAY_NAMES[new Date(y, m - 1, dd).getDay()]; };
+            const sumPlan = list => list.reduce((s, t) => s + (plan(t) || 0), 0);
+            const ahead = Array.from({ length: DIGEST_AHEAD_DAYS }, (_, i) => addDaysToDate(tmr, i)).map(d => ({ d, list: dayList(d) }));
+            const aheadAll = ahead.flatMap(x => x.list);
+            L.push('', `## 未來 ${DIGEST_AHEAD_DAYS} 天 ${tmr}～${ahead[ahead.length - 1].d}（${aheadAll.length} 項，預估約 ${sumPlan(aheadAll)} 分）`);
+            ahead.forEach(({ d, list }) => {
+                L.push('', `### ${d}（${weekdayOf(d)}）${d === tmr ? '明天' : ''}：${list.length} 項${list.length ? `，預估約 ${sumPlan(list)} 分` : ''}`);
+                if (list.length) list.forEach(t => L.push(taskLine(t))); else L.push('- （沒有排程）');
+            });
 
             const overdue = tasks.filter(t => !t.completed && !t.paused && !t.compressed && !isRewardTask(t) && isDated(t.date) && t.date < today)
                 .sort((a, b) => a.date.localeCompare(b.date) || byTime(a, b));

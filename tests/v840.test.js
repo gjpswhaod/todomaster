@@ -32,12 +32,12 @@ const state = {
 test('今天／明天排程依時刻排序，排除子任務與獎勵任務，標示完成與分段進度', () => {
     const md = lib.buildDigestMarkdown(state, TODAY, NOW, 'abcdef1234');
     assert.match(md, /## 今天 2026-12-13（3 項，已完成 1）/);
-    const today = md.split('## 今天')[1].split('## 明天')[0];
+    const today = md.split('## 今天')[1].split('## 未來')[0];
     assert.ok(today.indexOf('早安閱讀') < today.indexOf('免疫回想') && today.indexOf('免疫回想') < today.indexOf('火車'));
     assert.match(today, /19:35 ⬜ 火車（.*預估 120 分，1\/4 段）/);
     assert.match(today, /08:00 ✅ 早安閱讀/);
     assert.ok(!md.includes('子任務') && !md.includes('- 獎勵'));
-    assert.match(md, /## 明天 2026-12-14（2 項）\n- 09:00 ⬜ 明天的事/);
+    assert.match(md, /### 2026-12-14（一）明天：2 項，預估約 60 分\n- 09:00 ⬜ 明天的事/);   // v8.7.0：明天併入「未來 7 天」
     assert.match(md, /裝置 abcdef12/);
 });
 
@@ -72,7 +72,7 @@ test('產出紀錄只取近七天；標題換行收成一行', () => {
 test('空資料也產得出完整骨架', () => {
     const md = lib.buildDigestMarkdown({ tasks: [], overdueLossLog: [], catalog: {} }, TODAY, NOW, '');
     assert.match(md, /今天沒有排程/);
-    assert.match(md, /明天沒有排程/);
+    assert.match(md, /明天：0 項\n- （沒有排程）/);
     assert.match(md, /完成 0 項/);
     assert.ok(md.endsWith('\n'));
 });
