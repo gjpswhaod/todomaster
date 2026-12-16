@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.8.2 -任務管理工具</title>
+    <title>TodoMaster v8.8.3 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1548,7 +1548,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.8.2';
+        const APP_VERSION = 'v8.8.3';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -3764,6 +3764,16 @@ function reply(obj) {
         function courseBlocksOn(tasks, date) {
             return (tasks || []).filter(t => t && t.course && t.date === date && timeToMinutes(t.time) !== null)
                 .map(t => ({ start: timeToMinutes(t.time), end: timeToMinutes(t.time) + (courseMinutes(t) || getTaskPlannedMinutes(t)), task: t }))
+                .sort((a, b) => a.start - b.start);
+        }
+        // 時鐘視圖的「固定時間」扇形（v8.8.3）：日曆活動與課表都畫成整塊扇形，能在 TDM 拖動改時間的任務才畫成環形
+        function fixedBlocksOn(tasks, date) {
+            return (tasks || []).filter(t => t && isGcalTask(t) && t.date === date && timeToMinutes(t.time) !== null)
+                .map(t => {
+                    const start = timeToMinutes(t.time);
+                    const dur = courseMinutes(t) || getTaskPlannedMinutes(t);
+                    return { start, end: Math.min(24 * 60, start + Math.max(dur, 5)), task: t };
+                })
                 .sort((a, b) => a.start - b.start);
         }
         // 排任務時刻檢查（v8.8.1）：與當天上課時間重疊 → 錯誤訊息；沒問題回傳 ''
@@ -8404,8 +8414,9 @@ function reply(obj) {
                 const all = this.tasks.filter(t => !isSubtask(t) && t.date === todayStr);
                 const shown = all.filter(t => this.showCompleted || !t.completed);
                 // v8.8.1：課表不進分道，整個扇形畫到外圈（像睡眠時段），已完成的也照畫（淡一點）
-                const courses = courseBlocksOn(all, todayStr);
-                const timed = shown.filter(t => timeToMinutes(t.time) !== null && !isCourseTask(t))
+                // v8.8.3：日曆活動也一樣（固定時間＝扇形；可拖動改時間的任務＝環形）
+                const courses = fixedBlocksOn(all, todayStr);
+                const timed = shown.filter(t => timeToMinutes(t.time) !== null && !isGcalTask(t))
                     .map(t => {
                         const start = timeToMinutes(t.time);
                         const dur = getTaskPlannedMinutes(t);
@@ -8458,8 +8469,11 @@ function reply(obj) {
                         const m0 = Math.max(b.start, off), m1 = Math.min(b.end, off + 720);
                         if (m1 <= m0) return;
                         const c = b.task.course;
-                        const title = `📚 ${b.task.time}–${minutesToTime(b.end)} ${c.name}${c.location ? `（${c.location}）` : ''}：上課時間，不可排任務${b.task.completed ? '（已完成）' : ''}`;
-                        svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-course${b.task.completed ? ' done' : ''}" data-id="${escapeHtml(b.task.id)}"><title>${escapeHtml(title)}</title></path>`;
+                        const title = c
+                            ? `📚 ${b.task.time}–${minutesToTime(b.end)} ${c.name}${c.location ? `（${c.location}）` : ''}：上課時間，不可排任務${b.task.completed ? '（已完成）' : ''}`
+                            : `📅 ${b.task.time}–${minutesToTime(b.end)} ${b.task.title}：日曆活動（時間固定）${b.task.completed ? '（已完成）' : ''}`;
+                        const color = fixedTaskColor(b.task) || this._clockColor(b.task);
+                        svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-course${b.task.completed ? ' done' : ''}" style="fill:${color};stroke:${color}" data-id="${escapeHtml(b.task.id)}"><title>${escapeHtml(title)}</title></path>`;
                     });
                     // 任務扇形
                     const band = 62 / lanes;

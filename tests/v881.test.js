@@ -193,3 +193,13 @@ test('v8.8.2：在「匯入備份檔」選到課表檔 → 轉到匯入課表，
     assert.match(app.notifications.pop(), /課表檔/);
     assert.equal(app.tasks.length, 0);
 });
+
+test('v8.8.3 fixedBlocksOn：日曆活動與課表都算固定時間扇形，一般任務不算', () => {
+    const tasks = [
+        { id: 'c', date: '2026-12-16', time: '10:10', estimatedTime: '30plus', blocks: 4, course: { name: '生化', end: '12:00' } },
+        { id: 'g', date: '2026-12-16', time: '14:00', estimatedTime: '30min', blocks: null, gcal: { color: '#ff0000' } },
+        { id: 'n', date: '2026-12-16', time: '09:00', estimatedTime: '30min', blocks: null },
+        { id: 'g2', date: '2026-12-16', time: null, estimatedTime: 'non-continuous', gcal: {} }
+    ];
+    assert.deepEqual(plain(lib.fixedBlocksOn(tasks, '2026-12-16').map(b => [b.task.id, b.start, b.end])), [['c', 610, 720], ['g', 840, 870]]);
+});
