@@ -51,17 +51,13 @@ test('多 block 任務：每點掉一段給一次；最後整個勾完不會補�
     assert.equal(app.modals.length, 3);
 });
 
-test('日曆活動完成：獎勵直接存進存摺不跳窗；存摺滿了就作廢', () => {
-    const tasks = [];
-    for (let i = 0; i < 6; i++) tasks.push(task('g' + i, { gcal: { calendarId: 'c', eventId: 'e' + i } }));
+test('v8.8.6 固定行程（日曆活動、課表）完成：不算 block、不給獎勵、不進存摺', () => {
+    const tasks = [task('g0', { gcal: { calendarId: 'c', eventId: 'e0' } }), task('c0', { course: { name: '生化', end: '12:00' } })];
     const app = rewardApp(tasks);
-    tasks.forEach(t => { t.completed = true; app.grantBlockReward(t.id); });
+    tasks.forEach(t => { t.completed = true; assert.equal(app.grantBlockReward(t.id), null); });
     assert.equal(app.modals.length, 0);
-    const st = app.rewardState();
-    // 5+5+5+10 = 25 > 20：第 4 個（大獎勵 10）放不下 → 作廢；第 5 個 5 分鐘放得下 → 20；第 6 個作廢
-    assert.deepEqual(plain(st.bank), [5, 5, 5, 5]);
-    assert.equal(lib.rewardBankTotal(st), lib.REWARD_BANK_MAX);
-    assert.ok(app.notifications.some(n => n.includes('作廢')));
+    assert.equal(lib.rewardBankTotal(app.rewardState()), 0);
+    assert.equal(lib.countsAsBlock(tasks[0]), false);
 });
 
 test('穿插群組的未完成任務搬進獎勵群組（保留備註、取消迴圈與日期），並關掉穿插', () => {

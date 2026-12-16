@@ -208,3 +208,15 @@ test('v8.8.4 busyBlocksOn：睡眠＋日曆活動＋課表都是不可排時段�
     assert.match(lib.scheduleError(tasks, '2026-12-16', '22:45', 30), /超過 23:00/);
     assert.equal(lib.scheduleError(tasks, '2026-12-16', '09:00', 30, 'n'), '');
 });
+
+test('v8.8.6 completeFixedTask：用時＝預計時間、產出進今日產出，不給獎勵', () => {
+    const app = importApp();
+    app.courseApply(lib.buildCoursePlan([BIOCHEM], '2026-12-16'), '2026-12-16');
+    const t = app.tasks[0];
+    const logged = [];
+    app.logSleepOutput = (cell, text) => logged.push([cell, text]);
+    app.completeFixedTask(t.id, '代謝總論：ATP 流向');
+    assert.equal(t.completed, true);
+    assert.equal(t.actualTime, 110);
+    assert.deepEqual(plain(logged), [['📚 生物化學（一）', '代謝總論：ATP 流向']]);
+});

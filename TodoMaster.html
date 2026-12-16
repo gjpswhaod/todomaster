@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.8.5 -任務管理工具</title>
+    <title>TodoMaster v8.8.6 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1453,7 +1453,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.8.5';
+        const APP_VERSION = 'v8.8.6';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1480,8 +1480,9 @@
             return !!(task && task.groupId === REWARD_GROUP_ID && !task.parentId);
         }
         // 會觸發獎勵的 block 任務：30 分鐘／多 blocks；10 分鐘內、非連續與獎勵任務本身不算
+        // v8.8.6：固定行程（日曆活動、課表）不算 block、不給獎勵
         function countsAsBlock(task) {
-            return !!task && !isRewardTask(task) && (task.estimatedTime === '30min' || task.estimatedTime === '30plus');
+            return !!task && !isRewardTask(task) && !isFixedTask(task) && (task.estimatedTime === '30min' || task.estimatedTime === '30plus');
         }
         // 10 分鐘任務（v8.2.0）：湊滿 MINI_PER_REWARD 個給一次小獎勵（v8.2.5 起 3 → 4 個），不算進大獎勵進度；日曆活動、獎勵任務不算
         const MINI_PER_REWARD = 4;
@@ -2814,6 +2815,23 @@ function reply(obj) {
                     <button type="submit" class="btn btn-primary" id="gcalSaveBtn">授權並同步</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- 📚 固定行程完成（v8.8.6）：只問產出 -->
+    <div class="modal" id="fixedDoneModal">
+        <div class="modal-content" style="max-width: 420px;">
+            <div class="modal-header" id="fixedDoneTitle">完成</div>
+            <div class="sync-help" id="fixedDoneHint"></div>
+            <div class="form-group" style="margin-top: 10px;">
+                <label for="fixedDoneOutput">產出</label>
+                <textarea id="fixedDoneOutput" placeholder="這堂課學到什麼？有什麼想法或下一步？" style="min-height: 90px;"></textarea>
+            </div>
+            <div class="modal-footer">
+                <a id="fixedDoneLink" href="#" target="_blank" rel="noopener" style="margin-right: auto; align-self: center; color: var(--accent-primary);" hidden>在 Notion 開啟</a>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('fixedDoneModal')">取消</button>
+                <button type="button" class="btn btn-primary" id="fixedDoneConfirm">確認完成</button>
+            </div>
         </div>
     </div>
 
@@ -5238,7 +5256,7 @@ function reply(obj) {
                 return pickWeighted(this.rewardPool(), rewardWeight, rnd);
             }
 
-            // 完成一個 block 時呼叫：同一段不重複給；日曆活動直接存進存摺（滿了就作廢），其他跳出獎勵視窗
+            // 完成一個 block 時呼叫：同一段不重複給，跳出獎勵視窗（固定行程不算 block，v8.8.6）
             grantBlockReward(taskId, { needOutput = false } = {}) {
                 const task = this.getTaskById(taskId);
                 if (countsAsMini(task)) return this.grantMiniReward(task);
@@ -5256,16 +5274,6 @@ function reply(obj) {
                 dev.blocks++;
                 const big = st.progress + 1 >= REWARD_BIG_EVERY;
                 const minutes = big ? REWARD_BIG_MIN : REWARD_SMALL_MIN;
-                const kind = big ? '大獎勵' : '小獎勵';
-                if (isFixedTask(task)) {
-                    let saved = false;
-                    if (rewardBankTotal(st) + minutes <= REWARD_BANK_MAX) { dev['in' + minutes]++; saved = true; }
-                    this._saveRewardDev(dev);
-                    this.showNotification(saved
-                        ? `📅 日曆活動完成：${kind} ${minutes} 分鐘已存入存摺（${rewardBankTotal(this.rewardState())}/${REWARD_BANK_MAX} 分）`
-                        : `📅 日曆活動完成，但存摺已滿，本次${kind}作廢`);
-                    return { minutes, big, saved };
-                }
                 this._saveRewardDev(dev);
                 this.openRewardModal({ mode: 'earn', minutes, big, taskId, needOutput });
                 return { minutes, big };
@@ -6983,7 +6991,7 @@ function reply(obj) {
                             <div class="task-meta">
                                 <div class="task-chips">
                                   ${task.intensityEnabled && !task.completed ? `<span class="intensity-switch" title="點擊切換強度（普通→高強度→救命）"><button type="button" class="intensity-btn active" data-level="${task.intensity || 'normal'}">${INTENSITY_LABEL[task.intensity || 'normal']}</button></span>` : ''}
-                                  ${task.completed || isRewardTask(task) || !(task.estimatedTime === '30plus' || hasSubs) ? '' : '<button type="button" class="subtask-add-btn" title="新增子任務">＋</button>'}
+                                  ${task.completed || isRewardTask(task) || isFixedTask(task) || !(task.estimatedTime === '30plus' || hasSubs) ? '' : '<button type="button" class="subtask-add-btn" title="新增子任務">＋</button>'}
                                   ${task.completed || isRewardTask(task) ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
                                 </div>
                                 ${task.date && !isRewardTask(task) && task.date !== localDateStr(new Date()) ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
@@ -6998,7 +7006,7 @@ function reply(obj) {
                                     <strong>📝 產出／下一步：</strong> <span style="white-space: pre-line;">${escapeHtml(task.nextStepNotes)}</span>
                                 </div>
                             ` : ''}
-                            ${task.blocks && task.blocks > 1 ? `
+                            ${task.blocks && task.blocks > 1 && !isFixedTask(task) ? `
                                 <div class="task-progress">
                                     <div class="task-blocks${hasSubs ? ' linked' : ''}" data-task-id="${task.id}">
                                         ${Array.from({length: task.blocks}, (_, i) => `
@@ -9389,6 +9397,7 @@ function reply(obj) {
             beginCompleteTask(taskId, checkbox = null) {
                 const task = this.getTaskById(taskId);
                 if (!task) return null;
+                if (isFixedTask(task)) { this.openFixedDoneModal(taskId); return 'asked'; }
                 if (task.estimatedTime === 'non-continuous') {
                     this.updateTask(taskId, this.buildCompletionUpdates(task));
                     this.completeNonContinuousTask(taskId);
@@ -9396,6 +9405,42 @@ function reply(obj) {
                 }
                 this.openCompleteTimeModal(taskId, checkbox, null);
                 return 'asked';
+            }
+
+            // v8.8.6：固定行程（課表、日曆活動）完成只問產出，用時＝預計時間、不算 block、不給獎勵。
+            // 產出加入今日產出（睡前彙整／Obsidian 日記）並複製到剪貼簿，課表提醒貼到 Notion 課程頁的上課心得
+            openFixedDoneModal(taskId) {
+                const task = this.getTaskById(taskId);
+                if (!task) return;
+                const course = isCourseTask(task);
+                $('fixedDoneTitle').textContent = `${course ? '📚' : '📅'} 完成：${task.title.replace(/^📚\s*/, '')}`;
+                $('fixedDoneHint').textContent = course
+                    ? '寫下這堂課的產出（可留白）。確認後加入今日產出、複製到剪貼簿，記得貼到 Notion 課程頁的「上課心得」。'
+                    : '寫下這個活動的產出（可留白）。確認後加入今日產出並複製到剪貼簿。';
+                const link = $('fixedDoneLink');
+                const url = course && /^https:\/\//.test(task.course.url || '') ? task.course.url : '';
+                link.hidden = !url;
+                link.href = url || '#';
+                $('fixedDoneOutput').value = '';
+                $('fixedDoneConfirm').onclick = () => {
+                    const out = $('fixedDoneOutput').value.trim();
+                    closeModal('fixedDoneModal');
+                    this.completeFixedTask(taskId, out);
+                };
+                this.openModal('fixedDoneModal');
+                setTimeout(() => $('fixedDoneOutput').focus(), 50);
+            }
+            completeFixedTask(taskId, output = '') {
+                const task = this.getTaskById(taskId);
+                if (!task) return;
+                this.completeTaskWithTime(taskId, getTaskPlannedMinutes(task), output);
+                if (!output) return;
+                const name = isCourseTask(task) ? task.course.name : task.title;
+                const done = () => this.showNotification(isCourseTask(task)
+                    ? `📋 產出已複製，記得貼到 Notion「${name}」的上課心得`
+                    : '📋 產出已複製，也已加入今日產出');
+                Promise.resolve().then(() => navigator.clipboard.writeText(output))
+                    .then(done, () => this.showNotification(`⚠️ 無法複製到剪貼簿；產出已加入今日產出，請手動貼到「${name}」`));
             }
 
             openCompleteTimeModal(taskId, checkbox, originalState) {
@@ -9414,7 +9459,7 @@ function reply(obj) {
                 // 初始化輸入框
                 $('completeTimeInput').value = '';
                 // 本次產出和下一步建議（v8.1.0）：block 任務必填（日曆活動除外），填完才進入獎勵
-                const needOut = countsAsBlock(task) && !isFixedTask(task);
+                const needOut = countsAsBlock(task);
                 this._setupOutputField('nextStepNotes', 'nextStepLabel', 'nextStepHint', needOut, task.nextStepNotes);
                 $('completeTimeInput').focus();
 

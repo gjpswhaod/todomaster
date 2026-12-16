@@ -214,14 +214,14 @@ Claude Code 作為 AI 協助工具，根據使用者的功能要求，進行以�
 
 > 只詳列最新一版，其餘一行一版（v6 以前按大版本合併）。每版完整內容用 `git log` / `git show <commit>` 查（GitHub 從 v6.3.1 起每版都有 commit）。新增版本時：把上一版的詳列濃縮成表格第一列，再寫新版詳列。
 
-### v8.8.5 (2026-12-16) - 整理程式碼
-- 🗑️ **刪除未使用**：`categoryStyle()`、`recurLabel()`（v8.3.1 起卡片不顯示迴圈文字）、`openWeeklyReport()`（v8.6.0 起週報在統計視窗）；CSS `.task-badges`、`.task-category.*`、`.task-tags`／`.task-tag`、`.multi-select`、`.checkbox-group`／`.checkbox-item` 與只給它們用的 `--category-career/recharge/life` 變數
-- 🔁 **重複定義合併**：`_completedDateOf()` → 全域 `completedDayOf()`；分類／群組側欄小方塊 → `_filterChip()`；分類下拉選項 → `categoryOptionsHtml()`；起訖分鐘換預計時間 → `estimateFromMinutes()`（日曆、課表共用）；日曆／課表任務的建立與更新 → `newFixedTask()`、`applyFixedFields()`
-- ✂️ **簡化／改名**：`isGcalTask()` 從 v8.8.1 起也涵蓋課表，改名 `isFixedTask()`（連同 `stripFixedLocked()`、`setFixedFormLock()`、`FIXED_LOCKED_FIELDS`）；`.clock-course` 顏色只由程式帶入
-- 檢驗：語法檢查、測試 180 個（拿掉 `recurLabel` 的 1 個）、瀏覽器桌機與 360px 手機實跑（時鐘扇形、課表／日曆唯讀、分類篩選切換、日曆視圖、統計）無錯誤
+### v8.8.6 (2026-12-16) - 課程、日曆完成只問產出
+- 🧱 固定行程（課表、日曆活動）卡片**不顯示 block 進度條與＋子任務**；`countsAsBlock()` 排除固定行程 → **不算完成 block、不給獎勵（也不再存進存摺）**
+- ✅ 勾選完成只跳「產出」小視窗（`openFixedDoneModal()`／`completeFixedTask()`）：用時＝預計時間；產出可留白；按「確認完成」後加入今日產出（睡前彙整／Obsidian 日記用的表格）並**複製到剪貼簿**，課表提示「記得貼到 Notion『課名』的上課心得」，視窗左下有「在 Notion 開啟」
+- 測試 181 個
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| v8.8.5 | 12-16 | 🧹 整理程式碼：刪除未使用函式與 CSS、合併重複定義（`_filterChip()`、`estimateFromMinutes()`、`newFixedTask()`…）、`isGcalTask()` 改名 `isFixedTask()`；測試 180 個 |
 | v8.8.4 | 12-16 | 🧱 睡眠、日曆、課表用同一套不可排時段（`busyBlocksOn()`／`scheduleError()`），日曆活動也擋排程 |
 | v8.8.3 | 12-16 | 🕐 固定時間的任務（日曆活動、課表）時鐘上畫扇形，可拖動的任務才畫環形 |
 | v8.8.2 | 12-16 | 🐛 「匯入備份檔」選到課表檔改開匯入課表（原本報缺少 tasks）；匯入課表視窗加「📂 選擇檔案」；測試 180 個 |
