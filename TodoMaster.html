@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.8.8 -任務管理工具</title>
+    <title>TodoMaster v8.8.9 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1453,7 +1453,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.8.8';
+        const APP_VERSION = 'v8.8.9';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2173,7 +2173,7 @@ function reply(obj) {
             return { estimatedTime: '30plus', blocks: Math.max(2, Math.ceil(dur / BLOCK_MINUTES)) };
         }
         function getTaskPlannedMinutes(task) {
-            if (task.course) { const cm = courseMinutes(task); if (cm !== null) return cm; }   // v8.8.1：課表＝實際上課分鐘
+            { const fm = fixedMinutes(task); if (fm !== null) return fm; }   // v8.8.1 課表、v8.8.9 日曆活動＝實際分鐘（到結束時刻）
             if (task.estimatedTime === 'non-continuous') return 0;
             if (task.estimatedTime === '30plus') return task.blocks ? task.blocks * BLOCK_MINUTES : 45;
             const estimatedMap = { '10min': 10, '30min': 30 };
@@ -3462,6 +3462,12 @@ function reply(obj) {
             return GCAL_CAL_COLORS[c] || (/^#[0-9a-f]{6}$/.test(c) ? c : '');
         }
         // 日曆活動 → 任務欄位（日期、時刻、預計時間由活動起訖推算；全天活動＝不計時）
+        // 活動結束時刻 'HH:MM'（v8.8.9，存在 task.gcal.end，拖曳排在活動後面時從這裡起算）；全天或跨日活動 → ''
+        function gcalEventEnd(ev) {
+            if (!ev || !ev.start || !ev.start.dateTime || !ev.end || !ev.end.dateTime) return '';
+            const st = new Date(ev.start.dateTime), en = new Date(ev.end.dateTime);
+            return en > st && localDateStr(en) === localDateStr(st) ? localTimeStr(en) : '';
+        }
         function gcalEventToFields(ev) {
             const fields = { title: (ev.summary || '').trim() || '（無標題活動）' };
             const desc = [gcalPlainText(ev.description), ev.location ? `📍 ${ev.location}` : ''].filter(Boolean).join('\n');
@@ -3666,10 +3672,11 @@ function reply(obj) {
             ].filter(Boolean).join('\n');
             return { title: `📚 ${o.name}`, description: desc, date: o.date, time: o.start, ...estimateFromMinutes(dur) };
         }
-        // 課表任務的實際上課分鐘（不用 block 數換算，110 分鐘的課不會被算成 120 分鐘）
-        function courseMinutes(task) {
-            const c = task && task.course;
-            if (!c) return null;
+        // 固定行程（課表、日曆活動）的實際分鐘：開始時刻到結束時刻（不用 block 數換算，110 分鐘的課不會被算成 120 分鐘、
+        // 50 分鐘的活動不會被算成 60 分鐘）。結束時刻存在 task.course.end／task.gcal.end；舊資料沒有 end → null（改用預計時間）
+        function fixedMinutes(task) {
+            const c = task && (task.course || task.gcal);
+            if (!c || !c.end) return null;
             const s = timeToMinutes(task.time), e = timeToMinutes(c.end);
             return s !== null && e !== null && e > s ? e - s : null;
         }
@@ -3686,7 +3693,7 @@ function reply(obj) {
                 if (!t || !isFixedTask(t) || t.date !== date || isSubtask(t)) continue;
                 const start = timeToMinutes(t.time);
                 if (start === null) continue;
-                const dur = courseMinutes(t) || getTaskPlannedMinutes(t);
+                const dur = getTaskPlannedMinutes(t);
                 out.push({ start, end: Math.min(24 * 60, start + Math.max(dur, 5)), kind: 'fixed', task: t });
             }
             return out.sort((a, b) => a.start - b.start);
@@ -7345,6 +7352,12 @@ function reply(obj) {
                     newMin = nowMin;
                     clamped = true;
                 }
+                // v8.8.9：落點在日曆活動／課表時間內（例如排在活動後面）→ 從活動的結束時刻起算
+                if (newMin !== null && task.date) {
+                    for (const b of busyBlocksOn(this.tasks, task.date)) {
+                        if (b.kind === 'fixed' && b.task.id !== task.id && newMin >= b.start && newMin < b.end) newMin = b.end;
+                    }
+                }
                 if (newMin !== null && task.date) {
                     let cur = newMin + dur;
                     for (const n of dayTasks(task.date).filter(t => eff(t) >= newMin).sort((a, b) => eff(a) - eff(b))) {
@@ -7491,7 +7504,7 @@ function reply(obj) {
                     seen.add(id);
                     const fields = gcalEventToFields(ev);
                     if (!fields.date) continue;
-                    const meta = { calendarId, eventId: ev.id, updated: ev.updated || '', link: ev.htmlLink || '', color: gcalColor(ev, calColor) };
+                    const meta = { calendarId, eventId: ev.id, updated: ev.updated || '', link: ev.htmlLink || '', color: gcalColor(ev, calColor), end: gcalEventEnd(ev) };
                     const task = this.tasks.find(t => t.id === id);
                     if (!task) {
                         // v8.0.4 起日曆活動不能在 TDM 刪除：舊版留下的刪除標記一律作廢，活動照常匯入

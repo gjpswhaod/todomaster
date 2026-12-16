@@ -116,7 +116,7 @@ test('parseCourseImport：格式錯誤給中文訊息', () => {
     assert.throws(() => lib.parseCourseImport('{"x":1}'), /courses/);
 });
 
-test('courseOccurrenceFields＋courseMinutes：110 分鐘的課算 110 分（不是 4 個 block 的 120）', () => {
+test('courseOccurrenceFields＋fixedMinutes：110 分鐘的課算 110 分（不是 4 個 block 的 120）', () => {
     const f = lib.courseOccurrenceFields({ name: '生物統計學', date: '2026-12-22', start: '15:20', end: '17:10', topic: 'Data Visualization', note: '小考', location: '經緯廳', n: 15, total: 16 });
     assert.equal(f.title, '📚 生物統計學');
     assert.equal(f.time, '15:20');
@@ -124,7 +124,7 @@ test('courseOccurrenceFields＋courseMinutes：110 分鐘的課算 110 分（不
     assert.equal(f.blocks, 4);
     assert.equal(f.description, '第 15/16 堂｜Data Visualization\n📝 小考\n📍 經緯廳');
     const t = { ...f, course: { end: '17:10' } };
-    assert.equal(lib.courseMinutes(t), 110);
+    assert.equal(lib.fixedMinutes(t), 110);
     assert.equal(lib.getTaskPlannedMinutes(t), 110);
 });
 
