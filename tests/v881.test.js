@@ -173,14 +173,14 @@ test('courseApply 只刪同一門課的堂次，其他課不受影響', () => {
     assert.equal(app.tasks.length, 5);
 });
 
-test('courseScheduleError：和上課時間重疊就擋，剛好接在前後可以', () => {
+test('scheduleError：和上課時間重疊就擋，剛好接在前後可以', () => {
     const tasks = [{ id: 'c1', date: '2026-12-22', time: '15:20', estimatedTime: '30plus', blocks: 4, course: { name: '生物統計學', end: '17:10' } }];
-    assert.match(lib.courseScheduleError(tasks, '2026-12-22', '16:00', 30), /生物統計學.*15:20–17:10/);
-    assert.match(lib.courseScheduleError(tasks, '2026-12-22', '15:00', 30), /重疊/);
-    assert.equal(lib.courseScheduleError(tasks, '2026-12-22', '14:50', 30), '');
-    assert.equal(lib.courseScheduleError(tasks, '2026-12-22', '17:10', 30), '');
-    assert.equal(lib.courseScheduleError(tasks, '2026-12-23', '16:00', 30), '');
-    assert.equal(lib.courseScheduleError(tasks, '2026-12-22', '16:00', 30, 'c1'), '');
+    assert.match(lib.scheduleError(tasks, '2026-12-22', '16:00', 30), /15:20–17:10 生物統計學/);
+    assert.match(lib.scheduleError(tasks, '2026-12-22', '15:00', 30), /重疊/);
+    assert.equal(lib.scheduleError(tasks, '2026-12-22', '14:50', 30), '');
+    assert.equal(lib.scheduleError(tasks, '2026-12-22', '17:10', 30), '');
+    assert.equal(lib.scheduleError(tasks, '2026-12-23', '16:00', 30), '');
+    assert.equal(lib.scheduleError(tasks, '2026-12-22', '16:00', 30, 'c1'), '');
 });
 
 test('v8.8.2：在「匯入備份檔」選到課表檔 → 轉到匯入課表，不報「缺少 tasks」', async () => {
@@ -194,12 +194,17 @@ test('v8.8.2：在「匯入備份檔」選到課表檔 → 轉到匯入課表，
     assert.equal(app.tasks.length, 0);
 });
 
-test('v8.8.3 fixedBlocksOn：日曆活動與課表都算固定時間扇形，一般任務不算', () => {
+test('v8.8.4 busyBlocksOn：睡眠＋日曆活動＋課表都是不可排時段，一般任務不算；日曆活動也擋', () => {
     const tasks = [
         { id: 'c', date: '2026-12-16', time: '10:10', estimatedTime: '30plus', blocks: 4, course: { name: '生化', end: '12:00' } },
         { id: 'g', date: '2026-12-16', time: '14:00', estimatedTime: '30min', blocks: null, gcal: { color: '#ff0000' } },
         { id: 'n', date: '2026-12-16', time: '09:00', estimatedTime: '30min', blocks: null },
         { id: 'g2', date: '2026-12-16', time: null, estimatedTime: 'non-continuous', gcal: {} }
     ];
-    assert.deepEqual(plain(lib.fixedBlocksOn(tasks, '2026-12-16').map(b => [b.task.id, b.start, b.end])), [['c', 610, 720], ['g', 840, 870]]);
+    assert.deepEqual(plain(lib.busyBlocksOn(tasks, '2026-12-16').map(b => [b.task ? b.task.id : b.kind, b.start, b.end])),
+        [['sleep', 0, 360], ['c', 610, 720], ['g', 840, 870], ['sleep', 1380, 1440]]);
+    assert.match(lib.scheduleError(tasks, '2026-12-16', '13:45', 30), /📅 14:00–14:30/);
+    assert.equal(lib.scheduleError(tasks, '2026-12-16', '14:30', 30), '');
+    assert.match(lib.scheduleError(tasks, '2026-12-16', '22:45', 30), /超過 23:00/);
+    assert.equal(lib.scheduleError(tasks, '2026-12-16', '09:00', 30, 'n'), '');
 });

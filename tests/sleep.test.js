@@ -30,12 +30,12 @@ test('睡眠時段＝23:00–06:00；00:00–05:59 算前一天的夜晚；週�
 });
 
 test('排任務：開始在睡眠時段、或結束超過 23:00 都擋下', () => {
-    assert.match(lib.sleepScheduleError('23:00', 30), /睡眠時段/);
-    assert.match(lib.sleepScheduleError('05:59', 10), /睡眠時段/);
-    assert.match(lib.sleepScheduleError('22:45', 30), /超過 23:00/);
-    assert.equal(lib.sleepScheduleError('22:30', 30), '');
-    assert.equal(lib.sleepScheduleError('06:00', 30), '');
-    assert.equal(lib.sleepScheduleError(null, 30), '');
+    assert.match(lib.scheduleError([], '', '23:00', 30), /睡眠時段/);
+    assert.match(lib.scheduleError([], '', '05:59', 10), /睡眠時段/);
+    assert.match(lib.scheduleError([], '', '22:45', 30), /超過 23:00/);
+    assert.equal(lib.scheduleError([], '', '22:30', 30), '');
+    assert.equal(lib.scheduleError([], '', '06:00', 30), '');
+    assert.equal(lib.scheduleError([], '', null, 30), '');
 });
 
 test('block 產出記到彙整：多 block 標段數、子任務標主任務、10 分鐘×3 合併一格', () => {
