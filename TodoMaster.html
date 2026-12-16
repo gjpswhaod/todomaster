@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.8.6 -任務管理工具</title>
+    <title>TodoMaster v8.8.7 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1453,7 +1453,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.8.6';
+        const APP_VERSION = 'v8.8.7';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2829,7 +2829,7 @@ function reply(obj) {
             </div>
             <div class="modal-footer">
                 <a id="fixedDoneLink" href="#" target="_blank" rel="noopener" style="margin-right: auto; align-self: center; color: var(--accent-primary);" hidden>在 Notion 開啟</a>
-                <button type="button" class="btn btn-secondary" onclick="closeModal('fixedDoneModal')">取消</button>
+                <button type="button" class="btn btn-secondary" onclick="app.cancelFixedDone()">取消</button>
                 <button type="button" class="btn btn-primary" id="fixedDoneConfirm">確認完成</button>
             </div>
         </div>
@@ -7063,7 +7063,7 @@ function reply(obj) {
                     e.stopPropagation(); // 防止觸發點擊編輯
                     if (checkbox.checked && !task.completed && this.sleepBlocks(task.id)) { checkbox.checked = false; return; }   // v8.2.3
 
-                    if (checkbox.checked && !task.completed && !task.actualTime) {
+                    if (checkbox.checked && !task.completed && (!task.actualTime || isFixedTask(task))) {   // v8.8.7：固定行程每次都問產出
                         // 完成任務但未設置實際時間，詢問用戶（v8.5.3：按確認才真正完成，見 beginCompleteTask）
                         li.classList.add('completed');   // 只改畫面，讓卡片立即變半透明；資料不動
                         this.beginCompleteTask(task.id, checkbox);
@@ -9422,6 +9422,8 @@ function reply(obj) {
                 link.hidden = !url;
                 link.href = url || '#';
                 $('fixedDoneOutput').value = '';
+                const modal = $('fixedDoneModal');
+                modal.onclick = e => { if (e.target === modal) this.cancelFixedDone(); };   // 點背景＝取消
                 $('fixedDoneConfirm').onclick = () => {
                     const out = $('fixedDoneOutput').value.trim();
                     closeModal('fixedDoneModal');
@@ -9429,6 +9431,11 @@ function reply(obj) {
                 };
                 this.openModal('fixedDoneModal');
                 setTimeout(() => $('fixedDoneOutput').focus(), 50);
+            }
+            // 取消（按鈕或點背景）：任務維持未完成，重畫卡片把勾選框還原（v8.8.7）
+            cancelFixedDone() {
+                closeModal('fixedDoneModal');
+                this.updateUI();
             }
             completeFixedTask(taskId, output = '') {
                 const task = this.getTaskById(taskId);
