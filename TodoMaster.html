@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.8.4 -任務管理工具</title>
+    <title>TodoMaster v8.8.5 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -42,9 +42,6 @@
             --accent-primary: #4a9eff;
             --accent-secondary: #ff6b6b;
             --accent-success: #51cf66;
-            --category-career: #4a9eff;
-            --category-recharge: #a78bfa;
-            --category-life: #34d399;
             --category-review: #fbbf24;
         }
 
@@ -170,7 +167,7 @@
         .clock-bg { fill: var(--bg-tertiary); }
         .clock-past { fill: #000; opacity: 0.35; }
         .clock-sleep { fill: #0d0f12; opacity: 0.85; }
-        .clock-course { fill: #8b5cf6; opacity: 0.45; cursor: pointer; stroke: #8b5cf6; stroke-width: 1; }
+        .clock-course { opacity: 0.45; cursor: pointer; stroke-width: 1; }   /* 顏色由 style 帶入（日曆顏色／課表 COURSE_COLOR） */
         .clock-course.done { opacity: 0.2; }
         .clock-course:hover { opacity: 0.65; }
         .clock-seg { stroke: var(--bg-secondary); stroke-width: 1; cursor: pointer; opacity: 0.92; }
@@ -813,44 +810,6 @@
             flex-shrink: 0;
         }
 
-        .task-badges {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 6px;
-        }
-
-        .task-category {
-            display: inline-flex;
-            align-items: center;
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            width: fit-content;
-        }
-
-        .task-category.career {
-            background-color: rgba(74, 158, 255, 0.2);
-            color: var(--category-career);
-        }
-
-        .task-category.recharge {
-            background-color: rgba(167, 139, 250, 0.2);
-            color: var(--category-recharge);
-        }
-
-        .task-category.life {
-            background-color: rgba(52, 211, 153, 0.2);
-            color: var(--category-life);
-        }
-
-        .task-category.review {
-            background-color: rgba(251, 191, 36, 0.2);
-            color: var(--category-review);
-        }
-
         /* 編輯分類／群組／標籤 */
         .catalog-section-title { font-weight: 600; margin: 14px 0 6px; color: var(--text-secondary); font-size: 0.9em; }
         .catalog-section-title:first-child { margin-top: 0; }
@@ -942,20 +901,6 @@
             color: var(--accent-primary);
             text-decoration: underline;
             word-break: break-all;
-        }
-
-        .task-tags {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 4px;
-        }
-
-        .task-tag {
-            background-color: var(--bg-tertiary);
-            padding: 2px 8px;
-            border-radius: 3px;
-            font-size: 0.75rem;
-            color: var(--text-secondary);
         }
 
         /* 模態框 */
@@ -1082,21 +1027,6 @@
             font-size: 0.95rem;
         }
 
-        .multi-select {
-            border: 1px solid var(--bg-tertiary);
-            border-radius: 6px;
-            background-color: var(--bg-secondary);
-        }
-        .multi-select summary {
-            padding: 8px 10px;
-            cursor: pointer;
-            font-size: 0.95rem;
-        }
-        .multi-select .checkbox-group {
-            padding: 4px 6px 8px;
-            max-height: 200px;
-            overflow-y: auto;
-        }
 
         .now-line {
             list-style: none;
@@ -1125,31 +1055,6 @@
             font-family: monospace;
             color: #3b82f6;
             background-color: var(--bg-primary);
-        }
-
-        .checkbox-group {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .checkbox-item {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 8px;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: background-color 0.2s;
-        }
-
-        .checkbox-item:hover {
-            background-color: var(--bg-tertiary);
-        }
-
-        .checkbox-item input {
-            cursor: pointer;
-            accent-color: var(--accent-primary);
         }
 
         .modal-footer {
@@ -1548,7 +1453,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.8.4';
+        const APP_VERSION = 'v8.8.5';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1581,7 +1486,7 @@
         // 10 分鐘任務（v8.2.0）：湊滿 MINI_PER_REWARD 個給一次小獎勵（v8.2.5 起 3 → 4 個），不算進大獎勵進度；日曆活動、獎勵任務不算
         const MINI_PER_REWARD = 4;
         function countsAsMini(task) {
-            return !!task && !isRewardTask(task) && !isGcalTask(task) && task.estimatedTime === '10min';
+            return !!task && !isRewardTask(task) && !isFixedTask(task) && task.estimatedTime === '10min';
         }
         // 這個任務目前「完成了幾段」：多 blocks＝已完成段數（整個勾完＝全部），其餘＝勾完算 1。與 task.rewardUnits（已領過幾段）比較，取消再勾不會重複給
         function rewardUnitsDone(task) {
@@ -1920,10 +1825,8 @@ function reply(obj) {
             const m = CATEGORY_META[key];
             return m ? `${m.emoji} ${m.label}` : String(key || '');
         }
-        // 分類徽章的顏色（自訂分類與改色都適用）：#rrggbb → 文字色 + 20% 透明背景
-        function categoryStyle(key) {
-            const c = CATEGORY_META[key] && CATEGORY_META[key].color;
-            return /^#[0-9a-f]{6}$/i.test(c || '') ? `color:${c};background-color:${c}33;` : '';
+        function categoryOptionsHtml() {
+            return Object.keys(CATEGORY_META).map(k => `<option value="${escapeHtml(k)}">${escapeHtml(categoryText(k))}</option>`).join('');
         }
         const TIME_META = {
             '10min': { emoji: '⏱️', label: '10分鐘' },
@@ -2262,6 +2165,12 @@ function reply(obj) {
             d.setHours(0, 0, 0, 0);
             return d;
         }
+        // 起訖分鐘 → 預計時間欄位（日曆活動、課表共用）：≤10 分／≤30 分／多 blocks
+        function estimateFromMinutes(dur) {
+            if (dur <= 10) return { estimatedTime: '10min', blocks: null };
+            if (dur <= 30) return { estimatedTime: '30min', blocks: null };
+            return { estimatedTime: '30plus', blocks: Math.max(2, Math.ceil(dur / BLOCK_MINUTES)) };
+        }
         function getTaskPlannedMinutes(task) {
             if (task.course) { const cm = courseMinutes(task); if (cm !== null) return cm; }   // v8.8.1：課表＝實際上課分鐘
             if (task.estimatedTime === 'non-continuous') return 0;
@@ -2299,8 +2208,8 @@ function reply(obj) {
         function isSubtask(task) {
             return !!task.parentId;
         }
-        // Google 日曆匯入的任務（v8.0.4 起唯讀）：不能在 TDM 刪除，名稱／備註／日期／時刻／預計時間等以日曆為準
-        const GCAL_LOCKED_FIELDS = ['title', 'description', 'date', 'time', 'estimatedTime', 'blocks', 'recurring', 'groupId', 'groupOrder', 'groupName'];
+        // 固定行程（日曆活動 v8.0.4 起、課表 v8.8.1 起）唯讀：不能在 TDM 刪除，名稱／備註／日期／時刻／預計時間等以來源為準
+        const FIXED_LOCKED_FIELDS = ['title', 'description', 'date', 'time', 'estimatedTime', 'blocks', 'recurring', 'groupId', 'groupOrder', 'groupName'];
         const GCAL_LOCK_MSG = '📅 日曆活動請至日曆編輯';
         const COURSE_LOCK_MSG = '📚 課表時間固定：請在 Notion 修改後重新匯入課表';
         const FUTURE_ONLY_MSG = '⏰ 只能重新安排到未來時間';
@@ -2316,7 +2225,7 @@ function reply(obj) {
         }
 
         // 「固定行程」：Google 日曆活動（task.gcal）或 v8.8.1 匯入的課表（task.course）——名稱、時間不能在 TDM 改，也不能刪除
-        function isGcalTask(task) {
+        function isFixedTask(task) {
             return !!(task && (task.gcal || task.course));
         }
         function isCourseTask(task) {
@@ -2333,12 +2242,12 @@ function reply(obj) {
         function fixedLockMsg(task) {
             return isCourseTask(task) ? COURSE_LOCK_MSG : GCAL_LOCK_MSG;
         }
-        // 去掉 updates 中日曆任務不可改的欄位（值沒變的照常保留）；回傳 { updates, blocked }
-        function stripGcalLocked(task, updates) {
-            if (!isGcalTask(task) || !updates) return { updates, blocked: false };
+        // 去掉 updates 中固定行程（日曆活動、課表）不可改的欄位（值沒變的照常保留）；回傳 { updates, blocked }
+        function stripFixedLocked(task, updates) {
+            if (!isFixedTask(task) || !updates) return { updates, blocked: false };
             const out = { ...updates };
             let blocked = false;
-            for (const k of GCAL_LOCKED_FIELDS) {
+            for (const k of FIXED_LOCKED_FIELDS) {
                 if (!(k in out)) continue;
                 if (JSON.stringify(out[k] ?? null) !== JSON.stringify(task[k] ?? null)) blocked = true;
                 delete out[k];
@@ -3545,9 +3454,7 @@ function reply(obj) {
                 fields.date = localDateStr(st);
                 fields.time = localTimeStr(st);
                 const dur = Math.max(0, Math.round((en - st) / 60000));
-                if (dur <= 10) { fields.estimatedTime = '10min'; fields.blocks = null; }
-                else if (dur <= 30) { fields.estimatedTime = '30min'; fields.blocks = null; }
-                else { fields.estimatedTime = '30plus'; fields.blocks = Math.max(2, Math.ceil(dur / BLOCK_MINUTES)); }
+                Object.assign(fields, estimateFromMinutes(dur));
             } else {
                 fields.date = (ev.start && ev.start.date) || '';
                 fields.time = null;
@@ -3739,11 +3646,7 @@ function reply(obj) {
                 o.note ? `📝 ${o.note}` : '',
                 o.location ? `📍 ${o.location}` : ''
             ].filter(Boolean).join('\n');
-            const f = { title: `📚 ${o.name}`, description: desc, date: o.date, time: o.start };
-            if (dur <= 10) Object.assign(f, { estimatedTime: '10min', blocks: null });
-            else if (dur <= 30) Object.assign(f, { estimatedTime: '30min', blocks: null });
-            else Object.assign(f, { estimatedTime: '30plus', blocks: Math.max(2, Math.ceil(dur / BLOCK_MINUTES)) });
-            return f;
+            return { title: `📚 ${o.name}`, description: desc, date: o.date, time: o.start, ...estimateFromMinutes(dur) };
         }
         // 課表任務的實際上課分鐘（不用 block 數換算，110 分鐘的課不會被算成 120 分鐘）
         function courseMinutes(task) {
@@ -3762,7 +3665,7 @@ function reply(obj) {
                 { start: SLEEP_START_MIN, end: 24 * 60, kind: 'sleep', task: null }
             ];
             if (date) for (const t of tasks || []) {
-                if (!t || !isGcalTask(t) || t.date !== date || isSubtask(t)) continue;
+                if (!t || !isFixedTask(t) || t.date !== date || isSubtask(t)) continue;
                 const start = timeToMinutes(t.time);
                 if (start === null) continue;
                 const dur = courseMinutes(t) || getTaskPlannedMinutes(t);
@@ -3787,6 +3690,24 @@ function reply(obj) {
                 ? `🌙 ${time} 在睡眠時段（23:00–06:00），不能排任務`
                 : `🌙 ${time} 開始、${minutes} 分鐘會超過 23:00，請提早或縮短`;
             return `${busyBlockLabel(hit)} 時間固定，${time} 開始會重疊，請換時間`;
+        }
+
+        // 固定行程（日曆活動 key='gcal'、課表 key='course'）的建立與更新，兩種來源共用
+        function newFixedTask(id, fields, category, key, meta, order) {
+            return {
+                id, ...fields, category, taskType: 'goal', tags: [],
+                completedBlocks: 0, blockTimes: [], recurring: null, groupId: null, groupOrder: null,
+                actualTime: null, nextStepNotes: null, pinned: null,
+                completed: false, completedAt: null, order, [key]: meta
+            };
+        }
+        // 來源內容（fields）或對應資料（meta）有變 → 覆蓋並回傳 true；已完成的只更新名稱與說明，不動日期與時間統計
+        function applyFixedFields(task, fields, key, meta) {
+            const upd = task.completed ? { title: fields.title, description: fields.description } : fields;
+            const diverged = Object.keys(upd).some(k => (task[k] ?? null) !== (upd[k] ?? null));
+            if (!diverged && stableStringify(task[key] || null) === stableStringify(meta)) return false;
+            Object.assign(task, upd, { [key]: meta });
+            return true;
         }
 
         // ===== 每週內重複（v8.0.0）=====
@@ -3834,13 +3755,6 @@ function reply(obj) {
                 n++;
             }
             return n;
-        }
-        function recurLabel(rec) {
-            const days = recurWeekdays(rec);
-            if (!days.length) return `每${rec.interval}天`;
-            const weeks = Math.max(1, Math.round((rec.interval || 7) / 7));
-            const order = [1, 2, 3, 4, 5, 6, 0].filter(d => days.includes(d));
-            return `${weeks > 1 ? `每${weeks}週` : '每週'}${order.map(d => WEEKDAY_LABELS[d]).join('、')}`;
         }
 
         function nextRecurringId(task) {
@@ -5020,7 +4934,7 @@ function reply(obj) {
             updateTask(id, updates) {
                 const task = this.tasks.find(t => t.id === id);
                 if (task) {
-                    const g = stripGcalLocked(task, updates);
+                    const g = stripFixedLocked(task, updates);
                     if (g.blocked) this.showNotification(fixedLockMsg(task));
                     updates = g.updates;
                     Object.assign(task, updates);
@@ -5033,7 +4947,7 @@ function reply(obj) {
             }
 
             deleteTask(id) {
-                if (isGcalTask(this.getTaskById(id))) { this.showNotification(fixedLockMsg(this.getTaskById(id))); return false; }
+                if (isFixedTask(this.getTaskById(id))) { this.showNotification(fixedLockMsg(this.getTaskById(id))); return false; }
                 this.tasks = this.tasks.filter(t => t.id !== id && t.parentId !== id);
                 this.saveToStorage();
             }
@@ -5166,7 +5080,7 @@ function reply(obj) {
                 $('blockTimeInput').value = '';
                 $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${estimate}分)`;
                 const subParent = this.getTaskById(sub.parentId);
-                const needOut = countsAsBlock(sub) && !isGcalTask(subParent);
+                const needOut = countsAsBlock(sub) && !isFixedTask(subParent);
                 this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, subParent && subParent.nextStepNotes);
                 const finish = minutes => {
                     const out = this._takeOutput('blockOutput', 'blockOutputHint', needOut);
@@ -5282,7 +5196,7 @@ function reply(obj) {
                 let order = this.tasks.filter(isRewardTask).reduce((m, t) => Math.max(m, t.groupOrder || 0), 0);
                 let n = 0;
                 const moved = this.tasks
-                    .filter(t => ids.includes(t.groupId) && !t.completed && !isSubtask(t) && !isGcalTask(t))
+                    .filter(t => ids.includes(t.groupId) && !t.completed && !isSubtask(t) && !isFixedTask(t))
                     .sort((a, b) => (a.groupOrder ?? 999) - (b.groupOrder ?? 999));
                 moved.forEach(t => {
                     Object.assign(t, {
@@ -5343,7 +5257,7 @@ function reply(obj) {
                 const big = st.progress + 1 >= REWARD_BIG_EVERY;
                 const minutes = big ? REWARD_BIG_MIN : REWARD_SMALL_MIN;
                 const kind = big ? '大獎勵' : '小獎勵';
-                if (isGcalTask(task)) {
+                if (isFixedTask(task)) {
                     let saved = false;
                     if (rewardBankTotal(st) + minutes <= REWARD_BANK_MAX) { dev['in' + minutes]++; saved = true; }
                     this._saveRewardDev(dev);
@@ -5611,7 +5525,7 @@ function reply(obj) {
                 const today = localDateStr();
                 let prev = prevId ? this.getTaskById(prevId) : null;
                 if (prev && isSubtask(prev)) prev = this.getTaskById(prev.parentId) || null;
-                const ok = t => t && !t.completed && !isSubtask(t) && !isRewardTask(t) && !isGcalTask(t) && t.estimatedTime !== 'non-continuous';
+                const ok = t => t && !t.completed && !isSubtask(t) && !isRewardTask(t) && !isFixedTask(t) && t.estimatedTime !== 'non-continuous';
                 const list = this.tasks.filter(t => ok(t) && t.date === today);
                 if (ok(prev) && !list.includes(prev)) list.push(prev);
                 list.sort((a, b) => {
@@ -5957,7 +5871,7 @@ function reply(obj) {
             // 逾期處理：睡眠日當天（含更早）還沒完成、有排日期的任務；日曆活動、獎勵任務、子任務、壓縮任務不列
             sleepOverdueTasks(day) {
                 const tm = t => { const v = timeToMinutes(t.time); return v === null ? -1 : v; };
-                return this.tasks.filter(t => !t.completed && !isSubtask(t) && !isRewardTask(t) && !isGcalTask(t) && !t.compressed
+                return this.tasks.filter(t => !t.completed && !isSubtask(t) && !isRewardTask(t) && !isFixedTask(t) && !t.compressed
                     && t.date && t.date !== '9999-12-31' && t.date <= day)
                     .sort((a, b) => a.date.localeCompare(b.date) || tm(a) - tm(b));
             }
@@ -6103,31 +6017,29 @@ function reply(obj) {
                 this.selectFilterButton(btn, filterValue);
                 if (window.innerWidth <= 768) this.closeSidebarOverlay();
             }
+            // 側欄的分類／群組小方塊（同標籤樣式）：點一下篩選，再點一次回到所有任務
+            _filterChip(text, f) {
+                const btn = document.createElement('button');
+                btn.className = 'tag-item cat-chip';
+                if (this.currentFilter === f) btn.classList.add('active');
+                btn.dataset.filter = f;
+                btn.textContent = text;
+                btn.onclick = (e) => {
+                    e.preventDefault();
+                    const allBtn = this.currentFilter === f && document.querySelector('.filter-item[data-filter="all"]');
+                    this._pickFilter(allBtn || btn, allBtn ? 'all' : f);
+                };
+                return btn;
+            }
 
             // 側欄分類按鈕（依 CATEGORY_META 順序動態產生，與標籤相同的並排小方塊；再點一次回到所有任務）與表單分類下拉
             renderCategories() {
                 const list = $('categoryFilterList');
                 list.innerHTML = '';
-                Object.keys(CATEGORY_META).forEach(k => {
-                    const f = `category:${k}`;
-                    const btn = document.createElement('button');
-                    btn.className = 'tag-item cat-chip';
-                    if (this.currentFilter === f) btn.classList.add('active');
-                    btn.dataset.filter = f;
-                    btn.textContent = categoryText(k);
-                    btn.onclick = (e) => {
-                        e.preventDefault();
-                        if (this.currentFilter === f) {
-                            const allBtn = document.querySelector('.filter-item[data-filter="all"]');
-                            if (allBtn) { this._pickFilter(allBtn, 'all'); return; }
-                        }
-                        this._pickFilter(btn, f);
-                    };
-                    list.appendChild(btn);
-                });
+                Object.keys(CATEGORY_META).forEach(k => list.appendChild(this._filterChip(categoryText(k), `category:${k}`)));
                 const sel = $('category');
                 const cur = sel.value || 'career';
-                sel.innerHTML = Object.keys(CATEGORY_META).map(k => `<option value="${escapeHtml(k)}">${escapeHtml(categoryText(k))}</option>`).join('');
+                sel.innerHTML = categoryOptionsHtml();
                 sel.value = CATEGORY_META[cur] ? cur : 'career';
                 if (sel._segRebuild) sel._segRebuild();
             }
@@ -6690,7 +6602,7 @@ function reply(obj) {
                 const rescheduleAllBtn = $('rescheduleAllBtn');
                 if (rescheduleAllBtn) {
                     rescheduleAllBtn.addEventListener('click', () => {
-                        const overdueTasks = this.tasks.filter(t => isTaskOverdue(t, todayMidnight) && !isGcalTask(t));
+                        const overdueTasks = this.tasks.filter(t => isTaskOverdue(t, todayMidnight) && !isFixedTask(t));
                         const affectedGroupIds = new Set();
                         overdueTasks.forEach(t => this.rescheduleTaskToToday(t, todayStr, affectedGroupIds));
                         affectedGroupIds.forEach(groupId => this.updateGroupTaskDates(groupId));
@@ -6803,7 +6715,7 @@ function reply(obj) {
             // ===== 選取任務／批次修改（v8.2.0）=====
             // 日曆活動（唯讀）、獎勵任務、子任務與壓縮任務不能選
             isBatchSelectable(task) {
-                return !!task && !isSubtask(task) && !isGcalTask(task) && !isRewardTask(task) && !task.compressed;
+                return !!task && !isSubtask(task) && !isFixedTask(task) && !isRewardTask(task) && !task.compressed;
             }
 
             setSelectMode(on) {
@@ -6923,7 +6835,7 @@ function reply(obj) {
                     if (spec.timeMode === 'set') {
                         for (const id of ids) {
                             const t = this.getTaskById(id);
-                            if (!t || isGcalTask(t)) continue;
+                            if (!t || isFixedTask(t)) continue;
                             const err = scheduleError(this.tasks, spec.dateMode === 'scheduled' ? spec.date : t.date, spec.time, getTaskPlannedMinutes(t), t.id);
                             if (err) { alert(`「${t.title}」：${err}`); return; }
                         }
@@ -7039,7 +6951,7 @@ function reply(obj) {
                 li.dataset.taskId = task.id;
                 // v8.3.0：卡片底色＝分類顏色（與時鐘視圖相同，透明度較低）；分類／標籤／預計時間不再顯示在卡片上
                 // v8.4.3：Google 日曆活動卡片不用分類顏色；v8.5.2：底色＝日曆顏色，淡化程度和一般任務相同（沒有顏色時黑色）
-                if (isGcalTask(task)) {
+                if (isFixedTask(task)) {
                     const gc = gcalCardColors(fixedTaskColor(task));
                     if (gc) {
                         li.classList.add('cat-tint');
@@ -7050,7 +6962,7 @@ function reply(obj) {
                     li.style.setProperty('--cat-color', this._taskColor(task));
                 }
                 // v8.4.2：日曆活動的側邊顏色＝日曆上設定的顏色
-                if (isGcalTask(task) && fixedTaskColor(task)) li.style.borderLeftColor = fixedTaskColor(task);
+                if (isFixedTask(task) && fixedTaskColor(task)) li.style.borderLeftColor = fixedTaskColor(task);
 
                 const dueStatus = this.getTaskDueStatus(task);
                 const hasSubs = this.getSubtasks(task.id).length > 0;
@@ -7063,7 +6975,7 @@ function reply(obj) {
                             ${task.pinned ? `<span class="task-pin-icon" title="${task.pinned === 'top' ? '已置頂' : '已置底'}">📌</span>` : ''}
                             <span class="task-title">${escapeHtml(active.title)}</span>
                             ${isCourseTask(task) ? `<span class="gcal-lock-badge" title="課表（Notion 匯入）：名稱、時間固定，TDM 無法刪除；要改請在 Notion 修改後重新匯入">📚 課表${task.course.end ? ` ～${escapeHtml(task.course.end)}` : ''}</span>`
-                                : isGcalTask(task) ? '<span class="gcal-lock-badge" title="Google 日曆活動：名稱、時間、備註請至日曆編輯，TDM 無法刪除">📅 請至日曆編輯</span>' : ''}
+                                : isFixedTask(task) ? '<span class="gcal-lock-badge" title="Google 日曆活動：名稱、時間、備註請至日曆編輯，TDM 無法刪除">📅 請至日曆編輯</span>' : ''}
                         </div>
                         <div class="task-content">
                             <div class="task-line">
@@ -7098,7 +7010,7 @@ function reply(obj) {
                                     <div class="task-progress-text">${task.completedBlocks || 0}/${task.blocks}</div>
                                 </div>
                             ` : ''}
-                            ${dueStatus.label === '逾期' && !task.completed && !isGcalTask(task) ? `
+                            ${dueStatus.label === '逾期' && !task.completed && !isFixedTask(task) ? `
                                 <button class="reschedule-today-btn">📅 重新安排到今天</button>
                             ` : ''}
                             ${isStagedTask(task) && !task.completed ? `
@@ -7156,7 +7068,7 @@ function reply(obj) {
                         }
                         this.updateUI();
                         // 獎勵（v8.1.0）：沒經過用時視窗，產出改在獎勵視窗裡填
-                        this.grantBlockReward(task.id, { needOutput: !isGcalTask(task) });
+                        this.grantBlockReward(task.id, { needOutput: !isFixedTask(task) });
                     } else {
                         // 取消完成
                         this.updateTask(task.id, { completed: false });
@@ -7394,7 +7306,7 @@ function reply(obj) {
             // 3) 移入端：新時刻起與本項重疊或相連的後續任務依序往後推，遇到空檔即停（保留使用者刻意留的空檔）。
             // 子任務、無時刻、已壓縮的任務不位移。回傳 { newTime, shifted }，並直接寫入任務。
             dropReschedule(task, oldDate, oldTime, { prevId = null, nextId = null, fallback = null } = {}) {
-                if (isGcalTask(task)) { this.showNotification(fixedLockMsg(task)); return { newTime: task.time || null, shifted: 0 }; }
+                if (isFixedTask(task)) { this.showNotification(fixedLockMsg(task)); return { newTime: task.time || null, shifted: 0 }; }
                 const dur = getTaskPlannedMinutes(task);
                 const { today, nowMin } = this._nowSlot();
                 const shifts = new Map();   // id → 新分鐘數
@@ -7406,7 +7318,7 @@ function reply(obj) {
                     let cur = oldMin + dur;
                     for (const n of dayTasks(oldDate).filter(t => eff(t) >= cur).sort((a, b) => eff(a) - eff(b))) {
                         const t = eff(n);
-                        if (t > cur || isGcalTask(n)) break;   // 有空檔，或遇到日曆活動（時間固定）：連續中斷
+                        if (t > cur || isFixedTask(n)) break;   // 有空檔，或遇到日曆活動（時間固定）：連續中斷
                         cur = t + getTaskPlannedMinutes(n);
                         // v8.4.2：今天的任務往前補位最多補到現在，不會被拉到過去
                         shifts.set(n.id, Math.max(0, oldDate === today ? Math.min(t, nowMin) : 0, t - dur));
@@ -7428,7 +7340,7 @@ function reply(obj) {
                 if (newMin !== null && task.date) {
                     let cur = newMin + dur;
                     for (const n of dayTasks(task.date).filter(t => eff(t) >= newMin).sort((a, b) => eff(a) - eff(b))) {
-                        if (eff(n) >= cur || isGcalTask(n)) break;     // 有空檔（或剛好相接）、或遇到日曆活動：不再往後推
+                        if (eff(n) >= cur || isFixedTask(n)) break;     // 有空檔（或剛好相接）、或遇到日曆活動：不再往後推
                         shifts.set(n.id, cur);
                         cur += getTaskPlannedMinutes(n);
                     }
@@ -7464,7 +7376,7 @@ function reply(obj) {
                     for (const n of list) {
                         const t = effective(n);
                         if (t < cur) continue;        // 重疊：不處理
-                        if (t > cur || isGcalTask(n)) break;   // 有空檔，或遇到日曆活動（時間固定）：連續中斷
+                        if (t > cur || isFixedTask(n)) break;   // 有空檔，或遇到日曆活動（時間固定）：連續中斷
                         cur = t + getTaskPlannedMinutes(n);
                         // v8.4.2：今天的任務往前補位最多補到現在
                         const floor = delta < 0 && date === today ? Math.min(t, nowMin) : 0;
@@ -7577,22 +7489,11 @@ function reply(obj) {
                         // v8.0.4 起日曆活動不能在 TDM 刪除：舊版留下的刪除標記一律作廢，活動照常匯入
                         //（重新匯入時 updatedAt 會比刪除標記新，雲端合併也會讓它復活）
                         delete this.deletedTasks[id];
-                        this.tasks.push({
-                            id, ...fields, category, taskType: 'goal', tags: [],
-                            completedBlocks: 0, blockTimes: [], recurring: null, groupId: null, groupOrder: null,
-                            actualTime: null, nextStepNotes: null, pinned: null,
-                            completed: false, completedAt: null, order: this.tasks.length, gcal: meta
-                        });
+                        this.tasks.push(newFixedTask(id, fields, category, 'gcal', meta, this.tasks.length));
                         res.added++;
-                    } else {
-                        // 日曆有修改、或舊版在 TDM 改過名稱／時間（v8.0.4 起以日曆為準）→ 覆蓋內容；
-                        // 已完成的任務只更新名稱與說明，不動日期與時間統計
-                        const upd = task.completed ? { title: fields.title, description: fields.description } : fields;
-                        const diverged = Object.keys(upd).some(k => (task[k] ?? null) !== (upd[k] ?? null));
-                        if (!task.gcal || task.gcal.updated !== meta.updated || (task.gcal.color || '') !== meta.color || diverged) {
-                            Object.assign(task, upd, { gcal: meta });
-                            res.updated++;
-                        }
+                    } else if (applyFixedFields(task, fields, 'gcal', meta)) {
+                        // 日曆有修改、或舊版在 TDM 改過名稱／時間（v8.0.4 起以日曆為準）→ 覆蓋內容
+                        res.updated++;
                     }
                 }
                 // 日曆上已刪除（或移出同步範圍）的活動：刪除期間內尚未完成的對應任務
@@ -7736,7 +7637,7 @@ function reply(obj) {
                 $('gcalPastDays').value = cfg.pastDays;
                 $('gcalFutureDays').value = cfg.futureDays;
                 const sel = $('gcalCategory');
-                sel.innerHTML = Object.keys(CATEGORY_META).map(k => `<option value="${escapeHtml(k)}">${escapeHtml(categoryText(k))}</option>`).join('');
+                sel.innerHTML = categoryOptionsHtml();
                 sel.value = CATEGORY_META[cfg.category] ? cfg.category : Object.keys(CATEGORY_META)[0];
                 $('gcalOrigin').textContent = location.protocol === 'file:' ? '（目前以 file:// 開啟，無法授權；請用 GitHub Pages 網址）' : location.origin;
                 $('gcalDisconnectBtn').style.display = cfg.enabled ? '' : 'none';
@@ -7759,20 +7660,11 @@ function reply(obj) {
                     const task = this.tasks.find(t => t.id === o.id);
                     if (!task) {
                         delete this.deletedTasks[o.id];
-                        this.tasks.push({
-                            id: o.id, ...fields, category: CATEGORY_META[COURSE_CATEGORY] ? COURSE_CATEGORY : Object.keys(CATEGORY_META)[0],
-                            taskType: 'goal', tags: [], completedBlocks: 0, blockTimes: [], recurring: null, groupId: null, groupOrder: null,
-                            actualTime: null, nextStepNotes: null, pinned: null, completed: false, completedAt: null,
-                            order: this.tasks.length, course: meta
-                        });
+                        const category = CATEGORY_META[COURSE_CATEGORY] ? COURSE_CATEGORY : Object.keys(CATEGORY_META)[0];
+                        this.tasks.push(newFixedTask(o.id, fields, category, 'course', meta, this.tasks.length));
                         res.added++;
-                    } else {
-                        const upd = task.completed ? { title: fields.title, description: fields.description } : fields;
-                        const diverged = Object.keys(upd).some(k => (task[k] ?? null) !== (upd[k] ?? null));
-                        if (diverged || stableStringify(task.course || null) !== stableStringify(meta)) {
-                            Object.assign(task, upd, { course: meta });
-                            res.updated++;
-                        }
+                    } else if (applyFixedFields(task, fields, 'course', meta)) {
+                        res.updated++;
                     }
                 }
                 const before = this.tasks.length;
@@ -8412,7 +8304,7 @@ function reply(obj) {
 
             // v8.4.3：時鐘視圖顏色——Google 日曆活動用日曆上設定的顏色（task.gcal.color），其他任務用分類顏色
             _clockColor(task) {
-                if (isGcalTask(task) && fixedTaskColor(task)) return fixedTaskColor(task);
+                if (isFixedTask(task) && fixedTaskColor(task)) return fixedTaskColor(task);
                 return this._taskColor(task);
             }
 
@@ -8426,7 +8318,7 @@ function reply(obj) {
                 // v8.8.4：不可排時段（睡眠、日曆活動、課表）畫成整塊扇形；能拖動改時間的任務才進分道畫成環形
                 const busy = busyBlocksOn(all, todayStr);
                 const fixed = busy.filter(b => b.kind === 'fixed');
-                const timed = shown.filter(t => timeToMinutes(t.time) !== null && !isGcalTask(t))
+                const timed = shown.filter(t => timeToMinutes(t.time) !== null && !isFixedTask(t))
                     .map(t => {
                         const start = timeToMinutes(t.time);
                         const dur = getTaskPlannedMinutes(t);
@@ -8747,7 +8639,7 @@ function reply(obj) {
             _viewDropDate(id, date) {
                 const task = this.getTaskById(id);
                 if (!task || !date) return this.renderTasks();
-                if (isGcalTask(task) && task.date !== date) this.showNotification(fixedLockMsg(task));
+                if (isFixedTask(task) && task.date !== date) this.showNotification(fixedLockMsg(task));
                 else if (task.date !== date) {
                     const oldDate = task.date, oldTime = task.time || null;
                     // v8.4.2：只能重新安排到未來；拖到過去的日期、或拖到今天但時刻已過 → 今天、預定時刻＝現在
@@ -9206,7 +9098,7 @@ function reply(obj) {
                                 const oldDate = task ? task.date : null;
                                 const oldTime = task ? task.time : null;
 
-                                if (isGcalTask(task)) {
+                                if (isFixedTask(task)) {
                                     // 日曆活動：日期與時刻固定，拖到別的區塊只彈回原位
                                     this.showNotification(fixedLockMsg(task));
                                     sectionChanged = true;
@@ -9231,7 +9123,7 @@ function reply(obj) {
                                 }
 
                                 // 有具體日期的三個區塊：依落點前一張卡（或時段開始時刻）推算時刻，前後任務連動補位／順延，時間相連不留碎片
-                                if (task && !isGcalTask(task)) {
+                                if (task && !isFixedTask(task)) {
                                     const dated = !!datedTargets[sectionType];
                                     if (dated) {
                                         const anchor = this.computeDropAnchor(draggingEl);
@@ -9272,7 +9164,7 @@ function reply(obj) {
             openModal(modalId, title = '') {
                 const modal = $(modalId);
                 modal.classList.add('active');
-                if (modalId === 'taskModal') this.setGcalFormLock(null);
+                if (modalId === 'taskModal') this.setFixedFormLock(null);
                 if (title) {
                     $('modalTitle').textContent = title;
                 }
@@ -9296,9 +9188,9 @@ function reply(obj) {
                 $('recurringOptions').style.display = !on && rec.checked ? 'block' : 'none';
             }
 
-            // 任務表單的日曆唯讀狀態：task 為日曆活動時鎖住名稱／備註／日期／時刻／預計時間／迴圈／群組並顯示提示
-            setGcalFormLock(task) {
-                const locked = isGcalTask(task);
+            // 任務表單的唯讀狀態：task 為固定行程（日曆活動、課表）時鎖住名稱／備註／日期／時刻／預計時間／迴圈／群組並顯示提示
+            setFixedFormLock(task) {
+                const locked = isFixedTask(task);
                 const notice = $('gcalLockNotice');
                 if (notice) notice.style.display = locked ? '' : 'none';
                 const course = isCourseTask(task);
@@ -9421,10 +9313,10 @@ function reply(obj) {
                     this.showNotification('✅ 任務已複製');
                 };
 
-                this.setGcalFormLock(task);
+                this.setFixedFormLock(task);
 
                 // 刪除按鈕（日曆活動不能在 TDM 刪除）
-                $('deleteTaskBtn').style.display = isGcalTask(task) ? 'none' : 'block';
+                $('deleteTaskBtn').style.display = isFixedTask(task) ? 'none' : 'block';
                 $('deleteTaskBtn').onclick = () => {
                     if (confirm('確定要刪除此任務嗎？')) {
                         this.deleteTask(taskId);
@@ -9522,7 +9414,7 @@ function reply(obj) {
                 // 初始化輸入框
                 $('completeTimeInput').value = '';
                 // 本次產出和下一步建議（v8.1.0）：block 任務必填（日曆活動除外），填完才進入獎勵
-                const needOut = countsAsBlock(task) && !isGcalTask(task);
+                const needOut = countsAsBlock(task) && !isFixedTask(task);
                 this._setupOutputField('nextStepNotes', 'nextStepLabel', 'nextStepHint', needOut, task.nextStepNotes);
                 $('completeTimeInput').focus();
 
@@ -9605,7 +9497,7 @@ function reply(obj) {
                 $('blockTimeInput').value = '';
                 $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${BLOCK_MINUTES}分)`;
                 $('blockTimeModal').onclick = null;
-                const needOut = !isGcalTask(task);
+                const needOut = !isFixedTask(task);
                 this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, task.nextStepNotes);
 
                 const confirmBlock = (minutes) => {
@@ -9872,12 +9764,9 @@ function reply(obj) {
             _compressCutoffStr() {
                 return addDaysToDate(localDateStr(), -3);   // 完成日 < 今天-3 天 → 完成已超過 3 天
             }
-            _completedDateOf(task) {
-                return task.completedDate || (task.completedAt ? localDateStr(new Date(task.completedAt)) : '');
-            }
             autoCompress() {
                 const cutoff = this._compressCutoffStr();
-                const due = t => t.completed && !t.compressed && !isSubtask(t) && this._completedDateOf(t) && this._completedDateOf(t) < cutoff;
+                const due = t => t.completed && !t.compressed && !isSubtask(t) && completedDayOf(t) && completedDayOf(t) < cutoff;
                 if (!this.tasks.some(due)) return 0;
                 return this.compressCompletedTasks(due);
             }
@@ -10038,17 +9927,6 @@ function reply(obj) {
                 if (timedOut && !lastStatus) throw new Error('Gemini 沒有回應');
                 if (lastStatus === 429) throw new Error('Gemini 免費額度已用完或太頻繁');
                 throw new Error('Gemini 服務暫時忙碌');
-            }
-
-            async openWeeklyReport() {
-                const { start, end } = weekRangeFor(localDateStr());
-                let r = this._wrLoad();
-                if (!r || r.start !== start) {
-                    this._wrLoading(start, end);
-                    this.openModal('weeklyReportModal');
-                    r = await this.generateWeeklyReport(start, end);
-                }
-                this.showWeeklyReport(r);
             }
 
             _wrLoading(start, end) {
@@ -10503,7 +10381,7 @@ function reply(obj) {
                 const today = localDateStr();
                 const rank = t => !t.date ? 99999 : Math.abs((new Date(t.date) - new Date(today)) / 86400000);
                 return this.tasks
-                    .filter(t => !t.completed && !t.compressed && !isSubtask(t) && !isGcalTask(t) && String(t.title || '').trim().slice(0, 60) === title)
+                    .filter(t => !t.completed && !t.compressed && !isSubtask(t) && !isFixedTask(t) && String(t.title || '').trim().slice(0, 60) === title)
                     .sort((a, b) => rank(a) - rank(b))[0] || null;
             }
 
@@ -11520,7 +11398,7 @@ function reply(obj) {
                 }
                 // 不能排進不可排時段（睡眠、日曆活動、課表，v8.8.4 同一套檢查）；固定行程本身與「日期、時刻都沒改」的舊任務不擋
                 const editing = this.currentEditingTask;
-                if (time && !(editing && (isGcalTask(editing) || (editing.time === time && editing.date === date)))) {
+                if (time && !(editing && (isFixedTask(editing) || (editing.time === time && editing.date === date)))) {
                     const err = scheduleError(this.tasks, date, time, getTaskPlannedMinutes({ estimatedTime, blocks }), editing ? editing.id : null);
                     if (err) { alert(err); return; }
                 }
@@ -11607,7 +11485,7 @@ function reply(obj) {
                 }
 
                 // 獎勵任務（v8.1.0）：放進內建「🎁 獎勵任務」群組，不限期、無迴圈、無時刻
-                if ($('taskReward').checked && !isGcalTask(this.currentEditingTask)) {
+                if ($('taskReward').checked && !isFixedTask(this.currentEditingTask)) {
                     const editing = this.currentEditingTask;
                     Object.assign(taskData, {
                         date: '9999-12-31', time: null, recurring: null, pinned: null,
@@ -11839,23 +11717,7 @@ function reply(obj) {
                 }
 
                 // 與分類、標籤相同的並排小方塊（沿用 cat-chip 的選取狀態處理）；再點一次回到所有任務
-                groups.forEach(group => {
-                    const f = `group:${group.groupId}`;
-                    const btn = document.createElement('button');
-                    btn.className = 'tag-item cat-chip';
-                    if (this.currentFilter === f) btn.classList.add('active');
-                    btn.textContent = `${group.emoji} ${group.name}`;
-                    btn.dataset.filter = f;
-                    btn.onclick = (e) => {
-                        e.preventDefault();
-                        if (this.currentFilter === f) {
-                            const allBtn = document.querySelector('.filter-item[data-filter="all"]');
-                            if (allBtn) { this._pickFilter(allBtn, 'all'); return; }
-                        }
-                        this._pickFilter(btn, f);
-                    };
-                    filterList.appendChild(btn);
-                });
+                groups.forEach(group => filterList.appendChild(this._filterChip(`${group.emoji} ${group.name}`, `group:${group.groupId}`)));
             }
 
         }  // ✅ 關閉 TodoApp 類

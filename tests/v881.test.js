@@ -141,7 +141,7 @@ test('courseApply：建立鎖定卡片；重新匯入會更新、刪除改期的
     assert.deepEqual(plain(r1), { added: 4, updated: 0, removed: 0 });
     const first = app.tasks[0];
     assert.equal(first.category, 'career');
-    assert.equal(lib.isGcalTask(first), true);
+    assert.equal(lib.isFixedTask(first), true);
     assert.equal(lib.isCourseTask(first), true);
     assert.equal(first.course.end, '12:00');
     // 不能改時間、不能刪除

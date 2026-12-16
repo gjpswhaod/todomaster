@@ -38,11 +38,6 @@ test.describe('nextRecurDate', () => {
         assert.equal(lib.countRecurUntil(MON, rec(), NEXT_WED), 4);
         assert.equal(lib.countRecurUntil(MON, rec(), '2026-12-01'), 3);
     });
-    test('顯示文字', () => {
-        assert.equal(lib.recurLabel(rec()), '每週一、三');
-        assert.equal(lib.recurLabel(rec({ interval: 14, weekdays: [0, 5] })), '每2週五、日');
-        assert.equal(lib.recurLabel({ interval: 3 }), '每3天');
-    });
 });
 
 test.describe('完成後建立下一次', () => {

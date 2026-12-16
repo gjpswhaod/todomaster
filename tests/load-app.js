@@ -44,7 +44,7 @@ const EXPORTS = [
     'stableStringify', 'taskContentFp', 'stateDigest', 'normalizeState', 'normalizeCatalog',
     'mergeCatalog', 'resolveTagName', 'applyTagRenames',
     'getRecurMode', 'nextRecurringId', 'diffTaskFields',
-    'recurWeekdays', 'nextRecurDate', 'advanceRecurDate', 'countRecurUntil', 'recurLabel',
+    'recurWeekdays', 'nextRecurDate', 'advanceRecurDate', 'countRecurUntil',
     'gcalTaskId', 'gcalEventToFields', 'gcalPlainText',
     'detectConflicts', 'mergeFieldValue', 'mergeTaskFields', 'resolveConflictTask', 'mergeStates',
     'encodeSetupPayload', 'decodeSetupPayload',
@@ -56,7 +56,7 @@ const EXPORTS = [
     'buildDigestMarkdown', 'DIGEST_APPS_SCRIPT', 'DIGEST_MIN_GAP_MS',
     'isSleepExempt', 'sleepExemptFormValue',
     'parseCourseTime', 'normalizeCourseDate', 'parseCourseText', 'parseCourseImport', 'buildCoursePlan', 'courseOccurrenceFields',
-    'courseMinutes', 'isGcalTask', 'isCourseTask', 'getTaskPlannedMinutes', 'stripGcalLocked',
+    'courseMinutes', 'isFixedTask', 'isCourseTask', 'getTaskPlannedMinutes', 'stripFixedLocked',
     'gcalCardColors', 'collectDeviceSettings', 'mergeDeviceSettings', 'encodeSettingsLink', 'decodeSettingsLink', 'DriveAppData',
     'DRIVE_APPDATA_SCOPE', 'SETTINGS_SYNC_KEY', 'AI_KEY_STORAGE', 'DIGEST_CFG_KEY', 'SYNC_CFG_KEY',
     'localStorage'   // 沙箱裡的假 localStorage（測試用來設定執行中任務等本機狀態）
