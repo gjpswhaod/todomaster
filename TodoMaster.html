@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.8.0 -任務管理工具</title>
+    <title>TodoMaster v8.8.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -170,6 +170,9 @@
         .clock-bg { fill: var(--bg-tertiary); }
         .clock-past { fill: #000; opacity: 0.35; }
         .clock-sleep { fill: #0d0f12; opacity: 0.85; }
+        .clock-course { fill: #8b5cf6; opacity: 0.45; cursor: pointer; stroke: #8b5cf6; stroke-width: 1; }
+        .clock-course.done { opacity: 0.2; }
+        .clock-course:hover { opacity: 0.65; }
         .clock-seg { stroke: var(--bg-secondary); stroke-width: 1; cursor: pointer; opacity: 0.92; }
         .clock-seg.done { opacity: 0.3; }
         .clock-seg:hover { opacity: 1; stroke: #fff; }
@@ -1348,6 +1351,11 @@
         .cloud-status.warn { color: var(--category-review); }
         .cloud-status.err { color: var(--accent-secondary); }
         /* v8.5.1：⚙️ 變更金鑰視窗 */
+        .course-preview { max-height: 46vh; overflow-y: auto; font-size: 0.82rem; line-height: 1.6; }
+        .course-preview .cp-item { background: var(--bg-tertiary); border-left: 3px solid #8b5cf6; border-radius: 6px; padding: 6px 10px; margin-top: 6px; }
+        .course-preview .cp-item.warn { border-left-color: var(--accent-secondary); }
+        .course-preview .cp-name { font-weight: 600; color: var(--text-primary); }
+        .course-preview .cp-sub { color: var(--text-secondary); }
         .keys-row { background: var(--bg-tertiary); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
         .keys-row h4 { margin: 0 0 4px; font-size: 0.92rem; color: var(--text-primary); }
         .keys-row .cloud-status { margin-bottom: 4px; }
@@ -1540,7 +1548,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.8.0';
+        const APP_VERSION = 'v8.8.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1573,7 +1581,7 @@
         // 10 分鐘任務（v8.2.0）：湊滿 MINI_PER_REWARD 個給一次小獎勵（v8.2.5 起 3 → 4 個），不算進大獎勵進度；日曆活動、獎勵任務不算
         const MINI_PER_REWARD = 4;
         function countsAsMini(task) {
-            return !!task && !isRewardTask(task) && !task.gcal && task.estimatedTime === '10min';
+            return !!task && !isRewardTask(task) && !isGcalTask(task) && task.estimatedTime === '10min';
         }
         // 這個任務目前「完成了幾段」：多 blocks＝已完成段數（整個勾完＝全部），其餘＝勾完算 1。與 task.rewardUnits（已領過幾段）比較，取消再勾不會重複給
         function rewardUnitsDone(task) {
@@ -2263,6 +2271,7 @@ function reply(obj) {
             return d;
         }
         function getTaskPlannedMinutes(task) {
+            if (task.course) { const cm = courseMinutes(task); if (cm !== null) return cm; }   // v8.8.1：課表＝實際上課分鐘
             if (task.estimatedTime === 'non-continuous') return 0;
             if (task.estimatedTime === '30plus') return task.blocks ? task.blocks * BLOCK_MINUTES : 45;
             const estimatedMap = { '10min': 10, '30min': 30 };
@@ -2301,6 +2310,7 @@ function reply(obj) {
         // Google 日曆匯入的任務（v8.0.4 起唯讀）：不能在 TDM 刪除，名稱／備註／日期／時刻／預計時間等以日曆為準
         const GCAL_LOCKED_FIELDS = ['title', 'description', 'date', 'time', 'estimatedTime', 'blocks', 'recurring', 'groupId', 'groupOrder', 'groupName'];
         const GCAL_LOCK_MSG = '📅 日曆活動請至日曆編輯';
+        const COURSE_LOCK_MSG = '📚 課表時間固定：請在 Notion 修改後重新匯入課表';
         const FUTURE_ONLY_MSG = '⏰ 只能重新安排到未來時間';
         // v8.5.1：日曆活動卡片的底色與字色（#rrggbb 才算；亮度高的顏色改用深色字）
         function gcalCardColors(color) {
@@ -2313,8 +2323,23 @@ function reply(obj) {
             return { color: color.toLowerCase(), light: lum > 0.4 };
         }
 
+        // 「固定行程」：Google 日曆活動（task.gcal）或 v8.8.1 匯入的課表（task.course）——名稱、時間不能在 TDM 改，也不能刪除
         function isGcalTask(task) {
-            return !!(task && task.gcal);
+            return !!(task && (task.gcal || task.course));
+        }
+        function isCourseTask(task) {
+            return !!(task && task.course);
+        }
+        const COURSE_COLOR = '#8b5cf6';
+        // 固定行程的顏色：日曆活動＝日曆上設定的顏色，課表＝紫色；沒有回傳 ''
+        function fixedTaskColor(task) {
+            if (!task) return '';
+            if (task.course) return COURSE_COLOR;
+            const c = task.gcal && task.gcal.color;
+            return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '';
+        }
+        function fixedLockMsg(task) {
+            return isCourseTask(task) ? COURSE_LOCK_MSG : GCAL_LOCK_MSG;
         }
         // 去掉 updates 中日曆任務不可改的欄位（值沒變的照常保留）；回傳 { updates, blocked }
         function stripGcalLocked(task, updates) {
@@ -2478,7 +2503,7 @@ function reply(obj) {
             <div class="modal-header" id="modalTitle">新增任務</div>
             <form id="taskForm">
                 <div class="gcal-lock-notice" id="gcalLockNotice" style="display: none;">
-                    📅 這是 Google 日曆活動：名稱、備註、日期、時刻、預計時間請至日曆編輯，TDM 也不能刪除。完成勾選、分類、標籤等仍可在這裡改。
+                    <span id="gcalLockText">📅 這是 Google 日曆活動：名稱、備註、日期、時刻、預計時間請至日曆編輯，TDM 也不能刪除。完成勾選、分類、標籤等仍可在這裡改。</span>
                     <a id="gcalLockLink" href="#" target="_blank" rel="noopener">在 Google 日曆開啟</a>
                 </div>
                 <div class="form-group">
@@ -2752,6 +2777,12 @@ function reply(obj) {
                     <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="gcalSetupBtn">設定日曆</button><button type="button" class="btn btn-secondary btn-small" id="gcalSyncNowBtn" style="display: none;">只同步日曆</button></div>
                 </div>
                 <div class="keys-row">
+                    <h4>📚 課表（Notion）</h4>
+                    <div class="cloud-status" id="keysCourseStatus"></div>
+                    <div class="keys-desc">把 Notion 課程資料庫的課表貼進來（JSON 或文字），每堂課變成時間固定的卡片，時鐘上畫紫色扇形、其他任務不能排進上課時間。停課、期中／期末考會跳過。</div>
+                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="courseSetupBtn">匯入課表</button></div>
+                </div>
+                <div class="keys-row">
                     <h4>📝 Obsidian 摘要</h4>
                     <div class="cloud-status" id="keysDigestStatus"></div>
                     <div class="keys-desc">把今天、明天的計畫與統計寫進雲端硬碟的 Obsidian 資料夾。貼上自己 Apps Script 的網址與金鑰（程式碼可在設定視窗複製）；之後每次同步後自動寫入。</div>
@@ -2882,6 +2913,28 @@ function reply(obj) {
                     <button type="submit" class="btn btn-primary" id="gcalSaveBtn">授權並同步</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- 📚 匯入課表（v8.8.1）：Notion 課程資料庫 → 固定行程 -->
+    <div class="modal" id="courseModal">
+        <div class="modal-content" style="max-width: 600px;">
+            <div class="modal-header">📚 匯入課表</div>
+            <div class="sync-help">
+                貼上 Notion 課程資料庫整理出的課表：<strong>JSON</strong>（可請 Claude 從 Notion 匯出），或<strong>文字</strong>——每門課一段，第一行
+                <code># 課名 | 一 9:10-11:00, 三 10:10-12:00 | 地點</code>，下面貼「每週課程進度」表格（從 Notion 複製即可，要含「日期」表頭）。<br>
+                日期落在上課星期的列＝一堂課；主題或備註寫停課、放假、補假、期中考、期末考、考試、非同步＝跳過；不是上課星期的列（如週六考試）不建立。今天以前的堂次只計數，不建卡片。
+            </div>
+            <div class="form-group" style="margin-top: 10px;">
+                <textarea id="courseInput" rows="8" placeholder='{"courses":[{"name":"生物統計學","time":"二 15:20-17:10","location":"經緯廳","sessions":[{"date":"2026-12-22","topic":"Data Visualization"},{"date":"2026-12-29","topic":"期末考"}]}]}' style="font-family: monospace; font-size: 0.8rem;"></textarea>
+            </div>
+            <div class="sync-msg" id="courseMsg"></div>
+            <div id="coursePreview" class="course-preview"></div>
+            <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
+                <button type="button" class="btn btn-secondary" id="courseClearBtn" style="margin-right: auto;">清除課表</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('courseModal')">關閉</button>
+                <button type="button" class="btn btn-primary" id="courseImportBtn" disabled>匯入</button>
+            </div>
         </div>
     </div>
 
@@ -3508,6 +3561,217 @@ function reply(obj) {
                 fields.blocks = null;
             }
             return fields;
+        }
+
+        // ===== 匯入課表（v8.8.1，Notion 課程資料庫 → 固定行程）=====
+        // 每堂課變成一張「固定行程」任務（task.course），像日曆活動一樣不能改名稱／時間、不能刪除，時鐘視圖畫成扇形，其他任務不能排進上課時間。
+        // 輸入：JSON（{ courses: [{ name, time, location, url, sessions: [{ date, topic, note }] }] }）或文字（見 parseCourseText）。
+        // time＝Notion「課程時間」欄位原文，例如「一 9\:10-11\:00, 三 10\:10-12\:00」（Notion 匯出會在冒號前加反斜線，全形冒號也可）。
+        // sessions＝「每週課程進度」表格的列：日期落在上課星期的列＝一堂課（重複次數）；主題或備註寫停課／放假／期中考／期末考…＝跳過；
+        // 日期不是上課星期的列（例如週六設計展、週六期末考）不建立。沒有進度表的課 → 從今天起每週一次，到其他課最後一堂的日期為止。
+        const COURSE_SKIP_RE = /停課|放假|補假|連假|颱風假|請假|期中考|期末考|(?:^|[^小])考試|非同步|\bexam|\bmid-?term\b|\bfinal\b/i;
+        const COURSE_DOW = { '日': 0, '天': 0, '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6 };
+        const COURSE_CATEGORY = 'career';
+        // 「課程時間」→ [{ dow, start: 'HH:MM', end: 'HH:MM' }]（依星期、開始時間排序；同一段可寫多個星期，如「二四 13:10-15:00」）
+        function parseCourseTime(str) {
+            const s = String(str || '').replace(/\\/g, '').replace(/：/g, ':').replace(/[～〜~至到－—–]/g, '-');
+            const out = [];
+            const re = /(?:週|星期|禮拜)?\s*([日天一二三四五六](?:\s*[、,]?\s*(?:週|星期)?[日天一二三四五六])*)\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/g;
+            let m;
+            while ((m = re.exec(s))) {
+                const h0 = +m[2], m0 = +m[3], h1 = +m[4], m1 = +m[5];
+                if (h0 > 23 || h1 > 24 || m0 > 59 || m1 > 59) continue;
+                const start = h0 * 60 + m0, end = h1 * 60 + m1;
+                if (end <= start) continue;
+                for (const ch of m[1].replace(/[^日天一二三四五六]/g, '')) {
+                    const dow = COURSE_DOW[ch];
+                    if (!out.some(x => x.dow === dow && x.start === minutesToTime(start))) out.push({ dow, start: minutesToTime(start), end: minutesToTime(end) });
+                }
+            }
+            return out.sort((a, b) => a.dow - b.dow || a.start.localeCompare(b.start));
+        }
+        // 'YYYY-M-D' / 'YYYY/MM/DD'（後面可接「(六)」等）→ 'YYYY-MM-DD'；沒有日期回傳 ''
+        function normalizeCourseDate(s) {
+            const m = String(s || '').match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+            if (!m) return '';
+            const y = +m[1], mo = +m[2], d = +m[3];
+            const dt = new Date(y, mo - 1, d);
+            if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+            return localDateStr(dt);
+        }
+        function courseKey(name) {
+            let h = 5381;
+            for (const ch of String(name || '')) h = ((h * 33) ^ ch.codePointAt(0)) >>> 0;
+            return h.toString(36);
+        }
+        // 文字格式（每門課一段）：
+        //   # 課名 | 一 9:10-11:00, 三 10:10-12:00 | 地點      （或分行寫「課程：」「時間：」「地點：」「網址：」）
+        //   之後每一列含日期的行＝一列進度；從 Notion 複製表格（tab 分隔）或 Markdown 表格（| 分隔）都可以，
+        //   有表頭（含「日期」）時只看「主題」「備註」欄，其餘欄位（如上課心得）不看
+        function parseCourseText(text) {
+            const courses = [];
+            let cur = null, cols = null;
+            const split = line => (line.includes('\t') ? line.split('\t') : line.replace(/^\s*\||\|\s*$/g, '').split('|')).map(c => c.trim());
+            for (const raw of String(text || '').split(/\r?\n/)) {
+                const line = raw.trim();
+                if (!line) continue;
+                const head = line.match(/^(?:#+\s*|(?:課程|課名|名稱)\s*[:：]\s*)(.+)$/);
+                if (head) {
+                    const parts = head[1].split('|').map(s => s.trim());
+                    cur = { name: parts[0], time: parts[1] || '', location: parts[2] || '', url: '', sessions: [] };
+                    courses.push(cur);
+                    cols = null;
+                    continue;
+                }
+                if (!cur) continue;
+                const kv = line.match(/^(課程時間|時間|上課時間|地點|教室|網址|連結|url|notion)\s*[:：]\s*(.*)$/i);
+                if (kv) {
+                    const k = kv[1].toLowerCase();
+                    if (k.includes('時間')) cur.time = kv[2].trim();
+                    else if (k === '地點' || k === '教室') cur.location = kv[2].trim();
+                    else cur.url = kv[2].trim();
+                    continue;
+                }
+                const cells = split(line);
+                if (!normalizeCourseDate(line)) {
+                    if (cells.some(c => /日期/.test(c))) cols = cells;
+                    continue;
+                }
+                if (/^[-|:\s]+$/.test(line)) continue;
+                let date = '', topic = '', note = '';
+                if (cols && cells.length > 1) {
+                    const at = re => cols.findIndex(c => re.test(c));
+                    const iD = at(/日期/), iT = at(/主題|內容|進度/), iN = at(/備註/);
+                    date = normalizeCourseDate(cells[iD] || '') || normalizeCourseDate(line);
+                    topic = iT >= 0 ? (cells[iT] || '') : '';
+                    note = iN >= 0 ? (cells[iN] || '') : '';
+                } else {
+                    date = normalizeCourseDate(line);
+                    topic = line.replace(/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(\s*[（(][^)）]*[)）])?/, '').replace(/[\t|]+/g, ' ').replace(/^\s*\d+\s+/, '').trim();
+                }
+                cur.sessions.push({ date, topic: topic.replace(/\*\*/g, ''), note: note.replace(/\*\*/g, '') });
+            }
+            return courses;
+        }
+        // JSON 或文字 → [{ name, time, location, url, sessions }]；格式不對丟出 Error
+        function parseCourseImport(text) {
+            const s = String(text || '').trim();
+            if (!s) throw new Error('請貼上課表');
+            let list;
+            if (/^[[{]/.test(s)) {
+                let data;
+                try { data = JSON.parse(s); } catch (e) { throw new Error('JSON 格式錯誤：' + e.message); }
+                list = Array.isArray(data) ? data : (data && Array.isArray(data.courses) ? data.courses : null);
+                if (!list) throw new Error('JSON 需要是 { "courses": [...] }');
+            } else list = parseCourseText(s);
+            const str = v => (typeof v === 'string' ? v.trim() : '');
+            const out = list.filter(c => c && str(c.name || c['名稱'])).map(c => ({
+                name: str(c.name || c['名稱']),
+                time: str(c.time || c['課程時間']),
+                location: str(c.location || c['地點']),
+                url: /^https:\/\//.test(str(c.url)) ? str(c.url) : '',
+                sessions: (Array.isArray(c.sessions) ? c.sessions : []).map(r => ({
+                    date: normalizeCourseDate(r && r.date), topic: str(r && r.topic), note: str(r && r.note)
+                })).filter(r => r.date)
+            }));
+            if (!out.length) throw new Error('找不到任何課程（每門課要有名稱）');
+            return out;
+        }
+        function courseSkipReason(row) {
+            const t = `${row.topic || ''} ${row.note || ''}`;
+            if (!COURSE_SKIP_RE.test(t)) return '';
+            return [row.topic, row.note].filter(Boolean).join('／') || '停課';
+        }
+        /**
+         * 課表 → 匯入計畫。today 之前的堂次只算次數，不建立任務。
+         * 回傳 { courses: [{ key, name, location, url, slots, total, skipped: [{date, reason}], ignored: [{date, topic}], fallback, created, warn }],
+         *        occurrences: [{ id, key, name, date, start, end, topic, note, location, url, n, total }] }
+         * n／total＝第幾堂／共幾堂（不含跳過）
+         */
+        function buildCoursePlan(courses, today) {
+            const semesterEnd = courses.flatMap(c => c.sessions.map(r => r.date)).sort().pop() || '';
+            const plan = { courses: [], occurrences: [] };
+            const usedKeys = new Set();
+            for (const c of courses) {
+                let key = courseKey(c.name);
+                while (usedKeys.has(key)) key += 'x';
+                usedKeys.add(key);
+                const slots = parseCourseTime(c.time);
+                const info = { key, name: c.name, location: c.location, url: c.url, slots, total: 0, skipped: [], ignored: [], fallback: false, created: 0, warn: '' };
+                plan.courses.push(info);
+                if (!slots.length) { info.warn = c.time ? `看不懂課程時間「${c.time}」` : '沒有課程時間'; continue; }
+                const meets = [];   // { date, slot, topic, note }
+                const seen = new Set();
+                const rows = [...c.sessions].sort((a, b) => a.date.localeCompare(b.date));
+                if (rows.length) {
+                    for (const r of rows) {
+                        const ss = slots.filter(s => s.dow === dayOfWeek(r.date));
+                        if (!ss.length) { info.ignored.push({ date: r.date, topic: r.topic || r.note }); continue; }
+                        const reason = courseSkipReason(r);
+                        for (const s of ss) {
+                            const k = `${r.date}_${s.start}`;
+                            if (seen.has(k)) continue;
+                            seen.add(k);
+                            if (reason) info.skipped.push({ date: r.date, reason });
+                            else meets.push({ date: r.date, slot: s, topic: r.topic, note: r.note });
+                        }
+                    }
+                } else if (semesterEnd && semesterEnd >= today) {
+                    info.fallback = true;
+                    for (let d = today; d <= semesterEnd; d = addDaysToDate(d, 1)) {
+                        for (const s of slots.filter(x => x.dow === dayOfWeek(d))) meets.push({ date: d, slot: s, topic: '', note: '' });
+                    }
+                } else { info.warn = '沒有課程進度（日期）'; continue; }
+                meets.sort((a, b) => a.date.localeCompare(b.date) || a.slot.start.localeCompare(b.slot.start));
+                info.total = meets.length;
+                meets.forEach((m, i) => {
+                    if (m.date < today) return;
+                    info.created++;
+                    plan.occurrences.push({
+                        id: `course_${key}_${m.date.replace(/-/g, '')}_${m.slot.start.replace(':', '')}`,
+                        key, name: c.name, date: m.date, start: m.slot.start, end: m.slot.end,
+                        topic: m.topic, note: m.note, location: c.location, url: c.url, n: i + 1, total: meets.length
+                    });
+                });
+            }
+            plan.occurrences.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+            return plan;
+        }
+        // 一堂課 → 任務欄位（名稱、說明、日期、時刻、預計時間）
+        function courseOccurrenceFields(o) {
+            const dur = timeToMinutes(o.end) - timeToMinutes(o.start);
+            const desc = [
+                `第 ${o.n}/${o.total} 堂${o.topic ? `｜${o.topic}` : ''}`,
+                o.note ? `📝 ${o.note}` : '',
+                o.location ? `📍 ${o.location}` : ''
+            ].filter(Boolean).join('\n');
+            const f = { title: `📚 ${o.name}`, description: desc, date: o.date, time: o.start };
+            if (dur <= 10) Object.assign(f, { estimatedTime: '10min', blocks: null });
+            else if (dur <= 30) Object.assign(f, { estimatedTime: '30min', blocks: null });
+            else Object.assign(f, { estimatedTime: '30plus', blocks: Math.max(2, Math.ceil(dur / BLOCK_MINUTES)) });
+            return f;
+        }
+        // 課表任務的實際上課分鐘（不用 block 數換算，110 分鐘的課不會被算成 120 分鐘）
+        function courseMinutes(task) {
+            const c = task && task.course;
+            if (!c) return null;
+            const s = timeToMinutes(task.time), e = timeToMinutes(c.end);
+            return s !== null && e !== null && e > s ? e - s : null;
+        }
+        // 某天有哪些上課時段（給時鐘扇形與排程檢查）：[{ start, end, task }]（分鐘）
+        function courseBlocksOn(tasks, date) {
+            return (tasks || []).filter(t => t && t.course && t.date === date && timeToMinutes(t.time) !== null)
+                .map(t => ({ start: timeToMinutes(t.time), end: timeToMinutes(t.time) + (courseMinutes(t) || getTaskPlannedMinutes(t)), task: t }))
+                .sort((a, b) => a.start - b.start);
+        }
+        // 排任務時刻檢查（v8.8.1）：與當天上課時間重疊 → 錯誤訊息；沒問題回傳 ''
+        function courseScheduleError(tasks, date, time, minutes = 0, exceptId = null) {
+            const s = timeToMinutes(time);
+            if (s === null || !date) return '';
+            const e = s + Math.max(1, minutes || 0);
+            const hit = courseBlocksOn(tasks, date).find(b => b.task.id !== exceptId && s < b.end && e > b.start);
+            if (!hit) return '';
+            return `📚 ${time} 和「${hit.task.course.name}」上課時間（${hit.task.time}–${hit.task.course.end}）重疊，請換時間`;
         }
 
         // ===== 每週內重複（v8.0.0）=====
@@ -4541,6 +4805,7 @@ function reply(obj) {
                     this.updateUI();
                     this._autoCompressQuiet();   // 完成超過 3 天的任務自動壓縮（v8.0.1）
                     this.setupGcalListeners();
+                    this.setupCourseListeners();
                     try { this.setupDigestListeners(); } catch (e) { console.error('摘要輸出初始化失敗', e); }
                     try { this.setupSettingsSyncListeners(); } catch (e) { console.error('設定同步初始化失敗', e); }
                     try { this.setupKeysHubListeners(); } catch (e) { console.error('變更金鑰視窗初始化失敗', e); }
@@ -4741,7 +5006,7 @@ function reply(obj) {
                 const task = this.tasks.find(t => t.id === id);
                 if (task) {
                     const g = stripGcalLocked(task, updates);
-                    if (g.blocked) this.showNotification(GCAL_LOCK_MSG);
+                    if (g.blocked) this.showNotification(fixedLockMsg(task));
                     updates = g.updates;
                     Object.assign(task, updates);
                     if (updates.completed && !task.completedAt) {
@@ -4753,7 +5018,7 @@ function reply(obj) {
             }
 
             deleteTask(id) {
-                if (isGcalTask(this.getTaskById(id))) { this.showNotification(GCAL_LOCK_MSG); return false; }
+                if (isGcalTask(this.getTaskById(id))) { this.showNotification(fixedLockMsg(this.getTaskById(id))); return false; }
                 this.tasks = this.tasks.filter(t => t.id !== id && t.parentId !== id);
                 this.saveToStorage();
             }
@@ -5752,7 +6017,7 @@ function reply(obj) {
                         const date = q('.ai-f-date').value, time = q('.ai-f-time').value || null;
                         if (!date) { alert(`「${t.title}」選了具體日期但沒有填日期`); q('.ai-f-date').focus(); return; }
                         if (date < tomorrow) { alert(`「${t.title}」請改到明天（${tomorrow}）以後`); q('.ai-f-date').focus(); return; }
-                        const err = time ? sleepScheduleError(time, getTaskPlannedMinutes(t)) : '';
+                        const err = time ? (sleepScheduleError(time, getTaskPlannedMinutes(t)) || courseScheduleError(this.tasks, date, time, getTaskPlannedMinutes(t), t.id)) : '';
                         if (err) { alert(`「${t.title}」：${err}`); q('.ai-f-time').focus(); return; }
                         u = { date, time };
                     } else if (dateMode === 'unscheduled') u = { date: '', time: null };
@@ -6753,7 +7018,7 @@ function reply(obj) {
                 // v8.3.0：卡片底色＝分類顏色（與時鐘視圖相同，透明度較低）；分類／標籤／預計時間不再顯示在卡片上
                 // v8.4.3：Google 日曆活動卡片不用分類顏色；v8.5.2：底色＝日曆顏色，淡化程度和一般任務相同（沒有顏色時黑色）
                 if (isGcalTask(task)) {
-                    const gc = gcalCardColors(task.gcal.color);
+                    const gc = gcalCardColors(fixedTaskColor(task));
                     if (gc) {
                         li.classList.add('cat-tint');
                         li.style.setProperty('--cat-color', gc.color);
@@ -6763,7 +7028,7 @@ function reply(obj) {
                     li.style.setProperty('--cat-color', this._taskColor(task));
                 }
                 // v8.4.2：日曆活動的側邊顏色＝日曆上設定的顏色
-                if (isGcalTask(task) && /^#[0-9a-f]{6}$/i.test(task.gcal.color || '')) li.style.borderLeftColor = task.gcal.color;
+                if (isGcalTask(task) && fixedTaskColor(task)) li.style.borderLeftColor = fixedTaskColor(task);
 
                 const dueStatus = this.getTaskDueStatus(task);
                 const hasSubs = this.getSubtasks(task.id).length > 0;
@@ -6775,7 +7040,8 @@ function reply(obj) {
                             ${isRewardTask(task) ? `<span class="reward-weight-badge" title="出現權重：越高越常抽到（點卡片可修改）">🎲 權重 ${rewardWeight(task)}</span>` : ''}
                             ${task.pinned ? `<span class="task-pin-icon" title="${task.pinned === 'top' ? '已置頂' : '已置底'}">📌</span>` : ''}
                             <span class="task-title">${escapeHtml(active.title)}</span>
-                            ${isGcalTask(task) ? '<span class="gcal-lock-badge" title="Google 日曆活動：名稱、時間、備註請至日曆編輯，TDM 無法刪除">📅 請至日曆編輯</span>' : ''}
+                            ${isCourseTask(task) ? `<span class="gcal-lock-badge" title="課表（Notion 匯入）：名稱、時間固定，TDM 無法刪除；要改請在 Notion 修改後重新匯入">📚 課表${task.course.end ? ` ～${escapeHtml(task.course.end)}` : ''}</span>`
+                                : isGcalTask(task) ? '<span class="gcal-lock-badge" title="Google 日曆活動：名稱、時間、備註請至日曆編輯，TDM 無法刪除">📅 請至日曆編輯</span>' : ''}
                         </div>
                         <div class="task-content">
                             <div class="task-line">
@@ -7106,7 +7372,7 @@ function reply(obj) {
             // 3) 移入端：新時刻起與本項重疊或相連的後續任務依序往後推，遇到空檔即停（保留使用者刻意留的空檔）。
             // 子任務、無時刻、已壓縮的任務不位移。回傳 { newTime, shifted }，並直接寫入任務。
             dropReschedule(task, oldDate, oldTime, { prevId = null, nextId = null, fallback = null } = {}) {
-                if (isGcalTask(task)) { this.showNotification(GCAL_LOCK_MSG); return { newTime: task.time || null, shifted: 0 }; }
+                if (isGcalTask(task)) { this.showNotification(fixedLockMsg(task)); return { newTime: task.time || null, shifted: 0 }; }
                 const dur = getTaskPlannedMinutes(task);
                 const { today, nowMin } = this._nowSlot();
                 const shifts = new Map();   // id → 新分鐘數
@@ -7457,6 +7723,124 @@ function reply(obj) {
                 this.openModal('gcalModal');
             }
 
+            // ===== 匯入課表（v8.8.1）=====
+            // 套用匯入計畫：新增／更新這次課表裡的堂次；同一門課（key 相同）今天以後、還沒完成、這次沒有的堂次刪除（改期、新停課）。
+            // 已完成的堂次只更新說明，不動日期與時間統計。回傳 { added, updated, removed }
+            courseApply(plan, today = localDateStr()) {
+                const res = { added: 0, updated: 0, removed: 0 };
+                const ids = new Set();
+                const keys = new Set(plan.courses.filter(c => c.slots.length && !c.warn).map(c => c.key));
+                for (const o of plan.occurrences) {
+                    ids.add(o.id);
+                    const fields = courseOccurrenceFields(o);
+                    const meta = { key: o.key, name: o.name, end: o.end, location: o.location || '', url: o.url || '', n: o.n, total: o.total };
+                    const task = this.tasks.find(t => t.id === o.id);
+                    if (!task) {
+                        delete this.deletedTasks[o.id];
+                        this.tasks.push({
+                            id: o.id, ...fields, category: CATEGORY_META[COURSE_CATEGORY] ? COURSE_CATEGORY : Object.keys(CATEGORY_META)[0],
+                            taskType: 'goal', tags: [], completedBlocks: 0, blockTimes: [], recurring: null, groupId: null, groupOrder: null,
+                            actualTime: null, nextStepNotes: null, pinned: null, completed: false, completedAt: null,
+                            order: this.tasks.length, course: meta
+                        });
+                        res.added++;
+                    } else {
+                        const upd = task.completed ? { title: fields.title, description: fields.description } : fields;
+                        const diverged = Object.keys(upd).some(k => (task[k] ?? null) !== (upd[k] ?? null));
+                        if (diverged || stableStringify(task.course || null) !== stableStringify(meta)) {
+                            Object.assign(task, upd, { course: meta });
+                            res.updated++;
+                        }
+                    }
+                }
+                const before = this.tasks.length;
+                this.tasks = this.tasks.filter(t => !(t.course && keys.has(t.course.key) && !ids.has(t.id) && !t.completed && t.date >= today));
+                res.removed = before - this.tasks.length;
+                this.saveToStorage();
+                return res;
+            }
+            // 清除課表：刪除今天以後、還沒完成的課表卡片（已完成的留著當紀錄）
+            courseClear(today = localDateStr()) {
+                const before = this.tasks.length;
+                this.tasks = this.tasks.filter(t => !(t.course && !t.completed && t.date >= today));
+                const n = before - this.tasks.length;
+                if (n) this.saveToStorage();
+                return n;
+            }
+            _courseStatusText() {
+                const today = localDateStr();
+                const list = this.tasks.filter(t => t.course && !t.completed && t.date >= today);
+                if (!list.length) return '📚 課表：未匯入';
+                const names = new Set(list.map(t => t.course.name));
+                const last = list.map(t => t.date).sort().pop();
+                return `📚 課表：${names.size} 門課、接下來 ${list.length} 堂（到 ${last}）`;
+            }
+            openCourseModal() {
+                $('courseMsg').textContent = this._courseStatusText();
+                $('courseMsg').className = 'sync-msg';
+                this._renderCoursePreview();
+                this.openModal('courseModal');
+            }
+            _renderCoursePreview() {
+                const box = $('coursePreview');
+                const btn = $('courseImportBtn');
+                const text = $('courseInput').value;
+                this._coursePlan = null;
+                btn.disabled = true;
+                if (!text.trim()) { box.innerHTML = ''; return; }
+                let plan;
+                try {
+                    plan = buildCoursePlan(parseCourseImport(text), localDateStr());
+                } catch (e) {
+                    box.innerHTML = `<div class="cp-item warn">⚠️ ${escapeHtml(e.message || e)}</div>`;
+                    return;
+                }
+                const md = d => d.slice(5);
+                box.innerHTML = plan.courses.map(c => {
+                    const slots = c.slots.map(s => `${WEEKDAY_LABELS[s.dow]} ${s.start}–${s.end}`).join('、');
+                    if (c.warn) return `<div class="cp-item warn"><div class="cp-name">${escapeHtml(c.name)}</div><div class="cp-sub">⚠️ ${escapeHtml(c.warn)}，不匯入</div></div>`;
+                    const skips = c.skipped.length ? `跳過 <strong>${c.skipped.length}</strong> 次：${c.skipped.map(x => `${md(x.date)} ${escapeHtml(x.reason)}`).join('；')}` : '沒有跳過';
+                    const ign = c.ignored.length ? `<div class="cp-sub">不是上課日、不建立：${c.ignored.map(x => `${md(x.date)} ${escapeHtml(x.topic || '')}`).join('；')}</div>` : '';
+                    return `<div class="cp-item">
+                        <div class="cp-name">📚 ${escapeHtml(c.name)} <span class="cp-sub">｜每週${escapeHtml(slots)}${c.location ? `｜📍${escapeHtml(c.location)}` : ''}</span></div>
+                        <div class="cp-sub">${c.fallback ? '沒有進度表，從今天起每週一次到學期末；' : ''}重複 <strong>${c.total}</strong> 堂，${skips}</div>
+                        ${ign}
+                        <div class="cp-sub">➜ 今天起建立 <strong>${c.created}</strong> 張卡片</div>
+                    </div>`;
+                }).join('');
+                this._coursePlan = plan;
+                btn.disabled = !plan.occurrences.length && !plan.courses.some(c => !c.warn);
+                btn.textContent = `匯入（${plan.occurrences.length} 堂）`;
+            }
+            setupCourseListeners() {
+                $('courseSetupBtn').addEventListener('click', () => this.openCourseModal());
+                let timer = null;
+                $('courseInput').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => this._renderCoursePreview(), 250); });
+                $('courseImportBtn').addEventListener('click', () => {
+                    const plan = this._coursePlan;
+                    if (!plan) return;
+                    const r = this.courseApply(plan);
+                    this.updateUI();
+                    this.renderCourseStatus();
+                    $('courseMsg').textContent = `✅ 已匯入：新增 ${r.added}、更新 ${r.updated}、移除 ${r.removed}。${this._courseStatusText()}`;
+                    $('courseMsg').className = 'sync-msg ok';
+                    this.showNotification(`📚 課表已匯入（新增 ${r.added}、更新 ${r.updated}、移除 ${r.removed}）`);
+                });
+                $('courseClearBtn').addEventListener('click', () => {
+                    if (!confirm('刪除今天以後、還沒完成的所有課表卡片？（已完成的保留）')) return;
+                    const n = this.courseClear();
+                    this.updateUI();
+                    this.renderCourseStatus();
+                    $('courseMsg').textContent = `已清除 ${n} 張課表卡片`;
+                    $('courseMsg').className = 'sync-msg';
+                });
+                this.renderCourseStatus();
+            }
+            renderCourseStatus() {
+                const el = $('keysCourseStatus');
+                if (el) el.textContent = this._courseStatusText();
+            }
+
             setupGcalListeners() {
                 const syncAndReport = async () => {
                     try {
@@ -7579,6 +7963,7 @@ function reply(obj) {
                 this.renderSettingsSyncStatus();
                 copy('keysCloudStatus', 'cloudSyncStatus');
                 copy('keysGcalStatus', 'gcalStatus');
+                this.renderCourseStatus();
                 copy('keysDigestStatus', 'digestStatus');
                 copy('keysSettingsStatus', 'settingsSyncStatus');
                 const ai = $('keysAiStatus');
@@ -7996,7 +8381,7 @@ function reply(obj) {
 
             // v8.4.3：時鐘視圖顏色——Google 日曆活動用日曆上設定的顏色（task.gcal.color），其他任務用分類顏色
             _clockColor(task) {
-                if (isGcalTask(task) && /^#[0-9a-f]{6}$/i.test(task.gcal.color || '')) return task.gcal.color;
+                if (isGcalTask(task) && fixedTaskColor(task)) return fixedTaskColor(task);
                 return this._taskColor(task);
             }
 
@@ -8007,7 +8392,9 @@ function reply(obj) {
                 const nowMin = now.getHours() * 60 + now.getMinutes();
                 const all = this.tasks.filter(t => !isSubtask(t) && t.date === todayStr);
                 const shown = all.filter(t => this.showCompleted || !t.completed);
-                const timed = shown.filter(t => timeToMinutes(t.time) !== null)
+                // v8.8.1：課表不進分道，整個扇形畫到外圈（像睡眠時段），已完成的也照畫（淡一點）
+                const courses = courseBlocksOn(all, todayStr);
+                const timed = shown.filter(t => timeToMinutes(t.time) !== null && !isCourseTask(t))
                     .map(t => {
                         const start = timeToMinutes(t.time);
                         const dur = getTaskPlannedMinutes(t);
@@ -8032,7 +8419,8 @@ function reply(obj) {
                 const leftDay = Math.max(0, SLEEP_START_MIN - nowMin);   // v8.2.3：一天到 23:00 為止
                 const free = leftDay - remainTask;
                 const hm = m => { const a = Math.abs(Math.round(m)); const h = Math.floor(a / 60), mm = a % 60; return (m < 0 ? '-' : '') + (h ? `${h} 小時 ` : '') + `${mm} 分`; };
-                const nextUp = timed.find(s => !s.t.completed && s.end > nowMin);
+                const nextUp = [...timed, ...courses.map(b => ({ t: b.task, start: b.start, end: b.end }))]
+                    .sort((a, b) => a.start - b.start).find(s => !s.t.completed && s.end > nowMin);
 
                 const face = (half) => {
                     const off = half * 720;
@@ -8054,6 +8442,14 @@ function reply(obj) {
                     // 睡眠時段（v8.2.3）：00:00–06:00、23:00–24:00 深灰，不可排任務
                     const sleepArc = half ? [SLEEP_START_MIN, 24 * 60] : [0, SLEEP_END_MIN];
                     svg += `<path d="${arc(sleepArc[0], sleepArc[1], 0, R)}" class="clock-sleep"><title>🌙 睡眠時段（23:00–06:00）：不可排任務</title></path>`;
+                    // 上課時段（v8.8.1）：紫色扇形，不可排任務；點一下看課程卡片
+                    courses.forEach(b => {
+                        const m0 = Math.max(b.start, off), m1 = Math.min(b.end, off + 720);
+                        if (m1 <= m0) return;
+                        const c = b.task.course;
+                        const title = `📚 ${b.task.time}–${minutesToTime(b.end)} ${c.name}${c.location ? `（${c.location}）` : ''}：上課時間，不可排任務${b.task.completed ? '（已完成）' : ''}`;
+                        svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-course${b.task.completed ? ' done' : ''}" data-id="${escapeHtml(b.task.id)}"><title>${escapeHtml(title)}</title></path>`;
+                    });
                     // 任務扇形
                     const band = 62 / lanes;
                     timed.forEach(s => {
@@ -8320,7 +8716,7 @@ function reply(obj) {
             _viewDropDate(id, date) {
                 const task = this.getTaskById(id);
                 if (!task || !date) return this.renderTasks();
-                if (isGcalTask(task) && task.date !== date) this.showNotification(GCAL_LOCK_MSG);
+                if (isGcalTask(task) && task.date !== date) this.showNotification(fixedLockMsg(task));
                 else if (task.date !== date) {
                     const oldDate = task.date, oldTime = task.time || null;
                     // v8.4.2：只能重新安排到未來；拖到過去的日期、或拖到今天但時刻已過 → 今天、預定時刻＝現在
@@ -8781,7 +9177,7 @@ function reply(obj) {
 
                                 if (isGcalTask(task)) {
                                     // 日曆活動：日期與時刻固定，拖到別的區塊只彈回原位
-                                    this.showNotification(GCAL_LOCK_MSG);
+                                    this.showNotification(fixedLockMsg(task));
                                     sectionChanged = true;
                                 } else if (sectionType === 'staging') {
                                     if (task && task.date) {
@@ -8874,11 +9270,18 @@ function reply(obj) {
                 const locked = isGcalTask(task);
                 const notice = $('gcalLockNotice');
                 if (notice) notice.style.display = locked ? '' : 'none';
+                const course = isCourseTask(task);
+                const lockText = $('gcalLockText');
+                if (lockText) lockText.textContent = course
+                    ? '📚 這是課表（從 Notion 匯入）：名稱、備註、日期、時刻固定，TDM 也不能刪除；停課或調課請在 Notion 改好後重新匯入課表。完成勾選、分類、標籤等仍可在這裡改。'
+                    : '📅 這是 Google 日曆活動：名稱、備註、日期、時刻、預計時間請至日曆編輯，TDM 也不能刪除。完成勾選、分類、標籤等仍可在這裡改。';
                 const link = $('gcalLockLink');
                 if (link) {
-                    const url = locked && /^https:\/\//.test(task.gcal.link || '') ? task.gcal.link : '';
+                    const link0 = locked ? (task.gcal ? task.gcal.link : task.course.url) : '';
+                    const url = /^https:\/\//.test(link0 || '') ? link0 : '';
                     link.style.display = url ? '' : 'none';
                     link.href = url || '#';
+                    link.textContent = course ? '在 Notion 開啟' : '在 Google 日曆開啟';
                 }
                 ['taskTitle', 'taskDescription', 'dateMode', 'taskDate', 'taskTime', 'estimatedTime', 'blockSelect', 'taskRecurring', 'taskGroup', 'taskReward']
                     .forEach(id => {
@@ -9476,6 +9879,7 @@ function reply(obj) {
                         ...(task.completedAt ? { completedAt: task.completedAt } : {}),   // v8.2.0：AI 週報要看完成時段
                         timeBalance,
                         ...(task.gcal ? { gcal: task.gcal } : {}),   // 保留日曆對應，避免日曆同步把它當成新活動
+                        ...(task.course ? { course: task.course } : {}),   // v8.8.1：保留課表對應，重新匯入時不會再建一次
                     };
                 });
 
@@ -11078,6 +11482,11 @@ function reply(obj) {
                 const editing = this.currentEditingTask;
                 if (time && !(editing && (isGcalTask(editing) || editing.time === time))) {
                     const err = sleepScheduleError(time, getTaskPlannedMinutes({ estimatedTime, blocks }));
+                    if (err) { alert(err); return; }
+                }
+                // v8.8.1：不能排進上課時間（日期與時刻都沒改的舊任務不擋）
+                if (time && date && !(editing && (isGcalTask(editing) || (editing.time === time && editing.date === date)))) {
+                    const err = courseScheduleError(this.tasks, date, time, getTaskPlannedMinutes({ estimatedTime, blocks }), editing ? editing.id : null);
                     if (err) { alert(err); return; }
                 }
 

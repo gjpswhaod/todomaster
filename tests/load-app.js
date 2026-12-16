@@ -55,6 +55,8 @@ const EXPORTS = [
     'activeSleepUnlock', 'buildSleepSummary', 'sleepSummaryMarkdown', 'SLEEP_UNLOCK_PER_WEEK', 'SLEEP_UNLOCK_MS',
     'buildDigestMarkdown', 'DIGEST_APPS_SCRIPT', 'DIGEST_MIN_GAP_MS',
     'isSleepExempt', 'sleepExemptFormValue',
+    'parseCourseTime', 'normalizeCourseDate', 'parseCourseText', 'parseCourseImport', 'buildCoursePlan', 'courseOccurrenceFields',
+    'courseMinutes', 'courseBlocksOn', 'courseScheduleError', 'isGcalTask', 'isCourseTask', 'getTaskPlannedMinutes', 'stripGcalLocked',
     'gcalCardColors', 'collectDeviceSettings', 'mergeDeviceSettings', 'encodeSettingsLink', 'decodeSettingsLink', 'DriveAppData',
     'DRIVE_APPDATA_SCOPE', 'SETTINGS_SYNC_KEY', 'AI_KEY_STORAGE', 'DIGEST_CFG_KEY', 'SYNC_CFG_KEY',
     'localStorage'   // 沙箱裡的假 localStorage（測試用來設定執行中任務等本機狀態）
