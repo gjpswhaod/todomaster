@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.7.0 -任務管理工具</title>
+    <title>TodoMaster v8.8.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -466,6 +466,10 @@
         .sleep-finish[hidden] { display: none; }
         .sleep-finish-btns { display: flex; gap: 8px; flex-wrap: wrap; }
         body.sleep-locked .task-item.sleep-finish .task-checkbox, body.sleep-locked .task-item.sleep-finish .task-block { opacity: 1; }
+        /* v8.8.0 睡眠豁免任務（例如每日復盤）：睡眠時段仍可開始、完成 */
+        body.sleep-locked .task-item.sleep-exempt .task-checkbox, body.sleep-locked .task-item.sleep-exempt .task-block, body.sleep-locked .task-item.sleep-exempt .task-run-btn { opacity: 1; }
+        #sleepExemptBox { display: flex; flex-direction: column; gap: 0; }
+        #sleepExemptBox[hidden] { display: none; }
         .sleep-reasons ul { margin: 4px 0 0 18px; padding: 0; }
         .sleep-empty, .sleep-hint { color: var(--text-secondary); font-size: 0.85rem; padding: 4px 0; }
         .sleep-md-wrap { margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary); }
@@ -1536,7 +1540,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.7.0';
+        const APP_VERSION = 'v8.8.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1646,6 +1650,21 @@
         const SLEEP_UNLOCK_PER_WEEK = 2, SLEEP_UNLOCK_MS = 60 * 60000, SLEEP_KEEP_DAYS = 21;
         const SLEEP_DEV_PREFIX = 'd_';
         function isSleepMinute(m) { return m >= SLEEP_START_MIN || m < SLEEP_END_MIN; }
+        // v8.8.0 睡眠豁免：任務的 sleepExempt＝true 時睡眠時段仍可開始、完成；false＝明確不豁免；
+        // 沒設定時，名稱是「每日復盤」的任務預設豁免（迴圈每天產生的下一筆同名，也會豁免）
+        const SLEEP_EXEMPT_TITLES = ['每日復盤'];
+        function isSleepExempt(t) {
+            if (!t) return false;
+            if (t.sleepExempt === true) return true;
+            if (t.sleepExempt === false) return false;
+            return SLEEP_EXEMPT_TITLES.includes(String(t.title || '').trim());
+        }
+        // 編輯表單的勾選 → 要寫入的 sleepExempt（undefined＝不寫入）
+        function sleepExemptFormValue(checked, editing) {
+            if (checked) return true;
+            if (editing && isSleepExempt(editing)) return false;
+            return undefined;
+        }
         function sleepDayOf(date) {
             const d = new Date(date);
             if (d.getHours() * 60 + d.getMinutes() < SLEEP_END_MIN) d.setDate(d.getDate() - 1);
@@ -2478,6 +2497,13 @@ function reply(obj) {
                         強度選擇（卡片可切換 救命版／普通版／高強度）
                     </label>
                 </div>
+
+                <div class="form-group">
+                    <label title="23:00–06:00 睡眠鎖定時，這個任務仍可開始、完成並登記用時（迴圈的下一次會沿用）。名稱是「每日復盤」的任務預設勾選">
+                        <input type="checkbox" id="taskSleepExempt">
+                        🌙 睡眠時段也可以完成（不受睡眠鎖定）
+                    </label>
+                </div>
                 <div id="intensityOptions" style="display: none;">
                     <div class="form-group">
                         <label>🆘 救命版 名稱（上方為普通版）</label>
@@ -3132,6 +3158,7 @@ function reply(obj) {
             <div class="modal-header">🌙 該睡覺了</div>
             <div class="sleep-lead" id="sleepLead"></div>
             <div class="sleep-finish" id="sleepFinishBox" hidden></div>
+            <div id="sleepExemptBox" hidden></div>
             <div class="sleep-section">
                 <h4><span>📋 今日彙整 <span class="sleep-day" id="sleepDayLabel"></span></span><button type="button" class="btn btn-secondary" id="sleepCopyBtn">📋 複製到 Obsidian</button></h4>
                 <div id="sleepSummaryTable"></div>
@@ -4792,6 +4819,7 @@ function reply(obj) {
                 li.dataset.taskId = sub.id;
                 if (this.runningTaskId === sub.id && !sub.completed) li.classList.add('running');
                 if (this._sleepFinishId && (this._sleepFinishId === sub.id || this._sleepFinishId === sub.parentId) && !sub.completed) li.classList.add('sleep-finish');
+                if (!sub.completed && this._isSleepExemptTask(sub)) li.classList.add('sleep-exempt');   // v8.8.0
                 li.addEventListener('contextmenu', e => { e.preventDefault(); this.toggleRunning(sub.id); });
                 const meta = TIME_META[sub.estimatedTime];
                 const timeText = meta?.label || '';
@@ -5404,19 +5432,25 @@ function reply(obj) {
                 if (buffer) return { quiet: true, locked: false, day, buffer };
                 return { quiet: true, locked: true, day };
             }
+            // v8.8.0：任務本身或其主任務是睡眠豁免
+            _isSleepExemptTask(t) {
+                if (!t) return false;
+                return isSleepExempt(t) || (!!t.parentId && isSleepExempt(this.getTaskById(t.parentId)));
+            }
             // 開始／完成任務、使用獎勵前呼叫：被睡眠鎖擋下就提示並回傳 true。taskId＝要完成的任務（緩衝中只放行那一個）
             sleepBlocks(taskId = null) {
                 const st = this.sleepStatus();
                 if (!st.quiet || st.unlock) return false;
                 if (taskId) {
                     const t = this.getTaskById(taskId);
+                    if (this._isSleepExemptTask(t)) return false;   // v8.8.0：睡眠豁免任務（例如每日復盤）
                     const allow = id => taskId === id || (t && t.parentId === id);
                     if (st.buffer && allow(st.buffer.taskId)) return false;
                     // v8.2.5：緩衝／睡眠時段可以把「進行中的任務」標示完成、填下一步，關掉視窗後再跳睡前彙整
                     const fin = this._sleepFinishTask(st.day);
                     if (fin && allow(fin.id)) { this._sleepPending = true; return false; }
                 }
-                this.showNotification(st.buffer ? `⏳ 緩衝時間只能做完「${st.buffer.title}」這一段` : '🌙 23:00–06:00 只能編輯任務，不能開始或完成任務。去睡覺吧！');
+                this.showNotification(st.buffer ? `⏳ 緩衝時間只能做完「${st.buffer.title}」這一段` : '🌙 23:00–06:00 只能編輯任務，不能開始或完成任務（每日復盤等睡眠豁免任務除外）。去睡覺吧！');
                 if (!st.buffer) this.checkSleepLock(true);
                 return true;
             }
@@ -5481,7 +5515,7 @@ function reply(obj) {
                     if (changed || finChanged) this.updateUI();
                     return st;
                 }
-                if (this.runningTaskId) {
+                if (this.runningTaskId && !this._isSleepExemptTask(this.getTaskById(this.runningTaskId))) {   // v8.8.0：豁免任務繼續執行
                     this._markSleepFinish(this.runningTaskId);
                     this._sleepFinishId = (this._sleepFinishTask(st.day) || {}).id || null;
                     this._stopRunning();
@@ -5498,6 +5532,12 @@ function reply(obj) {
                 if (changed || finChanged) this.updateUI();
                 return st;
             }
+            // v8.8.0：睡眠日（含）以前、還沒完成的睡眠豁免任務（不含子任務、暫存區）
+            sleepExemptPending(day) {
+                return this.tasks.filter(t => !t.completed && !t.parentId && isSleepExempt(t)
+                    && t.date && t.date !== '9999-12-31' && t.date <= day)
+                    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+            }
             renderSleepBanner(st) {
                 const el = $('sleepBanner');
                 if (!el) return;
@@ -5505,7 +5545,7 @@ function reply(obj) {
                 el.hidden = false;
                 const msg = st.unlock ? `🚨 緊急解鎖中，到 ${localTimeStr(new Date(st.unlock.until))} 恢復睡眠鎖定`
                     : st.buffer ? `⏳ 緩衝：做完「${escapeHtml(st.buffer.title)}」這一段就去睡（最晚 23:25）`
-                    : '🌙 睡眠時段（到 06:00）：只能編輯任務、規劃明天，不能開始或完成任務';
+                    : '🌙 睡眠時段（到 06:00）：只能編輯任務、規劃明天，不能開始或完成任務（每日復盤等睡眠豁免任務除外）';
                 el.innerHTML = `<span>${msg}</span><button type="button" class="btn btn-secondary sleep-open-btn">📋 睡前彙整</button>`;
                 el.querySelector('.sleep-open-btn').onclick = () => this.openSleepModal();
             }
@@ -5528,6 +5568,13 @@ function reply(obj) {
                         : `<button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 標示完成並填寫下一步</button>`}</div>` : '';
                 if (fin) $('sleepFinishBtn').onclick = () => this.finishSleepTask(fin.id);
                 if (multi) $('sleepFinishAllBtn').onclick = () => this.finishSleepTask(fin.id, { all: true });
+                // v8.8.0：睡眠豁免任務（例如每日復盤）今天以前還沒完成的，直接在這裡完成並登記用時
+                const exempt = st.quiet ? this.sleepExemptPending(st.day).filter(t => !fin || t.id !== fin.id) : [];
+                const exBox = $('sleepExemptBox');
+                exBox.hidden = !exempt.length;
+                exBox.innerHTML = exempt.map(t => `<div class="sleep-finish"><div>🌙「<strong>${escapeHtml(t.title)}</strong>」${t.date < st.day ? `（${escapeHtml(t.date.slice(5))}）` : ''}睡眠時段也可以完成</div>
+                    <div class="sleep-finish-btns"><button type="button" class="btn btn-primary sleep-exempt-btn" data-id="${escapeHtml(t.id)}">✅ 完成並登記用時</button></div></div>`).join('');
+                exBox.querySelectorAll('.sleep-exempt-btn').forEach(b => { b.onclick = () => this.finishSleepTask(b.dataset.id); });
                 $('sleepMarkdown').value = sleepSummaryMarkdown(sum);
                 this.renderSleepOverdue(st.day);
                 const left = Math.max(0, SLEEP_UNLOCK_PER_WEEK - sleepUnlocksInWeek(this.catalog.sleep, st.day).length);
@@ -6464,7 +6511,7 @@ function reply(obj) {
                         this._endSleepBuffer();
                     }
                 } else {
-                    if (this.sleepBlocks()) return;   // v8.2.3：睡眠時段不能開始任務
+                    if (!this._isSleepExemptTask(this.getTaskById(id)) && this.sleepBlocks()) return;   // v8.2.3：睡眠時段不能開始任務（v8.8.0：豁免任務除外）
                     if (alive && !confirm(`現在執行「${cur.title}」中，是否切換至另一任務？`)) return;
                 }
                 this._setRunning(nextId);
@@ -6688,6 +6735,7 @@ function reply(obj) {
                 if (task.completed) li.classList.add('completed');
                 if (this.runningTaskId === task.id && !task.completed) li.classList.add('running');
                 if (this._sleepFinishId === task.id && !task.completed) li.classList.add('sleep-finish');
+                if (!task.completed && this._isSleepExemptTask(task)) li.classList.add('sleep-exempt');   // v8.8.0
                 li.addEventListener('contextmenu', e => { e.preventDefault(); this.toggleRunning(task.id); });
 
                 // 群組視圖一律可拖曳；其他視圖依 sortMode
@@ -8436,6 +8484,7 @@ function reply(obj) {
                     $('recurringOptions').style.display = 'none';
                     $('taskIntensity').checked = false;
                     $('intensityOptions').style.display = 'none';
+                    $('taskSleepExempt').checked = false;   // v8.8.0
                     $('taskGroup').checked = false;
                     $('groupOptions').style.display = 'none';
                     $('taskReward').checked = false;
@@ -8854,6 +8903,7 @@ function reply(obj) {
                 const _v = task.variants || {};
                 $('taskIntensity').checked = !!task.intensityEnabled;
                 $('intensityOptions').style.display = task.intensityEnabled ? 'block' : 'none';
+                $('taskSleepExempt').checked = isSleepExempt(task);   // v8.8.0
                 $('variantMinTitle').value = (_v.min && _v.min.title) || '';
                 $('variantMinDesc').value = (_v.min && _v.min.description) || '';
                 $('variantHighTitle').value = (_v.high && _v.high.title) || '';
@@ -9268,6 +9318,7 @@ function reply(obj) {
                     nextStepNotes: null,
                     pinned: completedTask.pinned || null,
                     intensityEnabled: !!completedTask.intensityEnabled,
+                    ...(typeof completedTask.sleepExempt === 'boolean' ? { sleepExempt: completedTask.sleepExempt } : {}),   // v8.8.0
                     intensity: 'normal',
                     variants: completedTask.variants ? JSON.parse(JSON.stringify(completedTask.variants)) : null
                 };
@@ -9833,7 +9884,7 @@ function reply(obj) {
                     title: '名稱', description: '備註', date: '日期', time: '時刻', category: '分類', taskType: '任務類型',
                     estimatedTime: '預計時間', blocks: 'Block 數', completedBlocks: '已完成 Block', blockTimes: 'Block 用時',
                     tags: '標籤', completed: '完成狀態', completedAt: '完成時間', completedDate: '完成日期', actualTime: '實際用時',
-                    timeBalance: '時間收支', nextStepNotes: '下一步', pinned: '釘選', recurring: '迴圈設定', intensityEnabled: '強度選擇', intensity: '目前強度', variants: '強度版本',
+                    timeBalance: '時間收支', nextStepNotes: '下一步', pinned: '釘選', recurring: '迴圈設定', intensityEnabled: '強度選擇', intensity: '目前強度', sleepExempt: '睡眠豁免', variants: '強度版本',
                     recurringCreated: '已建立下一次', groupId: '群組', groupName: '群組名稱', groupCycleMode: '群組週期',
                     groupDelayMode: '群組順延', seriesId: '系列', paused: '暫停迴圈'
                 };
@@ -11054,6 +11105,12 @@ function reply(obj) {
                         high: { title: $('variantHighTitle').value.trim(), description: $('variantHighDesc').value.trim() }
                     }
                 };
+
+                // v8.8.0 睡眠豁免：勾選＝true；原本豁免（含「每日復盤」預設）被取消勾選＝false；其他不寫入（沿用名稱預設）
+                {
+                    const exempt = sleepExemptFormValue($('taskSleepExempt').checked, this.currentEditingTask);
+                    if (exempt !== undefined) taskData.sleepExempt = exempt;
+                }
 
                 if ($('taskRecurring').checked) {
                     // 保留既有 recurring 的其他欄位（尤其 completedCount），只覆寫表單控制的三項
