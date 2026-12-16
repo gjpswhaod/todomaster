@@ -182,3 +182,14 @@ test('courseScheduleError：和上課時間重疊就擋，剛好接在前後可�
     assert.equal(lib.courseScheduleError(tasks, '2026-12-23', '16:00', 30), '');
     assert.equal(lib.courseScheduleError(tasks, '2026-12-22', '16:00', 30, 'c1'), '');
 });
+
+test('v8.8.2：在「匯入備份檔」選到課表檔 → 轉到匯入課表，不報「缺少 tasks」', async () => {
+    const app = importApp();
+    let opened = null;
+    app.openCourseModal = t => { opened = t; };
+    const json = JSON.stringify({ courses: [BIOCHEM] });
+    await app.importBackupFile({ text: async () => json });
+    assert.equal(opened, json);
+    assert.match(app.notifications.pop(), /課表檔/);
+    assert.equal(app.tasks.length, 0);
+});

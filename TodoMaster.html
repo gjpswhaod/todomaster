@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.8.1 -任務管理工具</title>
+    <title>TodoMaster v8.8.2 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1548,7 +1548,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.8.1';
+        const APP_VERSION = 'v8.8.2';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2932,6 +2932,8 @@ function reply(obj) {
             <div id="coursePreview" class="course-preview"></div>
             <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
                 <button type="button" class="btn btn-secondary" id="courseClearBtn" style="margin-right: auto;">清除課表</button>
+                <button type="button" class="btn btn-secondary" id="courseFileBtn">📂 選擇檔案</button>
+                <input type="file" id="courseFileInput" accept=".json,.txt,.md,application/json,text/plain" style="display: none;">
                 <button type="button" class="btn btn-secondary" onclick="closeModal('courseModal')">關閉</button>
                 <button type="button" class="btn btn-primary" id="courseImportBtn" disabled>匯入</button>
             </div>
@@ -7775,7 +7777,8 @@ function reply(obj) {
                 const last = list.map(t => t.date).sort().pop();
                 return `📚 課表：${names.size} 門課、接下來 ${list.length} 堂（到 ${last}）`;
             }
-            openCourseModal() {
+            openCourseModal(text) {
+                if (typeof text === 'string') $('courseInput').value = text;
                 $('courseMsg').textContent = this._courseStatusText();
                 $('courseMsg').className = 'sync-msg';
                 this._renderCoursePreview();
@@ -7814,6 +7817,14 @@ function reply(obj) {
             }
             setupCourseListeners() {
                 $('courseSetupBtn').addEventListener('click', () => this.openCourseModal());
+                $('courseFileBtn').addEventListener('click', () => $('courseFileInput').click());
+                $('courseFileInput').addEventListener('change', async e => {
+                    const f = e.target.files && e.target.files[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    $('courseInput').value = await f.text();
+                    this._renderCoursePreview();
+                });
                 let timer = null;
                 $('courseInput').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => this._renderCoursePreview(), 250); });
                 $('courseImportBtn').addEventListener('click', () => {
@@ -10240,7 +10251,15 @@ function reply(obj) {
             // 匯入＝與目前資料「合併」（同一任務取較新者、不會清空現有資料）；套用前先留一份本機快照
             async importBackupFile(file) {
                 try {
-                    const incoming = normalizeState(JSON.parse(await file.text()));
+                    const text = await file.text();
+                    const raw = JSON.parse(text);
+                    // v8.8.2：選到的是課表檔（{ courses: [...] }）→ 改開「匯入課表」並帶入內容
+                    if (raw && typeof raw === 'object' && !Array.isArray(raw.tasks) && Array.isArray(raw.courses)) {
+                        this.openCourseModal(text);
+                        this.showNotification('📚 這是課表檔，已轉到「匯入課表」，確認預覽後按匯入');
+                        return;
+                    }
+                    const incoming = normalizeState(raw);
                     const finish = resolve => {
                         const local = this._exportState();
                         const merged = mergeStates(local, incoming, {
