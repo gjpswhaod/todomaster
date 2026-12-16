@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.8.7 -任務管理工具</title>
+    <title>TodoMaster v8.8.8 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1453,7 +1453,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.8.7';
+        const APP_VERSION = 'v8.8.8';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -9413,21 +9413,23 @@ function reply(obj) {
                 const task = this.getTaskById(taskId);
                 if (!task) return;
                 const course = isCourseTask(task);
+                const url0 = course && /^https:\/\//.test(task.course.url || '') ? task.course.url : '';
                 $('fixedDoneTitle').textContent = `${course ? '📚' : '📅'} 完成：${task.title.replace(/^📚\s*/, '')}`;
                 $('fixedDoneHint').textContent = course
-                    ? '寫下這堂課的產出（可留白）。確認後加入今日產出、複製到剪貼簿，記得貼到 Notion 課程頁的「上課心得」。'
+                    ? (url0 ? '寫下這堂課的產出（可留白）。確認後加入今日產出、複製到剪貼簿，並自動開啟 Notion 課程頁，貼到「上課心得」。'
+                        : '寫下這堂課的產出（可留白）。確認後加入今日產出、複製到剪貼簿，記得貼到 Notion 課程頁的「上課心得」（這門課沒有 Notion 網址，重新匯入課表可補上）。')
                     : '寫下這個活動的產出（可留白）。確認後加入今日產出並複製到剪貼簿。';
                 const link = $('fixedDoneLink');
-                const url = course && /^https:\/\//.test(task.course.url || '') ? task.course.url : '';
-                link.hidden = !url;
-                link.href = url || '#';
+                link.hidden = !url0;
+                link.href = url0 || '#';
                 $('fixedDoneOutput').value = '';
                 const modal = $('fixedDoneModal');
                 modal.onclick = e => { if (e.target === modal) this.cancelFixedDone(); };   // 點背景＝取消
                 $('fixedDoneConfirm').onclick = () => {
                     const out = $('fixedDoneOutput').value.trim();
                     closeModal('fixedDoneModal');
-                    this.completeFixedTask(taskId, out);
+                    // v8.8.8：課表確認後自動開啟 Notion 課程頁（要在點擊當下開，才不會被擋）
+                    this.completeFixedTask(taskId, out, url0);
                 };
                 this.openModal('fixedDoneModal');
                 setTimeout(() => $('fixedDoneOutput').focus(), 50);
@@ -9437,17 +9439,33 @@ function reply(obj) {
                 closeModal('fixedDoneModal');
                 this.updateUI();
             }
-            completeFixedTask(taskId, output = '') {
+            // notionUrl：有給就在複製產出後開新分頁（v8.8.8）；被瀏覽器擋下時提示
+            completeFixedTask(taskId, output = '', notionUrl = '') {
                 const task = this.getTaskById(taskId);
                 if (!task) return;
                 this.completeTaskWithTime(taskId, getTaskPlannedMinutes(task), output);
-                if (!output) return;
                 const name = isCourseTask(task) ? task.course.name : task.title;
-                const done = () => this.showNotification(isCourseTask(task)
-                    ? `📋 產出已複製，記得貼到 Notion「${name}」的上課心得`
-                    : '📋 產出已複製，也已加入今日產出');
-                Promise.resolve().then(() => navigator.clipboard.writeText(output))
-                    .then(done, () => this.showNotification(`⚠️ 無法複製到剪貼簿；產出已加入今日產出，請手動貼到「${name}」`));
+                // 先在頁面還有焦點時開始複製，再開分頁（開分頁後頁面失焦，剪貼簿可能被拒）
+                let copied = null;
+                if (output) {
+                    try { copied = Promise.resolve(navigator.clipboard.writeText(output)); }
+                    catch (e) { copied = Promise.reject(e); }
+                }
+                let opened = false;
+                if (notionUrl && typeof window !== 'undefined' && typeof window.open === 'function') {
+                    const w = window.open(notionUrl, '_blank');
+                    if (w) { try { w.opener = null; } catch (e) { /* 跨網域忽略 */ } opened = true; }
+                }
+                const blocked = notionUrl && !opened ? '；Notion 分頁被瀏覽器擋下，請用卡片編輯視窗的「在 Notion 開啟」' : '';
+                if (!copied) {
+                    if (blocked) this.showNotification(`⚠️ 已完成${blocked}`);
+                    return;
+                }
+                const where = opened ? `已開啟 Notion「${name}」，貼到上課心得` : `記得貼到 Notion「${name}」的上課心得`;
+                copied.then(() => this.showNotification(isCourseTask(task)
+                    ? `📋 產出已複製，${where}${blocked}`
+                    : '📋 產出已複製，也已加入今日產出'),
+                () => this.showNotification(`⚠️ 無法複製到剪貼簿；產出已加入今日產出，請手動貼到「${name}」${blocked}`));
             }
 
             openCompleteTimeModal(taskId, checkbox, originalState) {

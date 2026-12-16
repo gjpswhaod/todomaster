@@ -220,3 +220,24 @@ test('v8.8.6 completeFixedTask：用時＝預計時間、產出進今日產出�
     assert.equal(t.actualTime, 110);
     assert.deepEqual(plain(logged), [['📚 生物化學（一）', '代謝總論：ATP 流向']]);
 });
+
+test('v8.8.8 課表完成：給 Notion 網址就開新分頁；被擋時提示', () => {
+    const app = importApp();
+    app.courseApply(lib.buildCoursePlan([BIOCHEM], '2026-12-16'), '2026-12-16');
+    const t = app.tasks[0];
+    app.logSleepOutput = () => {};
+    const opened = [];
+    const prev = lib.window.open;
+    try {
+        lib.window.open = (url, target) => { opened.push([url, target]); return {}; };
+        app.completeFixedTask(t.id, '', t.course.url);
+        assert.deepEqual(opened, [['https://app.notion.com/p/x', '_blank']]);
+        assert.equal(t.completed, true);
+
+        const app2 = importApp();
+        app2.courseApply(lib.buildCoursePlan([BIOCHEM], '2026-12-16'), '2026-12-16');
+        lib.window.open = () => null;   // 瀏覽器擋下彈出視窗
+        app2.completeFixedTask(app2.tasks[0].id, '', 'https://app.notion.com/p/x');
+        assert.match(app2.notifications.at(-1), /被瀏覽器擋下/);
+    } finally { lib.window.open = prev; }
+});
