@@ -49,9 +49,9 @@ test('在過去的日期重排 → 改到今天、現在', () => {
 
 test('排到未來不受影響', () => {
     const app = makeApp(lib, [t('x', '2099-01-01', '09:00')]);
-    const r = app.dropReschedule(app.tasks[0], '2099-01-01', '09:00', { prevId: null, fallback: '12:00' });
+    const r = app.dropReschedule(app.tasks[0], '2099-01-01', '09:00', { prevId: null, fallback: '15:00' });   // v8.9.0：12:00 是午餐，改用 15:00
     assert.equal(r.clamped, false);
-    assert.equal(r.newTime, '12:00');
+    assert.equal(r.newTime, '15:00');
 });
 
 test('日曆視圖拖到過去的日期 → 今天、現在', () => {

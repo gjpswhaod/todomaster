@@ -201,7 +201,7 @@ test('v8.8.4 busyBlocksOn：睡眠＋日曆活動＋課表都是不可排時段�
         { id: 'n', date: '2026-12-16', time: '09:00', estimatedTime: '30min', blocks: null },
         { id: 'g2', date: '2026-12-16', time: null, estimatedTime: 'non-continuous', gcal: {} }
     ];
-    assert.deepEqual(plain(lib.busyBlocksOn(tasks, '2026-12-16').map(b => [b.task ? b.task.id : b.kind, b.start, b.end])),
+    assert.deepEqual(plain(lib.busyBlocksOn(tasks, '2026-12-16').filter(b => b.kind !== 'meal').map(b => [b.task ? b.task.id : b.kind, b.start, b.end])),
         [['sleep', 0, 360], ['c', 610, 720], ['g', 840, 870], ['sleep', 1380, 1440]]);
     assert.match(lib.scheduleError(tasks, '2026-12-16', '13:45', 30), /📅 14:00–14:30/);
     assert.equal(lib.scheduleError(tasks, '2026-12-16', '14:30', 30), '');
