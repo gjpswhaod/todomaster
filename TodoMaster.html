@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.1 -任務管理工具</title>
+    <title>TodoMaster v8.9.2 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -169,10 +169,9 @@
         .clock-sleep { fill: #0d0f12; opacity: 0.85; }
         .clock-course { opacity: 0.45; cursor: pointer; stroke-width: 1; }   /* 顏色由 style 帶入（日曆顏色／課表 COURSE_COLOR） */
         .clock-course.done { opacity: 0.2; }
-        .clock-meal { fill: #22c55e; stroke: #22c55e; opacity: 0.4; cursor: pointer; stroke-width: 1; }   /* v8.9.0 固定用餐時段 */
+        .clock-meal { opacity: 0.4; cursor: pointer; stroke-width: 1; }   /* v8.9.0 固定用餐時段；v8.9.2 顏色＝「生活」分類色，由 style 帶入 */
         .clock-meal:hover { opacity: 0.6; }
         #mealSaveBtn:disabled { opacity: 0.45; cursor: not-allowed; }
-        .clock-meal-icon { font-size: 11px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
         .cv-meals { margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
         .cv-meals button { background: none; border: 1px solid var(--border-color, #444); color: var(--text-secondary); border-radius: 6px; padding: 1px 8px; font-size: 0.8rem; cursor: pointer; }
         .meal-row { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
@@ -1461,7 +1460,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.1';
+        const APP_VERSION = 'v8.9.2';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2693,10 +2692,10 @@ function reply(obj) {
                     <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="courseSetupBtn">匯入課表</button></div>
                 </div>
                 <div class="keys-row">
-                    <h4>🍽️ 用餐時段</h4>
+                    <h4>🍽️ 用餐與盥洗</h4>
                     <div class="cloud-status" id="keysMealStatus"></div>
-                    <div class="keys-desc">每天固定的早餐、午餐、晚餐時段，時鐘上畫綠色扇形，其他任務不能排進去。可以和日曆活動重疊（例如聚餐）；和課表撞到時當天自動順延。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="mealSetupBtn">調整用餐時段</button></div>
+                    <div class="keys-desc">每天固定的早餐、午餐、晚餐、盥洗時段，時鐘上用「生活」分類顏色畫成扇形，其他任務不能排進去。只有名稱帶 🍽️ 或「餐」的日曆活動可以和三餐重疊；其他日曆活動、課表撞到時當天自動順延。</div>
+                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="mealSetupBtn">調整</button></div>
                 </div>
                 <div class="keys-row">
                     <h4>📝 Obsidian 摘要</h4>
@@ -2876,13 +2875,14 @@ function reply(obj) {
     <!-- 🍽️ 固定用餐時段（v8.9.0） -->
     <div class="modal" id="mealModal">
         <div class="modal-content" style="max-width: 420px;">
-            <div class="modal-header">🍽️ 用餐時段</div>
-            <div class="sync-help">每天固定的用餐時間：時鐘上畫成綠色扇形，任務不能排進去。三餐要在 06:00–23:00 之間、彼此不能重疊。可以和日曆活動重疊（例如聚餐），時間不變；哪天和課表撞到，那天的這一餐自動順延到下課後。設定會跟著雲端同步。</div>
+            <div class="modal-header">🍽️ 用餐與盥洗</div>
+            <div class="sync-help">每天固定的三餐與盥洗時間：時鐘上用「生活」分類顏色畫成扇形，任務不能排進去。四段都要在 06:00–23:00 之間、彼此不能重疊。只有名稱帶 🍽️ 或「餐」的日曆活動（例如聚餐）可以和三餐重疊、時間不變；其他日曆活動或課表撞到，那天這一段自動順延到活動結束後。設定會跟著雲端同步。</div>
             <div style="margin-top: 12px;">
                 <div class="meal-row" style="font-size: 0.8rem; color: var(--text-secondary);"><span></span><span>開始</span><span>長度（分鐘）</span></div>
                 <div class="meal-row"><label for="mealStart_breakfast">🍳 早餐</label><input type="time" id="mealStart_breakfast" step="300"><input type="number" id="mealMin_breakfast" min="5" max="240" step="5"></div>
                 <div class="meal-row"><label for="mealStart_lunch">🍱 午餐</label><input type="time" id="mealStart_lunch" step="300"><input type="number" id="mealMin_lunch" min="5" max="240" step="5"></div>
                 <div class="meal-row"><label for="mealStart_dinner">🍽️ 晚餐</label><input type="time" id="mealStart_dinner" step="300"><input type="number" id="mealMin_dinner" min="5" max="240" step="5"></div>
+                <div class="meal-row"><label for="mealStart_wash">🚿 盥洗</label><input type="time" id="mealStart_wash" step="300"><input type="number" id="mealMin_wash" min="5" max="240" step="5"></div>
             </div>
             <div class="sync-msg" id="mealMsg"></div>
             <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
@@ -3735,16 +3735,24 @@ function reply(obj) {
             return out.sort((a, b) => a.start - b.start);
         }
         // ===== 固定用餐時段（v8.9.0）=====
-        const MEAL_KEYS = ['breakfast', 'lunch', 'dinner'];
-        const MEAL_META = { breakfast: { name: '早餐', emoji: '🍳' }, lunch: { name: '午餐', emoji: '🍱' }, dinner: { name: '晚餐', emoji: '🍽️' } };
-        const MEAL_DEFAULTS = { breakfast: { start: '07:30', min: 30 }, lunch: { start: '12:00', min: 40 }, dinner: { start: '18:00', min: 90 } };
+        // v8.9.2：晚餐 90→30 分、多一段盥洗 60 分（和晚餐分開）；kind 仍是 'meal'，盥洗 isMeal=false（不能和聚餐重疊）
+        const MEAL_KEYS = ['breakfast', 'lunch', 'dinner', 'wash'];
+        const MEAL_META = {
+            breakfast: { name: '早餐', emoji: '🍳', isMeal: true }, lunch: { name: '午餐', emoji: '🍱', isMeal: true },
+            dinner: { name: '晚餐', emoji: '🍽️', isMeal: true }, wash: { name: '盥洗', emoji: '🚿', isMeal: false }
+        };
+        const MEAL_DEFAULTS = { breakfast: { start: '07:30', min: 30 }, lunch: { start: '12:00', min: 40 }, dinner: { start: '18:00', min: 30 }, wash: { start: '22:00', min: 60 } };
+        const MEAL_SETTINGS_VER = 2;
+        // 日曆活動名稱帶 🍽️ 或「餐」（聚餐、餐會…）＝吃飯的活動，可以和三餐重疊
+        function isMealEvent(task) { return !!(task && task.gcal && /🍽|餐/.test(task.title || '')); }
         let mealSettings = normalizeMeals(null);   // 目前套用的設定（catalog.meals.cur，App 載入／同步時更新）
         function normalizeMeals(m) {
             const out = {};
             for (const k of MEAL_KEYS) {
                 const v = (m && m[k]) || {};
                 const start = timeToMinutes(v.start) !== null ? v.start : MEAL_DEFAULTS[k].start;
-                const min = Number.isFinite(+v.min) && +v.min >= 5 && +v.min <= 240 ? Math.round(+v.min) : MEAL_DEFAULTS[k].min;
+                let min = Number.isFinite(+v.min) && +v.min >= 5 && +v.min <= 240 ? Math.round(+v.min) : MEAL_DEFAULTS[k].min;
+                if (k === 'dinner' && m && !m.v && min === 90) min = MEAL_DEFAULTS.dinner.min;   // v8.9.0/1 存的舊預設晚餐 90 分 → 30 分
                 out[k] = { start, min };
             }
             return out;
@@ -3771,19 +3779,20 @@ function reply(obj) {
             }
             return '';
         }
-        // 某天的用餐扇形：照設定時刻排；和睡眠、課表或前一餐重疊 → 順延到它們結束後（不和其他時段重疊）；
-        // v8.9.1：日曆活動不推用餐（有些活動就是聚餐），可以重疊
-        // 順延到 23:00 還排不下 → 當天略過這一餐
+        // 某天的用餐扇形：照設定時刻排；和睡眠、課表、日曆活動或前一段重疊 → 順延到它們結束後（不和其他時段重疊）；
+        // v8.9.2：只有名稱帶 🍽️／餐的日曆活動（聚餐）可以和三餐重疊、不推三餐；盥洗照樣被推
+        // 順延到 23:00 還排不下 → 當天略過這一段
         function mealBlocksAround(blocks, meals = mealSettings) {
             const m = normalizeMeals(meals);
-            const taken = blocks.filter(b => !(b.task && b.task.gcal)).map(b => ({ start: b.start, end: b.end }));
+            const taken = blocks.map(b => ({ start: b.start, end: b.end, mealEvent: isMealEvent(b.task) }));
             const out = [];
             const order = MEAL_KEYS.map(k => ({ k, start: timeToMinutes(m[k].start), min: m[k].min })).sort((a, b) => a.start - b.start);
             for (const meal of order) {
+                const canShare = MEAL_META[meal.k].isMeal;
                 let start = meal.start, moved = true;
                 while (moved) {
                     moved = false;
-                    for (const b of taken) if (start < b.end && start + meal.min > b.start) { start = b.end; moved = true; }
+                    for (const b of taken) if (!(canShare && b.mealEvent) && start < b.end && start + meal.min > b.start) { start = b.end; moved = true; }
                 }
                 if (start + meal.min > SLEEP_START_MIN) continue;
                 const blk = { start, end: start + meal.min, kind: 'meal', task: null, meal: meal.k, shifted: start !== meal.start };
@@ -3809,7 +3818,7 @@ function reply(obj) {
             if (hit.kind === 'sleep') return isSleepMinute(s)
                 ? `🌙 ${time} 在睡眠時段（23:00–06:00），不能排任務`
                 : `🌙 ${time} 開始、${minutes} 分鐘會超過 23:00，請提早或縮短`;
-            if (hit.kind === 'meal') return `${busyBlockLabel(hit)} 是用餐時間，${time} 開始、${minutes} 分鐘會重疊，請換時間`;
+            if (hit.kind === 'meal') return `${busyBlockLabel(hit)} 是${MEAL_META[hit.meal].isMeal ? '用餐' : '盥洗'}時間，${time} 開始、${minutes} 分鐘會重疊，請換時間`;
             return `${busyBlockLabel(hit)} 時間固定，${time} 開始會重疊，請換時間`;
         }
 
@@ -7880,12 +7889,13 @@ function reply(obj) {
                 this.openModal('mealModal');
             }
             saveMealSettings(meals) {
+                meals = { ...mealSettings, ...meals };   // 沒給的時段沿用目前設定
                 const err = mealSettingsError(meals);
                 if (err) return err;
                 const clean = normalizeMeals(meals);
                 const prev = this.catalog.meals || {};
                 const prevAt = (prev.cur && prev.cur.at) || 0;
-                this.catalog.meals = { ...prev, cur: { ...clean, at: Math.max(this._now(), prevAt + 1) } };
+                this.catalog.meals = { ...prev, cur: { ...clean, v: MEAL_SETTINGS_VER, at: Math.max(this._now(), prevAt + 1) } };
                 applyMealCatalog(this.catalog);
                 this.saveToStorage();
                 return '';
@@ -7901,7 +7911,7 @@ function reply(obj) {
                     const st = $('keysMealStatus');
                     if (st) st.textContent = this._mealStatusText();
                     this.updateUI();
-                    this.showNotification('🍽️ 用餐時段已更新');
+                    this.showNotification('🍽️ 用餐與盥洗時段已更新');
                 });
             }
             setupCourseListeners() {
@@ -8516,7 +8526,7 @@ function reply(obj) {
 
                 // 摘要：今天預定／已完成／剩餘，以及到午夜還剩多少
                 const meals = busy.filter(b => b.kind === 'meal');
-                // 還沒吃完的用餐時間（v8.9.1：和日曆活動重疊的部分已算在今天預定裡，不重複扣）
+                // 還沒吃完的用餐／盥洗時間（v8.9.1：和日曆活動重疊的部分已算在今天預定裡，不重複扣）
                 const gcalBusy = fixed.filter(b => b.task.gcal);
                 const mealLeft = meals.reduce((sum, b) => {
                     let n = 0;
@@ -8550,19 +8560,16 @@ function reply(obj) {
                     const passedEnd = Math.min(Math.max(nowMin, off), off + 720);
                     if (passedEnd > off) svg += passedEnd - off >= 720 ? `<circle cx="${C}" cy="${C}" r="${R}" class="clock-past"/>` : `<path d="${arc(off, passedEnd, 0, R)}" class="clock-past"/>`;
                     // 不可排時段（v8.8.4）：睡眠深灰、日曆活動用日曆顏色、課表紫色；點固定行程開卡片
-                    // v8.9.1：用餐最後畫，和日曆活動重疊時蓋在上面看得到
+                    // v8.9.1：用餐最後畫，和聚餐活動重疊時蓋在上面看得到
                     [...busy.filter(b => b.kind !== 'meal'), ...busy.filter(b => b.kind === 'meal')].forEach(b => {
                         const m0 = Math.max(b.start, off), m1 = Math.min(b.end, off + 720);
                         if (m1 <= m0) return;
-                        const tail = b.kind === 'sleep' ? '：不可排任務' : b.kind === 'meal' ? '：用餐時間，不可排任務（點一下調整）' : `：時間固定，不可排任務${b.task.completed ? '（已完成）' : ''}`;
+                        const tail = b.kind === 'sleep' ? '：不可排任務' : b.kind === 'meal' ? '：不可排任務（點一下調整）' : `：時間固定，不可排任務${b.task.completed ? '（已完成）' : ''}`;
                         const title = `<title>${escapeHtml(busyBlockLabel(b) + tail)}</title>`;
                         if (b.kind === 'sleep') { svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-sleep">${title}</path>`; return; }
                         if (b.kind === 'meal') {
-                            svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-meal" data-meal="${b.meal}">${title}</path>`;
-                            if (b.start >= off && b.start < off + 720) {
-                                const [ix, iy] = pt((m0 + m1) / 2, R - 14);
-                                svg += `<text x="${ix.toFixed(1)}" y="${iy.toFixed(1)}" class="clock-meal-icon">${MEAL_META[b.meal].emoji}</text>`;
-                            }
+                            const lc = this._taskColor({ category: 'life' });   // v8.9.2：「生活」分類顏色，鐘面上不放 emoji
+                            svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-meal" style="fill:${lc};stroke:${lc}" data-meal="${b.meal}">${title}</path>`;
                             return;
                         }
                         const color = fixedTaskColor(b.task) || this._clockColor(b.task);
@@ -8605,11 +8612,11 @@ function reply(obj) {
                                 <span>已完成 <strong>${hm(plannedDone)}</strong></span>
                                 <span>待完成 <strong>${hm(remainTask)}</strong></span>
                                 <span>距 23:00 睡覺 <strong>${hm(leftDay)}</strong></span>
-                                ${mealLeft ? `<span>還要吃飯 <strong>${hm(mealLeft)}</strong></span>` : ''}
+                                ${mealLeft ? `<span>還要吃飯、盥洗 <strong>${hm(mealLeft)}</strong></span>` : ''}
                                 <span class="${free < 0 ? 'cv-neg' : 'cv-pos'}">${free < 0 ? '超出' : '扣掉待完成，還空'} <strong>${hm(Math.abs(free))}</strong></span>
                             </div>
                             ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
-                            <div class="cv-meals">${meals.map(b => `<span>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐時段">調整</button></div>
+                            <div class="cv-meals">${meals.map(b => `<span>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button></div>
                         </div>
                     </div>`;
                 box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => this.openEditModal(el.dataset.id)));
