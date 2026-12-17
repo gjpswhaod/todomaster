@@ -79,3 +79,13 @@ test('拖曳落點在用餐時間 → 從吃完開始；被推的任務也跳過
     assert.equal(tm.x, at('11:20'));
     assert.ok(tm.a >= lunch + 40, `a 應在午餐後，實際 ${tm.a}`);
 });
+
+test('v8.9.1 日曆活動不推用餐（可能是聚餐），可以重疊；課表照樣順延', () => {
+    lib.applyMealCatalog(null);
+    const dinner = at(plain(lib.MEAL_DEFAULTS).dinner.start);
+    const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const gcal = { id: 'g', date: D, time: hm(dinner - 30), estimatedTime: '30plus', blocks: 4, gcal: { end: hm(dinner + 60) } };
+    assert.deepEqual(meals(lib.busyBlocksOn([gcal], D))[2], ['dinner', dinner, dinner + 90]);
+    const course = { id: 'c', date: D, time: hm(dinner - 30), estimatedTime: '30plus', blocks: 4, course: { name: 'x', end: hm(dinner + 60) } };
+    assert.deepEqual(meals(lib.busyBlocksOn([course], D))[2], ['dinner', dinner + 60, dinner + 150]);
+});

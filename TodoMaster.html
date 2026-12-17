@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.0 -任務管理工具</title>
+    <title>TodoMaster v8.9.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -169,8 +169,8 @@
         .clock-sleep { fill: #0d0f12; opacity: 0.85; }
         .clock-course { opacity: 0.45; cursor: pointer; stroke-width: 1; }   /* 顏色由 style 帶入（日曆顏色／課表 COURSE_COLOR） */
         .clock-course.done { opacity: 0.2; }
-        .clock-meal { fill: #f59e0b; stroke: #f59e0b; opacity: 0.35; cursor: pointer; stroke-width: 1; }   /* v8.9.0 固定用餐時段 */
-        .clock-meal:hover { opacity: 0.55; }
+        .clock-meal { fill: #22c55e; stroke: #22c55e; opacity: 0.4; cursor: pointer; stroke-width: 1; }   /* v8.9.0 固定用餐時段 */
+        .clock-meal:hover { opacity: 0.6; }
         #mealSaveBtn:disabled { opacity: 0.45; cursor: not-allowed; }
         .clock-meal-icon { font-size: 11px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
         .cv-meals { margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
@@ -1461,7 +1461,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.0';
+        const APP_VERSION = 'v8.9.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2695,7 +2695,7 @@ function reply(obj) {
                 <div class="keys-row">
                     <h4>🍽️ 用餐時段</h4>
                     <div class="cloud-status" id="keysMealStatus"></div>
-                    <div class="keys-desc">每天固定的早餐、午餐、晚餐時段，時鐘上畫橘色扇形，其他任務不能排進去。和課表、日曆活動撞到時當天自動順延。</div>
+                    <div class="keys-desc">每天固定的早餐、午餐、晚餐時段，時鐘上畫綠色扇形，其他任務不能排進去。可以和日曆活動重疊（例如聚餐）；和課表撞到時當天自動順延。</div>
                     <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="mealSetupBtn">調整用餐時段</button></div>
                 </div>
                 <div class="keys-row">
@@ -2877,7 +2877,7 @@ function reply(obj) {
     <div class="modal" id="mealModal">
         <div class="modal-content" style="max-width: 420px;">
             <div class="modal-header">🍽️ 用餐時段</div>
-            <div class="sync-help">每天固定的用餐時間：時鐘上畫成橘色扇形，任務不能排進去。三餐要在 06:00–23:00 之間、彼此不能重疊。哪天和課表或日曆活動撞到，那天的這一餐自動順延到活動結束後。設定會跟著雲端同步。</div>
+            <div class="sync-help">每天固定的用餐時間：時鐘上畫成綠色扇形，任務不能排進去。三餐要在 06:00–23:00 之間、彼此不能重疊。可以和日曆活動重疊（例如聚餐），時間不變；哪天和課表撞到，那天的這一餐自動順延到下課後。設定會跟著雲端同步。</div>
             <div style="margin-top: 12px;">
                 <div class="meal-row" style="font-size: 0.8rem; color: var(--text-secondary);"><span></span><span>開始</span><span>長度（分鐘）</span></div>
                 <div class="meal-row"><label for="mealStart_breakfast">🍳 早餐</label><input type="time" id="mealStart_breakfast" step="300"><input type="number" id="mealMin_breakfast" min="5" max="240" step="5"></div>
@@ -3771,11 +3771,12 @@ function reply(obj) {
             }
             return '';
         }
-        // 某天的用餐扇形：照設定時刻排；和睡眠、課表、日曆活動或前一餐重疊 → 順延到它們結束後（不和其他時段重疊）；
+        // 某天的用餐扇形：照設定時刻排；和睡眠、課表或前一餐重疊 → 順延到它們結束後（不和其他時段重疊）；
+        // v8.9.1：日曆活動不推用餐（有些活動就是聚餐），可以重疊
         // 順延到 23:00 還排不下 → 當天略過這一餐
         function mealBlocksAround(blocks, meals = mealSettings) {
             const m = normalizeMeals(meals);
-            const taken = blocks.map(b => ({ start: b.start, end: b.end }));
+            const taken = blocks.filter(b => !(b.task && b.task.gcal)).map(b => ({ start: b.start, end: b.end }));
             const out = [];
             const order = MEAL_KEYS.map(k => ({ k, start: timeToMinutes(m[k].start), min: m[k].min })).sort((a, b) => a.start - b.start);
             for (const meal of order) {
@@ -8515,7 +8516,13 @@ function reply(obj) {
 
                 // 摘要：今天預定／已完成／剩餘，以及到午夜還剩多少
                 const meals = busy.filter(b => b.kind === 'meal');
-                const mealLeft = meals.reduce((s, b) => s + Math.max(0, b.end - Math.max(b.start, nowMin)), 0);   // 還沒吃完的用餐時間
+                // 還沒吃完的用餐時間（v8.9.1：和日曆活動重疊的部分已算在今天預定裡，不重複扣）
+                const gcalBusy = fixed.filter(b => b.task.gcal);
+                const mealLeft = meals.reduce((sum, b) => {
+                    let n = 0;
+                    for (let m = Math.max(b.start, nowMin); m < b.end; m++) if (!gcalBusy.some(g => m >= g.start && m < g.end)) n++;
+                    return sum + n;
+                }, 0);
                 const plannedAll = all.reduce((s, t) => s + getTaskPlannedMinutes(t), 0);
                 const plannedDone = all.filter(t => t.completed).reduce((s, t) => s + getTaskPlannedMinutes(t), 0);
                 const remainTask = plannedAll - plannedDone;
@@ -8543,7 +8550,8 @@ function reply(obj) {
                     const passedEnd = Math.min(Math.max(nowMin, off), off + 720);
                     if (passedEnd > off) svg += passedEnd - off >= 720 ? `<circle cx="${C}" cy="${C}" r="${R}" class="clock-past"/>` : `<path d="${arc(off, passedEnd, 0, R)}" class="clock-past"/>`;
                     // 不可排時段（v8.8.4）：睡眠深灰、日曆活動用日曆顏色、課表紫色；點固定行程開卡片
-                    busy.forEach(b => {
+                    // v8.9.1：用餐最後畫，和日曆活動重疊時蓋在上面看得到
+                    [...busy.filter(b => b.kind !== 'meal'), ...busy.filter(b => b.kind === 'meal')].forEach(b => {
                         const m0 = Math.max(b.start, off), m1 = Math.min(b.end, off + 720);
                         if (m1 <= m0) return;
                         const tail = b.kind === 'sleep' ? '：不可排任務' : b.kind === 'meal' ? '：用餐時間，不可排任務（點一下調整）' : `：時間固定，不可排任務${b.task.completed ? '（已完成）' : ''}`;
