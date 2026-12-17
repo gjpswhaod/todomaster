@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.2 -任務管理工具</title>
+    <title>TodoMaster v8.9.3 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -154,6 +154,14 @@
         .home-clock { margin-bottom: 20px; }
         .cv-summary { background: var(--bg-secondary); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
         .cv-now { font-size: 1.3rem; font-weight: 700; margin-bottom: 6px; }
+        /* v8.9.3 鐘面日期切換：‹ 日期 › */
+        .cv-datenav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+        .cv-datenav button { background: var(--bg-tertiary, #333); border: none; color: var(--text-primary); border-radius: 8px; width: 32px; height: 30px; font-size: 1.1rem; cursor: pointer; }
+        .cv-datenav button:hover { filter: brightness(1.25); }
+        .cv-datenav .cv-date { flex: 1; text-align: center; font-weight: 700; font-size: 1.05rem; white-space: nowrap; }
+        .cv-datenav .cv-date small { display: block; font-weight: 400; font-size: 0.78rem; color: var(--text-secondary); }
+        .cv-datenav .cv-today-btn { color: var(--accent-primary, #4a9eff); text-decoration: none; }
+        .clock-seg.est { fill-opacity: 0.12; stroke-width: 1.3; stroke-dasharray: 3 2; }
         .cv-stats { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; color: var(--text-secondary); }
         .cv-stats strong { color: var(--text-primary); }
         .cv-stats .cv-pos strong { color: #34d399; }
@@ -1460,7 +1468,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.2';
+        const APP_VERSION = 'v8.9.3';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -3851,6 +3859,11 @@ function reply(obj) {
         function dayOfWeek(dateStr) {
             const [y, m, d] = dateStr.split('-').map(Number);
             return new Date(y, m - 1, d).getDay();
+        }
+        // 兩個日期 'YYYY-MM-DD' 相差幾天（b－a；v8.9.3 鐘面日期切換用）
+        function daysBetween(a, b) {
+            const t = x => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+            return Math.round((t(b) - t(a)) / 86400000);
         }
         // 下一次日期：沒勾星期 → base + 間隔；有勾星期 → base 之後第一個勾選的星期（跨週時再多跳 週期-1 週）
         function nextRecurDate(base, rec) {
@@ -8497,20 +8510,33 @@ function reply(obj) {
             }
 
             // --- 時鐘視圖：上午／下午兩個 12 小時鐘面，任務依時刻與預計時間畫成扇形，指針＝現在 ---
+            // v8.9.3：右邊卡片 ‹ 日期 › 切換前後幾天的鐘面（this.clockDate；null＝今天，不存檔，重開 App 回到今天）
+            shiftClockDate(delta) {
+                const today = localDateStr();
+                const d = delta === 0 ? today : addDaysToDate(this.clockDate || today, delta);
+                this.clockDate = d === today ? null : d;
+                this.renderClockView($('homeClock'));
+            }
             renderClockView(box) {
                 const now = new Date();
-                const todayStr = localDateStr(now);
-                const nowMin = now.getHours() * 60 + now.getMinutes();
-                const all = this.tasks.filter(t => !isSubtask(t) && t.date === todayStr);
+                const realToday = localDateStr(now);
+                const dayStr = this.clockDate || realToday;
+                const isToday = dayStr === realToday;
+                // 別天：未來＝都還沒過（沒有灰色遮罩與指針）；過去＝整天都過了
+                const nowMin = isToday ? now.getHours() * 60 + now.getMinutes() : (dayStr > realToday ? -1 : 24 * 60);
+                const all = this.tasks.filter(t => !isSubtask(t) && t.date === dayStr);
                 const shown = all.filter(t => this.showCompleted || !t.completed);
+                // 預估任務（和月曆一樣：迴圈尚未建立的未來各次），只有今天以後才有，畫成虛線框
+                const est = dayStr >= realToday ? (this.projectRecurrences(dayStr, dayStr).get(dayStr) || []) : [];
                 // v8.8.4：不可排時段（睡眠、日曆活動、課表）畫成整塊扇形；能拖動改時間的任務才進分道畫成環形
-                const busy = busyBlocksOn(all, todayStr);
+                const busy = busyBlocksOn(all, dayStr);
                 const fixed = busy.filter(b => b.kind === 'fixed');
-                const timed = shown.filter(t => timeToMinutes(t.time) !== null && !isFixedTask(t))
-                    .map(t => {
+                const timed = [...shown.map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true, n: p.n }))]
+                    .filter(x => timeToMinutes(x.t.time) !== null && !isFixedTask(x.t))
+                    .map(({ t, est: e, n }) => {
                         const start = timeToMinutes(t.time);
                         const dur = getTaskPlannedMinutes(t);
-                        return { t, start, end: Math.min(24 * 60, start + Math.max(dur, 5)), dur };
+                        return { t, est: e, n, start, end: Math.min(24 * 60, start + Math.max(dur, 5)), dur };
                     })
                     .sort((a, b) => a.start - b.start || b.end - a.end);
 
@@ -8533,13 +8559,14 @@ function reply(obj) {
                     for (let m = Math.max(b.start, nowMin); m < b.end; m++) if (!gcalBusy.some(g => m >= g.start && m < g.end)) n++;
                     return sum + n;
                 }, 0);
-                const plannedAll = all.reduce((s, t) => s + getTaskPlannedMinutes(t), 0);
+                const estMin = est.reduce((s, p) => s + getTaskPlannedMinutes(p.task), 0);
+                const plannedAll = all.reduce((s, t) => s + getTaskPlannedMinutes(t), 0) + estMin;
                 const plannedDone = all.filter(t => t.completed).reduce((s, t) => s + getTaskPlannedMinutes(t), 0);
                 const remainTask = plannedAll - plannedDone;
-                const leftDay = Math.max(0, SLEEP_START_MIN - nowMin);   // v8.2.3：一天到 23:00 為止
+                const leftDay = Math.max(0, SLEEP_START_MIN - Math.max(nowMin, SLEEP_END_MIN));   // v8.2.3：一天到 23:00 為止（v8.9.3：別天從 06:00 算）
                 const free = leftDay - remainTask - mealLeft;
                 const hm = m => { const a = Math.abs(Math.round(m)); const h = Math.floor(a / 60), mm = a % 60; return (m < 0 ? '-' : '') + (h ? `${h} 小時 ` : '') + `${mm} 分`; };
-                const nextUp = [...timed, ...fixed.map(b => ({ t: b.task, start: b.start, end: b.end }))]
+                const nextUp = !isToday ? null : [...timed.filter(s => !s.est), ...fixed.map(b => ({ t: b.task, start: b.start, end: b.end }))]
                     .sort((a, b) => a.start - b.start).find(s => !s.t.completed && s.end > nowMin);
 
                 const face = (half) => {
@@ -8582,7 +8609,9 @@ function reply(obj) {
                         if (m1 <= m0) return;
                         const r1 = R - 2 - s.lane * band, r0 = Math.max(30, r1 - band + 2);
                         const title = `${s.t.time}${s.dur ? `–${minutesToTime(s.t.time ? s.start + s.dur : 0)}` : ''} ${s.t.title}${s.t.completed ? '（已完成）' : ''}`;
-                        svg += `<path d="${arc(m0, m1, r0, r1)}" fill="${this._clockColor(s.t)}" class="clock-seg${s.t.completed ? ' done' : ''}" data-id="${escapeHtml(s.t.id)}"><title>${escapeHtml(title)}</title></path>`;
+                        const c = this._clockColor(s.t);
+                        if (s.est) { svg += `<path d="${arc(m0, m1, r0, r1)}" fill="${c}" stroke="${c}" class="clock-seg est" data-id="${escapeHtml(s.t.id)}"><title>${escapeHtml(`🔮 預估·第${s.n}次 ${title}`)}</title></path>`; return; }
+                        svg += `<path d="${arc(m0, m1, r0, r1)}" fill="${c}" class="clock-seg${s.t.completed ? ' done' : ''}" data-id="${escapeHtml(s.t.id)}"><title>${escapeHtml(title)}</title></path>`;
                     });
                     // 刻度與數字
                     for (let h = 0; h < 12; h++) {
@@ -8606,14 +8635,20 @@ function reply(obj) {
                     <div class="clock-view">
                         <div class="clock-faces">${face(0)}${face(1)}</div>
                         <div class="cv-summary">
-                            <div class="cv-now">🕐 現在 ${minutesToTime(nowMin)}</div>
+                            <div class="cv-datenav">
+                                <button type="button" data-clock-nav="-1" title="前一天" aria-label="前一天">‹</button>
+                                <span class="cv-date">${Number(dayStr.slice(5, 7))}/${Number(dayStr.slice(8))}（${WEEKDAY_LABELS[dayOfWeek(dayStr)]}）<small>${isToday ? '今天' : `${dayStr > realToday ? `${daysBetween(realToday, dayStr)} 天後` : `${daysBetween(dayStr, realToday)} 天前`} · <a href="#" class="cv-today-btn" data-clock-nav="0" title="回到今天">回今天</a>`}</small></span>
+                                <button type="button" data-clock-nav="1" title="後一天" aria-label="後一天">›</button>
+                            </div>
+                            ${isToday ? `<div class="cv-now">🕐 現在 ${minutesToTime(nowMin)}</div>` : ''}
                             <div class="cv-stats">
-                                <span>今天預定 <strong>${hm(plannedAll)}</strong></span>
+                                <span>${isToday ? '今天' : '當天'}預定 <strong>${hm(plannedAll)}</strong>${estMin ? `（含預估 ${hm(estMin)}）` : ''}</span>
                                 <span>已完成 <strong>${hm(plannedDone)}</strong></span>
                                 <span>待完成 <strong>${hm(remainTask)}</strong></span>
-                                <span>距 23:00 睡覺 <strong>${hm(leftDay)}</strong></span>
-                                ${mealLeft ? `<span>還要吃飯、盥洗 <strong>${hm(mealLeft)}</strong></span>` : ''}
-                                <span class="${free < 0 ? 'cv-neg' : 'cv-pos'}">${free < 0 ? '超出' : '扣掉待完成，還空'} <strong>${hm(Math.abs(free))}</strong></span>
+                                ${nowMin < 24 * 60 ? `
+                                <span>${isToday ? '距 23:00 睡覺' : '06:00–23:00 共'} <strong>${hm(leftDay)}</strong></span>
+                                ${mealLeft ? `<span>${isToday ? '還要吃飯、盥洗' : '吃飯、盥洗'} <strong>${hm(mealLeft)}</strong></span>` : ''}
+                                <span class="${free < 0 ? 'cv-neg' : 'cv-pos'}">${free < 0 ? '超出' : '扣掉待完成，還空'} <strong>${hm(Math.abs(free))}</strong></span>` : ''}
                             </div>
                             ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
                             <div class="cv-meals">${meals.map(b => `<span>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button></div>
@@ -8621,6 +8656,7 @@ function reply(obj) {
                     </div>`;
                 box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => this.openEditModal(el.dataset.id)));
                 box.querySelectorAll('[data-meal], .cv-meal-btn').forEach(el => el.addEventListener('click', () => this.openMealModal()));
+                box.querySelectorAll('[data-clock-nav]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); this.shiftClockDate(Number(el.dataset.clockNav)); }));
             }
 
             // --- 日曆視圖：月曆＋點選某天看任務；含「尚未建立、但依迴圈推算當天會建立」的預估任務 ---

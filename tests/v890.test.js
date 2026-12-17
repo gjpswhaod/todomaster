@@ -104,3 +104,9 @@ test('v8.9.2 舊版存的晚餐 90 分（沒有 v）→ 30 分；新存的帶 v 
     assert.equal(plain(lib.normalizeMeals({ ...old, v: 2 })).dinner.min, 90);
     assert.equal(plain(lib.normalizeMeals({ breakfast: { start: '07:00', min: 30 } })).wash.start, '22:00');
 });
+
+test('v8.9.3 daysBetween：日期相差天數（跨月、跨年）', () => {
+    assert.equal(lib.daysBetween('2026-12-17', '2026-12-18'), 1);
+    assert.equal(lib.daysBetween('2026-12-30', '2027-01-02'), 3);
+    assert.equal(lib.daysBetween('2026-12-17', '2026-12-10'), -7);
+});
