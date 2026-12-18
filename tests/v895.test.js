@@ -28,3 +28,24 @@ test('v8.9.6 子任務預計時間＝總時長÷行數，取 10／30 較接近�
     assert.equal(lib.subtaskEstimateFor(10, 1), '10min');
     assert.equal(lib.subtaskEstimateFor(0, 3), '30min');     // 非連續：沒有總時長
 });
+
+test('v8.9.7 子任務可批次選取，只改預計時間（10／30 分鐘），其他欄位略過', () => {
+    const { makeApp } = require('./load-app');
+    const base = { title: 't', description: '', date: '', time: null, estimatedTime: '30min', category: 'career', taskType: 'goal', tags: [], recurring: null, completed: false };
+    const app = makeApp(lib, [
+        { ...base, id: 'p' },
+        { ...base, id: 's1', parentId: 'p' },
+        { ...base, id: 's2', parentId: 'p', estimatedTime: '10min' }
+    ]);
+    app.updateGroupTaskDates = () => {};
+    assert.equal(app.isBatchSelectable(app.getTaskById('s1')), true);
+    const r = app.applyBatchEdit(['p', 's1', 's2'], { estimatedTime: '10min', category: 'life', date: '2099-01-01', dateMode: 'scheduled' });
+    assert.deepEqual(plain(r), { changed: 3, skipped: 0 });
+    assert.equal(app.getTaskById('s1').estimatedTime, '10min');
+    assert.equal(app.getTaskById('s1').category, 'career');
+    assert.equal(app.getTaskById('s1').date, '');
+    assert.equal(app.getTaskById('p').category, 'life');
+    const r2 = app.applyBatchEdit(['s1'], { estimatedTime: '30plus', blocks: 3 });
+    assert.deepEqual(plain(r2), { changed: 0, skipped: 1 });
+    assert.equal(app.getTaskById('s1').estimatedTime, '10min');
+});

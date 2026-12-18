@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.6 -任務管理工具</title>
+    <title>TodoMaster v8.9.7 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -853,7 +853,8 @@
         .wr-ai ul, .wr-ai ol { padding-left: 20px; margin: 4px 0; }
         .wr-note { font-size: 0.78rem; color: var(--text-secondary); margin-top: 6px; }
         .task-select { width: 20px; height: 20px; accent-color: var(--accent-primary); flex-shrink: 0; cursor: pointer; }
-        body.select-mode .task-item:not(.subtask) .task-checkbox { display: none; }
+        body.select-mode .task-item .task-checkbox { display: none; }
+        body.select-mode .task-item.subtask .subtask-run, body.select-mode .task-item.subtask .subtask-del { display: none; }
         body.select-mode .task-item.selected { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
         body.select-mode .task-item.unselectable { opacity: 0.45; }
         #batchBar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 900; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center;
@@ -1468,7 +1469,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.6';
+        const APP_VERSION = 'v8.9.7';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2235,6 +2236,7 @@ function reply(obj) {
                 .map(l => l.slice(0, 200));
         }
         // v8.9.6：轉換出的子任務預計時間＝主任務總時長 ÷ 行數，取 10、30 分鐘中較接近的（剛好 20 算 30；總時長未知→30）
+        const SUBTASK_EST_OPTIONS = ['10min', '30min'];   // 子任務可用的預計時間（v8.9.6 批次修改）
         function subtaskEstimateFor(totalMinutes, count) {
             if (!(totalMinutes > 0) || !(count > 0)) return '30min';
             return totalMinutes / count < 20 ? '10min' : '30min';
@@ -5231,6 +5233,7 @@ function reply(obj) {
                     e.stopPropagation();
                     this.deleteSubtask(sub);
                 });
+                if (this.selectMode) this._applySelectMode(li, sub);   // v8.9.6 子任務也能批次選取
                 li.querySelector('.task-title').addEventListener('click', e => {
                     e.stopPropagation();
                     const name = prompt('子任務名稱', sub.title);
@@ -6888,9 +6891,9 @@ function reply(obj) {
             }
 
             // ===== 選取任務／批次修改（v8.2.0）=====
-            // 日曆活動（唯讀）、獎勵任務、子任務與壓縮任務不能選
+            // 日曆活動（唯讀）、獎勵任務與壓縮任務不能選；子任務可選（v8.9.6），但只能改預計時間（10／30 分鐘）
             isBatchSelectable(task) {
-                return !!task && !isSubtask(task) && !isFixedTask(task) && !isRewardTask(task) && !task.compressed;
+                return !!task && !isFixedTask(task) && !isRewardTask(task) && !task.compressed;
             }
 
             setSelectMode(on) {
@@ -6916,13 +6919,13 @@ function reply(obj) {
                 cb.checked = this.selectedIds.has(task.id);
                 cb.disabled = !ok;
                 cb.setAttribute('aria-label', '選取');
-                const header = li.querySelector('.task-header');
+                const header = li.querySelector('.task-header') || li.querySelector('.subtask-row');
                 if (header) header.insertBefore(cb, header.firstChild);
                 li.classList.toggle('selected', cb.checked);
                 li.addEventListener('click', e => {
                     if (e.target.closest('a.desc-link')) return;
                     e.stopImmediatePropagation();
-                    if (!ok) { e.preventDefault(); this.showNotification('📅 日曆活動與 🎁 獎勵任務不能批次修改'); return; }
+                    if (!ok) { e.preventDefault(); this.showNotification('📅 日曆活動、🎁 獎勵任務與壓縮任務不能批次修改'); return; }
                     if (e.target !== cb) { e.preventDefault(); cb.checked = !cb.checked; }
                     this._setBatchSelected(task.id, cb.checked, li);
                 }, true);
@@ -6970,18 +6973,23 @@ function reply(obj) {
                 const keep = opt('', '— 不變更 —');
                 const groups = this.allGroupIds(true).filter(id => id !== REWARD_GROUP_ID);
                 const tags = this.sortedTags();
-                $('batchTitle').textContent = `✏️ 批次修改 ${ids.length} 個任務`;
+                // v8.9.6：子任務只能改預計時間；全選子任務時只顯示預計時間（10／30 分鐘）
+                const nSub = ids.filter(id => isSubtask(this.getTaskById(id))).length;
+                const allSubs = nSub === ids.length;
+                const hide = allSubs ? ' style="display:none"' : '';
+                const estOpts = Object.entries(TIME_OPTIONS).filter(([k]) => !allSubs || SUBTASK_EST_OPTIONS.includes(k));
+                $('batchTitle').textContent = `✏️ 批次修改 ${ids.length} 個${allSubs ? '子' : ''}任務`;
                 $('batchBody').innerHTML = `
-                    <div class="wr-note" style="margin:0 0 12px;">只會修改你有設定的欄位，其餘維持原狀。</div>
-                    <div class="batch-row"><label>分類</label><select id="bCategory" class="form-select">${keep}${Object.keys(CATEGORY_META).map(k => opt(k, categoryText(k))).join('')}</select></div>
-                    <div class="batch-row"><label>任務類型</label><select id="bType" class="form-select">${keep}${Object.entries(TASK_TYPE_OPTIONS).map(([k, v]) => opt(k, v)).join('')}</select></div>
-                    <div class="batch-row"><label>標籤</label><div id="bTags" style="display:flex;flex-wrap:wrap;gap:6px;flex:1;">${tags.length ? tags.map(g => `<button type="button" class="batch-tag" data-tag="${escapeHtml(g)}" data-state="">${escapeHtml(this.tagText(g))}</button>`).join('') : '<span class="wr-note">還沒有標籤</span>'}</div></div>
-                    ${tags.length ? '<div class="wr-note" style="margin:-6px 0 10px 80px;">點一下＝加上（綠）、再點＝移除（紅）、再點＝不變更</div>' : ''}
-                    <div class="batch-row"><label>群組</label><select id="bGroup" class="form-select">${keep}${opt('__none', '🚫 移出群組')}${groups.map(g => opt(g, `${this.groupEmoji(g)} ${this.groupDisplayName(g)}`)).join('')}</select></div>
-                    <div class="batch-row"><label>日期</label><select id="bDateMode" class="form-select">${keep}${opt('scheduled', '具體日期')}${opt('unscheduled', '📥 暫存區')}${opt('unlimited', '不限期')}</select><input type="date" id="bDate" class="form-input" hidden></div>
-                    <div class="batch-row"><label>時刻</label><select id="bTimeMode" class="form-select">${keep}${opt('set', '指定時刻')}${opt('clear', '清除時刻')}</select><input type="time" id="bTime" class="form-input" hidden></div>
-                    <div class="batch-row"><label>預計時間</label><select id="bEst" class="form-select">${keep}${Object.entries(TIME_OPTIONS).map(([k, v]) => opt(k, v)).join('')}</select><input type="number" id="bBlocks" class="form-input" min="2" max="20" value="2" title="block 數" hidden></div>
-                    <div class="batch-row"><label>完成狀態</label><select id="bDone" class="form-select">${keep}${opt('done', '✅ 標為完成（實際用時＝預計）')}${opt('undone', '↩️ 標為未完成')}</select></div>`;
+                    <div class="wr-note" style="margin:0 0 12px;">只會修改你有設定的欄位，其餘維持原狀。${nSub && !allSubs ? `選取中有 ${nSub} 個子任務：只會改預計時間（10／30 分鐘），其他欄位略過。` : ''}</div>
+                    <div class="batch-row"${hide}><label>分類</label><select id="bCategory" class="form-select">${keep}${Object.keys(CATEGORY_META).map(k => opt(k, categoryText(k))).join('')}</select></div>
+                    <div class="batch-row"${hide}><label>任務類型</label><select id="bType" class="form-select">${keep}${Object.entries(TASK_TYPE_OPTIONS).map(([k, v]) => opt(k, v)).join('')}</select></div>
+                    <div class="batch-row"${hide}><label>標籤</label><div id="bTags" style="display:flex;flex-wrap:wrap;gap:6px;flex:1;">${tags.length ? tags.map(g => `<button type="button" class="batch-tag" data-tag="${escapeHtml(g)}" data-state="">${escapeHtml(this.tagText(g))}</button>`).join('') : '<span class="wr-note">還沒有標籤</span>'}</div></div>
+                    ${tags.length && !allSubs ? '<div class="wr-note" style="margin:-6px 0 10px 80px;">點一下＝加上（綠）、再點＝移除（紅）、再點＝不變更</div>' : ''}
+                    <div class="batch-row"${hide}><label>群組</label><select id="bGroup" class="form-select">${keep}${opt('__none', '🚫 移出群組')}${groups.map(g => opt(g, `${this.groupEmoji(g)} ${this.groupDisplayName(g)}`)).join('')}</select></div>
+                    <div class="batch-row"${hide}><label>日期</label><select id="bDateMode" class="form-select">${keep}${opt('scheduled', '具體日期')}${opt('unscheduled', '📥 暫存區')}${opt('unlimited', '不限期')}</select><input type="date" id="bDate" class="form-input" hidden></div>
+                    <div class="batch-row"${hide}><label>時刻</label><select id="bTimeMode" class="form-select">${keep}${opt('set', '指定時刻')}${opt('clear', '清除時刻')}</select><input type="time" id="bTime" class="form-input" hidden></div>
+                    <div class="batch-row"><label>預計時間</label><select id="bEst" class="form-select">${keep}${estOpts.map(([k, v]) => opt(k, v)).join('')}</select><input type="number" id="bBlocks" class="form-input" min="2" max="20" value="2" title="block 數" hidden></div>
+                    <div class="batch-row"${hide}><label>完成狀態</label><select id="bDone" class="form-select">${keep}${opt('done', '✅ 標為完成（實際用時＝預計）')}${opt('undone', '↩️ 標為未完成')}</select></div>`;
                 $('bDateMode').onchange = () => { $('bDate').hidden = $('bDateMode').value !== 'scheduled'; if (!$('bDate').value) $('bDate').value = localDateStr(); };
                 $('bTimeMode').onchange = () => { $('bTime').hidden = $('bTimeMode').value !== 'set'; };
                 $('bEst').onchange = () => { $('bBlocks').hidden = $('bEst').value !== '30plus'; };
@@ -7033,6 +7041,13 @@ function reply(obj) {
                 for (const id of ids) {
                     const task = this.getTaskById(id);
                     if (!this.isBatchSelectable(task)) { skipped++; continue; }
+                    if (isSubtask(task)) {   // v8.9.6：子任務只改預計時間（10／30 分鐘）
+                        if (SUBTASK_EST_OPTIONS.includes(spec.estimatedTime)) {
+                            if (task.estimatedTime !== spec.estimatedTime) this.updateTask(id, { estimatedTime: spec.estimatedTime });
+                            changed++;
+                        } else skipped++;
+                        continue;
+                    }
                     const u = {};
                     if (spec.category && CATEGORY_META[spec.category]) u.category = spec.category;
                     if (spec.taskType) u.taskType = normTaskType(spec.taskType);
