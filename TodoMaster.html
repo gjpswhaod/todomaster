@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.3 -任務管理工具</title>
+    <title>TodoMaster v8.9.4 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1468,7 +1468,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.3';
+        const APP_VERSION = 'v8.9.4';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -9108,7 +9108,8 @@ function reply(obj) {
                 // 提交任務表單
                 $('taskForm').addEventListener('submit', (e) => {
                     e.preventDefault();
-                    this.saveTask();
+                    // v8.9.4：檢查沒過（時間撞到不可排時段、沒填名稱…）→ 編輯視窗留著，不會把剛填的內容丟掉
+                    if (this.saveTask() === false) return;
                     closeModal('taskModal');
                 });
 
@@ -11674,11 +11675,12 @@ function reply(obj) {
                 this.updateUI();
             }
 
+            // 回傳 false＝檢查沒過，呼叫端要讓編輯視窗留著（v8.9.4）
             saveTask() {
                 const title = $('taskTitle').value.trim();
                 if (!title) {
                     alert('請輸入任務名稱');
-                    return;
+                    return false;
                 }
 
                 // 處理日期
@@ -11703,7 +11705,7 @@ function reply(obj) {
                 const editing = this.currentEditingTask;
                 if (time && !(editing && (isFixedTask(editing) || (editing.time === time && editing.date === date)))) {
                     const err = scheduleError(this.tasks, date, time, getTaskPlannedMinutes({ estimatedTime, blocks }), editing ? editing.id : null);
-                    if (err) { alert(err); return; }
+                    if (err) { alert(err); return false; }
                 }
 
                 const taskData = {
@@ -11768,7 +11770,7 @@ function reply(obj) {
                         groupId = groupName;
                         if (!groupName) {
                             alert('請輸入群組名稱或選擇既有群組');
-                            return;
+                            return false;
                         }
                         // 同名群組曾被刪除（v8.2.0）：先復原，否則任務會立刻被移出
                         if (this.catalog.groups[groupId] && this.catalog.groups[groupId].deleted) {
