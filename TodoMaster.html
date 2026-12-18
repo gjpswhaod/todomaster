@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.5 -任務管理工具</title>
+    <title>TodoMaster v8.9.6 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1468,7 +1468,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.5';
+        const APP_VERSION = 'v8.9.6';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2233,6 +2233,11 @@ function reply(obj) {
                     .trim())
                 .filter(Boolean)
                 .map(l => l.slice(0, 200));
+        }
+        // v8.9.6：轉換出的子任務預計時間＝主任務總時長 ÷ 行數，取 10、30 分鐘中較接近的（剛好 20 算 30；總時長未知→30）
+        function subtaskEstimateFor(totalMinutes, count) {
+            if (!(totalMinutes > 0) || !(count > 0)) return '30min';
+            return totalMinutes / count < 20 ? '10min' : '30min';
         }
         // 固定行程（日曆活動 v8.0.4 起、課表 v8.8.1 起）唯讀：不能在 TDM 刪除，名稱／備註／日期／時刻／預計時間等以來源為準
         const FIXED_LOCKED_FIELDS = ['title', 'description', 'date', 'time', 'estimatedTime', 'blocks', 'recurring', 'groupId', 'groupOrder', 'groupName'];
@@ -5160,10 +5165,11 @@ function reply(obj) {
                 if (!parent || isSubtask(parent) || isFixedTask(parent)) return 0;
                 const titles = notesToSubtaskTitles($('taskDescription').value);
                 if (!titles.length) { this.showNotification('備註是空的，沒有可轉換的內容'); return 0; }
-                if (!confirm(`確定要轉換為子任務嗎？目前備註會被清空\n\n將建立 ${titles.length} 個子任務`)) return 0;
+                const estimatedTime = subtaskEstimateFor(getTaskPlannedMinutes(parent), titles.length);
+                if (!confirm(`確定要轉換為子任務嗎？目前備註會被清空\n\n將建立 ${titles.length} 個子任務（各 ${estimatedTime === '10min' ? 10 : 30} 分鐘）`)) return 0;
                 titles.forEach(title => this.addTask({
                     parentId, title, description: '', date: '', time: null,
-                    estimatedTime: '30min', blocks: null, completedBlocks: 0, blockTimes: [],
+                    estimatedTime, blocks: null, completedBlocks: 0, blockTimes: [],
                     category: parent.category, taskType: 'goal', tags: [], recurring: null,
                     groupId: null, groupOrder: null, actualTime: null, nextStepNotes: null, pinned: null
                 }));

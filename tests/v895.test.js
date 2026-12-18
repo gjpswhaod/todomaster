@@ -18,3 +18,13 @@ test('空備註沒有子任務；超過 200 字截斷；數字開頭但不是清
     assert.equal(lib.notesToSubtaskTitles('a'.repeat(300))[0].length, 200);
     assert.deepEqual(plain(lib.notesToSubtaskTitles('2025 年報告')), ['2025 年報告']);
 });
+
+test('v8.9.6 子任務預計時間＝總時長÷行數，取 10／30 較接近的', () => {
+    assert.equal(lib.subtaskEstimateFor(120, 4), '30min');   // 30
+    assert.equal(lib.subtaskEstimateFor(120, 10), '10min');  // 12
+    assert.equal(lib.subtaskEstimateFor(30, 3), '10min');    // 10
+    assert.equal(lib.subtaskEstimateFor(60, 3), '30min');    // 20 → 30
+    assert.equal(lib.subtaskEstimateFor(90, 5), '10min');    // 18
+    assert.equal(lib.subtaskEstimateFor(10, 1), '10min');
+    assert.equal(lib.subtaskEstimateFor(0, 3), '30min');     // 非連續：沒有總時長
+});
