@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.8 -任務管理工具</title>
+    <title>TodoMaster v8.9.9 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -182,6 +182,8 @@
         #mealSaveBtn:disabled { opacity: 0.45; cursor: not-allowed; }
         .cv-meals { margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
         .cv-meals button { background: none; border: 1px solid var(--border-color, #444); color: var(--text-secondary); border-radius: 6px; padding: 1px 8px; font-size: 0.8rem; cursor: pointer; }
+        .cv-reflow-btn { margin-top: 8px; width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid #ff9d3d; background: rgba(255, 157, 61, 0.12); color: #ff9d3d; font-size: 0.85rem; cursor: pointer; }
+        .cv-reflow-btn:hover { background: rgba(255, 157, 61, 0.25); }
         .meal-row { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
         .meal-row input { width: 100%; }
         .clock-course:hover { opacity: 0.65; }
@@ -1469,7 +1471,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.8';
+        const APP_VERSION = 'v8.9.9';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -3853,6 +3855,76 @@ function reply(obj) {
                 : `🌙 ${time} 開始、${minutes} 分鐘會超過 23:00，請提早或縮短`;
             if (hit.kind === 'meal') return `${busyBlockLabel(hit)} 是${MEAL_META[hit.meal].isMeal ? '用餐' : '盥洗'}時間，${time} 開始、${minutes} 分鐘會重疊，請換時間`;
             return `${busyBlockLabel(hit)} 時間固定，${time} 開始會重疊，請換時間`;
+        }
+
+        // ===== 一鍵重排重疊任務（v8.9.9）=====
+        // date 當天有時刻、還沒完成、能在 TDM 改時間的任務（不含固定行程、子任務、獎勵、已壓縮、預計 0 分鐘）：
+        // 1) 依開始時刻（同時刻依清單順序）逐一檢查：和不可排時段（睡眠、課表、日曆活動、用餐盥洗）或前面已保留的任務重疊 → 要移動，
+        //    否則保留原時刻；執行中的任務一律保留、最先佔位
+        // 2) 要移動的依原時刻順序，放進「原時刻以後（不早於現在）」第一個放得下的空檔（5 分鐘對齊）；後面沒空檔 → 從現在起找；
+        //    到 23:00 都放不下 → 保留原時刻，回報排不下
+        // nowMin：今天＝現在分鐘，未來的日子傳 -1。回傳 { moves: [{ task, from, to }]（to＝'HH:MM'）, unplaced: [task] }
+        function planOverlapReflow(tasks, date, nowMin = -1, runningId = null) {
+            const busy = busyBlocksOn(tasks, date).map(b => ({ start: b.start, end: b.end }));
+            const list = (tasks || []).filter(t => t && t.date === date && !t.completed && !isSubtask(t) && !isFixedTask(t)
+                && !isRewardTask(t) && !t.compressed && timeToMinutes(t.time) !== null && getTaskPlannedMinutes(t) > 0)
+                .map((t, i) => ({ t, i, start: timeToMinutes(t.time), dur: getTaskPlannedMinutes(t) }))
+                .sort((a, b) => (b.t.id === runningId) - (a.t.id === runningId) || a.start - b.start || a.i - b.i);
+            const hits = (occ, s, e) => occ.some(o => s < o.end && e > o.start);
+            const kept = [], movers = [];
+            for (const x of list) {
+                if (x.t.id === runningId || !hits([...busy, ...kept], x.start, x.start + x.dur)) kept.push({ start: x.start, end: x.start + x.dur });
+                else movers.push(x);
+            }
+            const occ = [...busy, ...kept];
+            const floor = Math.max(SLEEP_END_MIN, nowMin);
+            const findSlot = (from, dur) => {
+                const up5 = m => Math.ceil(m / 5) * 5;
+                const cands = [from, ...occ.map(o => o.end).filter(m => m > from)].map(up5).sort((a, b) => a - b);
+                return cands.find(s => s + dur <= SLEEP_START_MIN && !hits(occ, s, s + dur)) ?? null;
+            };
+            const moves = [], unplaced = [];
+            for (const x of movers) {
+                let s = findSlot(Math.max(floor, x.start), x.dur);
+                if (s === null) s = findSlot(floor, x.dur);
+                if (s === null) { unplaced.push(x.t); continue; }
+                occ.push({ start: s, end: s + x.dur });
+                moves.push({ task: x.t, from: x.t.time, to: minutesToTime(s) });
+            }
+            return { moves, unplaced };
+        }
+        // 時間衝突時「安排到當天最近時間」（v8.9.9）：date 當天和 time 最接近、放得下 minutes 分鐘的時刻（5 分鐘對齊）。
+        // 先找不撞不可排時段、也不撞其他未完成任務的空檔；找不到再只避開不可排時段。今天不早於現在。都沒有 → null
+        function nearestFreeTime(tasks, date, time, minutes = 0, exceptId = null, nowMin = -1) {
+            const req = timeToMinutes(time);
+            if (req === null || !date) return null;
+            const dur = Math.max(1, minutes || 0);
+            const busy = busyBlocksOn(tasks, date).filter(b => !b.task || b.task.id !== exceptId);
+            const others = (tasks || []).filter(t => t && t.id !== exceptId && t.date === date && !t.completed && !isSubtask(t)
+                && !isFixedTask(t) && !t.compressed && timeToMinutes(t.time) !== null)
+                .map(t => ({ start: timeToMinutes(t.time), end: timeToMinutes(t.time) + getTaskPlannedMinutes(t) }));
+            const floor = Math.ceil(Math.max(SLEEP_END_MIN, nowMin) / 5) * 5;
+            const pick = occ => {
+                let best = null;
+                for (let s = floor; s + dur <= SLEEP_START_MIN; s += 5) {
+                    if (occ.some(o => s < o.end && s + dur > o.start)) continue;
+                    if (best === null || Math.abs(s - req) <= Math.abs(best - req)) best = s;   // 一樣近 → 選較晚的
+                }
+                return best;
+            };
+            const s = pick([...busy, ...others]) ?? pick(busy);
+            return s === null ? null : minutesToTime(s);
+        }
+        // 主任務進度條（v8.9.9）：子任務比 block 數多 → 一格＝一個子任務（完成一個子任務多一格）；否則一格＝一個 block。
+        // 只影響畫面，task.completedBlocks／獎勵計算不變。不需要進度條 → null
+        function taskProgressSegments(task, subs = []) {
+            if (!task || isFixedTask(task)) return null;
+            const blocks = task.blocks > 1 ? task.blocks : 1;
+            if (subs.length > blocks) {
+                return { total: subs.length, done: task.completed ? subs.length : subs.filter(s => s.completed).length, bySubtask: true };
+            }
+            if (task.blocks > 1) return { total: task.blocks, done: Math.min(task.blocks, task.completedBlocks || 0), bySubtask: false };
+            return null;
         }
 
         // 固定行程（日曆活動 key='gcal'、課表 key='course'）的建立與更新，兩種來源共用
@@ -7162,7 +7234,9 @@ function reply(obj) {
                 if (isFixedTask(task) && fixedTaskColor(task)) li.style.borderLeftColor = fixedTaskColor(task);
 
                 const dueStatus = this.getTaskDueStatus(task);
-                const hasSubs = this.getSubtasks(task.id).length > 0;
+                const subsOfTask = this.getSubtasks(task.id);
+                const hasSubs = subsOfTask.length > 0;
+                const prog = taskProgressSegments(task, subsOfTask);   // v8.9.9：子任務比 block 多 → 一格一個子任務
 
                 const active = getActiveVariant(task);
                 li.innerHTML = `
@@ -7195,16 +7269,16 @@ function reply(obj) {
                                     <strong>📝 產出／下一步：</strong> <span style="white-space: pre-line;">${escapeHtml(task.nextStepNotes)}</span>
                                 </div>
                             ` : ''}
-                            ${task.blocks && task.blocks > 1 && !isFixedTask(task) ? `
+                            ${prog ? `
                                 <div class="task-progress">
                                     <div class="task-blocks${hasSubs ? ' linked' : ''}" data-task-id="${task.id}">
-                                        ${Array.from({length: task.blocks}, (_, i) => `
-                                            <div class="task-block ${i < (task.completedBlocks || 0) ? 'completed' : ''}"
+                                        ${Array.from({length: prog.total}, (_, i) => `
+                                            <div class="task-block ${i < prog.done ? 'completed' : ''}"
                                                  data-block-index="${i}"
-                                                 title="Block ${i + 1}/${task.blocks}"></div>
+                                                 title="${prog.bySubtask ? '子任務' : 'Block'} ${i + 1}/${prog.total}"></div>
                                         `).join('')}
                                     </div>
-                                    <div class="task-progress-text">${task.completedBlocks || 0}/${task.blocks}</div>
+                                    <div class="task-progress-text">${prog.done}/${prog.total}</div>
                                 </div>
                             ` : ''}
                             ${dueStatus.label === '逾期' && !task.completed && !isFixedTask(task) ? `
@@ -7564,6 +7638,27 @@ function reply(obj) {
                 if (shifted) this.showNotification(`⏱️ 已連動調整 ${shifted} 項任務時間`);
                 if (clamped) this.showNotification(FUTURE_ONLY_MSG);
                 return { newTime, shifted, clamped };
+            }
+
+            // v8.9.9：一鍵重排——把 date 當天重疊的任務分散到可用時間（規則見 planOverlapReflow），先確認再套用
+            _overlapPlan(date) {
+                const { today, nowMin } = this._nowSlot();
+                if (!date || date < today) return { moves: [], unplaced: [] };
+                return planOverlapReflow(this.tasks, date, date === today ? nowMin : -1, this.runningTaskId);
+            }
+            reflowOverlaps(date) {
+                const { moves, unplaced } = this._overlapPlan(date);
+                if (!moves.length) {
+                    this.showNotification(unplaced.length ? `⚠️ 有 ${unplaced.length} 項任務到 23:00 前都排不下，請改到別天或縮短` : '✅ 沒有重疊的任務');
+                    return 0;
+                }
+                const lines = moves.map(m => `・${m.from} → ${m.to}　${m.task.title}`);
+                const warn = unplaced.length ? `\n\n⚠️ 另有 ${unplaced.length} 項到 23:00 前排不下，保留原時間：\n${unplaced.map(t => `・${t.time}　${t.title}`).join('\n')}` : '';
+                if (!confirm(`要把 ${moves.length} 項重疊的任務移到空檔嗎？\n\n${lines.join('\n')}${warn}`)) return 0;
+                moves.forEach(m => this.updateTask(m.task.id, { time: m.to }));
+                this.updateUI();
+                this.showNotification(`🔀 已重排 ${moves.length} 項任務${unplaced.length ? `（${unplaced.length} 項排不下）` : ''}`);
+                return moves.length;
             }
 
             // 拖曳後連動調整時間（v6.5.2）：「連續」＝前一張結束時刻（time＋預計分鐘）等於下一張開始時刻。
@@ -8627,6 +8722,7 @@ function reply(obj) {
                 const leftDay = Math.max(0, SLEEP_START_MIN - Math.max(nowMin, SLEEP_END_MIN));   // v8.2.3：一天到 23:00 為止（v8.9.3：別天從 06:00 算）
                 const free = leftDay - remainTask - mealLeft;
                 const hm = m => { const a = Math.abs(Math.round(m)); const h = Math.floor(a / 60), mm = a % 60; return (m < 0 ? '-' : '') + (h ? `${h} 小時 ` : '') + `${mm} 分`; };
+                const overlap = this._overlapPlan(dayStr);   // v8.9.9：有重疊才顯示「一鍵重排」
                 const nextUp = !isToday ? null : [...timed.filter(s => !s.est), ...fixed.map(b => ({ t: b.task, start: b.start, end: b.end }))]
                     .sort((a, b) => a.start - b.start).find(s => !s.t.completed && s.end > nowMin);
 
@@ -8712,10 +8808,12 @@ function reply(obj) {
                                 <span class="${free < 0 ? 'cv-neg' : 'cv-pos'}">${free < 0 ? '超出' : '扣掉待完成，還空'} <strong>${hm(Math.abs(free))}</strong></span>` : ''}
                             </div>
                             ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
+                            ${overlap.moves.length || overlap.unplaced.length ? `<button type="button" class="cv-reflow-btn" title="把重疊的任務移到當天的空檔（會先列出變更讓你確認）">🔀 一鍵重排重疊任務（${overlap.moves.length + overlap.unplaced.length}）</button>` : ''}
                             <div class="cv-meals">${meals.map(b => `<span>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button></div>
                         </div>
                     </div>`;
                 box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => this.openEditModal(el.dataset.id)));
+                box.querySelector('.cv-reflow-btn')?.addEventListener('click', () => this.reflowOverlaps(dayStr));
                 box.querySelectorAll('[data-meal], .cv-meal-btn').forEach(el => el.addEventListener('click', () => this.openMealModal()));
                 box.querySelectorAll('[data-clock-nav]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); this.shiftClockDate(Number(el.dataset.clockNav)); }));
             }
@@ -11763,7 +11861,7 @@ function reply(obj) {
                 // 未排程 (unscheduled) 時 date 保持為空字符串
 
                 // 當天時刻（僅具體日期適用）
-                const time = (dateMode === 'scheduled') ? ($('taskTime').value || null) : null;
+                let time = (dateMode === 'scheduled') ? ($('taskTime').value || null) : null;
 
                 const estimatedTime = $('estimatedTime').value;
                 let blocks = null;
@@ -11773,8 +11871,17 @@ function reply(obj) {
                 // 不能排進不可排時段（睡眠、日曆活動、課表，v8.8.4 同一套檢查）；固定行程本身與「日期、時刻都沒改」的舊任務不擋
                 const editing = this.currentEditingTask;
                 if (time && !(editing && (isFixedTask(editing) || (editing.time === time && editing.date === date)))) {
-                    const err = scheduleError(this.tasks, date, time, getTaskPlannedMinutes({ estimatedTime, blocks }), editing ? editing.id : null);
-                    if (err) { alert(err); return false; }
+                    const mins = getTaskPlannedMinutes({ estimatedTime, blocks });
+                    const err = scheduleError(this.tasks, date, time, mins, editing ? editing.id : null);
+                    if (err) {
+                        // v8.9.9：多一個選項「安排到當天最近時間」，不用回編輯畫面猜哪裡有空
+                        const { today, nowMin } = this._nowSlot();
+                        const alt = date >= today ? nearestFreeTime(this.tasks, date, time, mins, editing ? editing.id : null, date === today ? nowMin : -1) : null;
+                        if (!alt) { alert(`${err}\n\n（當天 23:00 前找不到放得下的時間）`); return false; }
+                        if (!confirm(`${err}\n\n要安排到當天最近的可用時間 ${alt} 嗎？\n\n確定：改成 ${alt} 並儲存\n取消：回到編輯畫面`)) return false;
+                        time = alt;
+                        $('taskTime').value = alt;
+                    }
                 }
 
                 const taskData = {
