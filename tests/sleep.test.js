@@ -72,7 +72,8 @@ test('兩台裝置各寫各的紀錄，合併後彙整與解鎖次數都加總�
     const day = lib.sleepDayOf(Date.now());
     assert.deepEqual(plain(lib.buildSleepSummary(merged.sleep, day).rows.map(r => r.text).sort()), ['A 的產出', 'B 的產出']);
     const s = { d_A: { at: 1, unlocks: [{ at: at(1, 23, 30), day: '2026-12-01', reason: 'a' }] }, d_B: { at: 1, unlocks: [{ at: at(3, 23, 30), day: '2026-12-03', reason: 'b' }, { at: at(28, 23), day: '2026-11-28', reason: '上週' }] } };
-    assert.equal(lib.sleepUnlocksInWeek(s, '2026-12-06').length, 2);   // 11/30–12/6 這週：A 一次＋B 一次，上週那筆不算
+    assert.equal(lib.sleepUnlocksInWeek(s, '2026-12-05').length, 2);   // 11/29–12/5 這週（週日～週六）：A 一次＋B 一次，11/28 那筆算上週
+    assert.equal(lib.sleepUnlocksInWeek(s, '2026-12-06').length, 0);   // 週日晚上（12/6）就是新的一週，次數刷新
     assert.equal(lib.SLEEP_UNLOCK_PER_WEEK, 2);
 });
 
@@ -237,4 +238,14 @@ test('v8.2.6 完成整個任務（子任務）：其餘子任務與主任務標�
     assert.equal(p.completed, true);
     assert.equal(p.completedBlocks, 2);
     assert.equal(app.sleepOverdueTasks('2026-12-06').some(t => t.id === 'par'), false);
+});
+
+test('v8.9.8 緊急解鎖週日晚上刷新：週日～週六算一週，週日凌晨仍算週六晚上', () => {
+    const s = { d_A: { at: 1, unlocks: [{ at: 1, day: '2026-12-15', reason: '週二' }, { at: 2, day: '2026-12-19', reason: '週六' }] } };
+    assert.equal(lib.sleepUnlocksInWeek(s, '2026-12-19').length, 2);   // 週六晚上：已用完
+    assert.equal(lib.sleepUnlocksInWeek(s, '2026-12-20').length, 0);   // 週日晚上：刷新
+    assert.equal(lib.sleepUnlocksInWeek(s, '2026-12-26').length, 0);
+    // 週日 01:00 屬於週六晚上的睡眠日 → 還是上一週
+    assert.equal(lib.sleepDayOf(new Date(2026, 11, 20, 1, 0).getTime()), '2026-12-19');
+    assert.equal(lib.sleepDayOf(new Date(2026, 11, 20, 23, 30).getTime()), '2026-12-20');
 });

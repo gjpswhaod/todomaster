@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.7 -任務管理工具</title>
+    <title>TodoMaster v8.9.8 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1469,7 +1469,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.7';
+        const APP_VERSION = 'v8.9.8';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1574,7 +1574,7 @@
         // ===== 睡眠鎖定與睡前彙整（v8.2.3）=====
         // 23:00–06:00＝睡眠時段：時鐘視圖塗深灰、不能排任務；進入後跳出關不掉的睡前視窗（去睡覺提示＋當日彙整＋逾期處理），
         // 只能編輯任務（規劃明天），不能開始或完成任務。23:00 時正在進行的那一段可以做完（最晚 23:25）。
-        // 緊急解鎖：每週 2 次、每次 1 小時，必填理由，理由列在隔天 23:00 的彙整裡。
+        // 緊急解鎖：每週（週日～週六）2 次、每次 1 小時，必填理由，理由列在隔天 23:00 的彙整裡。
         // 「睡眠日」：00:00–05:59 屬於前一天的夜晚（例如 01:00 的彙整、解鎖都算前一天）。
         const SLEEP_START_MIN = 23 * 60, SLEEP_END_MIN = 6 * 60, SLEEP_BUFFER_END_MIN = 23 * 60 + 25;
         const SLEEP_UNLOCK_PER_WEEK = 2, SLEEP_UNLOCK_MS = 60 * 60000, SLEEP_KEEP_DAYS = 21;
@@ -1642,10 +1642,17 @@
                 return e ? { ...o, ref, text: e.text, edited: true } : { ...o, ref };
             })).filter(o => o.text.trim()).sort((a, b) => a.at - b.at);
         }
-        // 本週（睡眠日所在的週一～週日）已用掉的緊急解鎖（所有裝置合計）
+        // 緊急解鎖的週＝睡眠日所在的週日～週六（v8.9.8：週日晚上就刷新次數，與統計「上週＝週日～週六」一致）
+        function unlockWeekStartOf(dayStr) {
+            const [y, m, d] = dayStr.split('-').map(Number);
+            const dt = new Date(y, m - 1, d);
+            dt.setDate(dt.getDate() - dt.getDay());
+            return localDateStr(dt);
+        }
+        // 本週（睡眠日所在的週日～週六）已用掉的緊急解鎖（所有裝置合計）
         function sleepUnlocksInWeek(sleep, day) {
-            const wk = weekStartOf(day);
-            return sleepDevs(sleep).flatMap(d => d.unlocks).filter(u => u.day && weekStartOf(u.day) === wk).sort((a, b) => a.at - b.at);
+            const wk = unlockWeekStartOf(day);
+            return sleepDevs(sleep).flatMap(d => d.unlocks).filter(u => u.day && unlockWeekStartOf(u.day) === wk).sort((a, b) => a.at - b.at);
         }
         function activeSleepUnlock(sleep, nowMs) {
             return sleepDevs(sleep).flatMap(d => d.unlocks).filter(u => u.at <= nowMs && nowMs < u.until).sort((a, b) => b.until - a.until)[0] || null;
