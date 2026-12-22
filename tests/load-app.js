@@ -39,7 +39,7 @@ function makeLocalStorage() {
 
 // 要匯出給測試用的名稱（class / const 宣告不會掛到 globalThis，需另外匯出）
 const EXPORTS = [
-    'TodoApp', 'SyncError', 'SYNC_TOMBSTONE_MS',
+    'TodoApp', 'SyncError', 'SYNC_TOMBSTONE_MS', 'GitHubTransport', 'CloudSync', 'syncRetryDelay',
     'localDateStr', 'addDaysToDate', 'dateAtMidnight', 'isPurgeableTask',
     'stableStringify', 'taskContentFp', 'stateDigest', 'normalizeState', 'normalizeCatalog',
     'mergeCatalog', 'resolveTagName', 'applyTagRenames',

@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.11 -任務管理工具</title>
+    <title>TodoMaster v8.9.12 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1473,7 +1473,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.11';
+        const APP_VERSION = 'v8.9.12';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -4404,6 +4404,18 @@ function reply(obj) {
             }
         }
 
+        // GitHub 回 5xx（伺服器暫時出錯，v8.9.12）：不算真的失敗，同步引擎會自動延後重送
+        function serverSyncError(status) {
+            const e = new SyncError(`GitHub 暫時出錯（HTTP ${status}），稍後自動重試`, 'server');
+            e.status = status;
+            return e;
+        }
+        // 第 n 次（從 1 起）連續 5xx 後等多久再重送：30 秒、1、2、5、10 分鐘，之後都 10 分鐘
+        const SYNC_RETRY_DELAYS = [30000, 60000, 120000, 300000, 600000];
+        function syncRetryDelay(n) {
+            return SYNC_RETRY_DELAYS[Math.min(Math.max(n, 1), SYNC_RETRY_DELAYS.length) - 1];
+        }
+
         // ===== 傳輸層：GitHub Contents API =====
         // 樂觀並發：PUT 需帶目前檔案的 blob sha，過期回 409（缺 sha 回 422）→ 上層重新拉取、合併、重試。
         class GitHubTransport {
@@ -4463,6 +4475,7 @@ function reply(obj) {
                 const res = await this._fetch(url, { headers: this._headers(etag ? { 'If-None-Match': etag } : {}) });
                 if (res.status === 304) return { notModified: true };
                 if (res.status === 404) return { missing: true };
+                if (res.status >= 500) throw serverSyncError(res.status);
                 if (!res.ok) throw new SyncError(`讀取失敗（HTTP ${res.status}）`, 'http');
                 const json = await res.json();
                 let text;
@@ -4471,6 +4484,7 @@ function reply(obj) {
                 } else {
                     // 檔案 > 1MB 時 Contents API 不回 content，改用 raw 媒體型別
                     const raw = await this._fetch(url, { headers: this._headers({ 'Accept': 'application/vnd.github.raw+json' }) });
+                    if (raw.status >= 500) throw serverSyncError(raw.status);
                     if (!raw.ok) throw new SyncError(`讀取失敗（HTTP ${raw.status}）`, 'http');
                     text = await raw.text();
                 }
@@ -4488,6 +4502,7 @@ function reply(obj) {
                 });
                 if (res.status === 409 || res.status === 422) throw new SyncError('遠端剛被其他裝置更新', 'conflict');
                 if (res.status === 404) throw new SyncError('找不到此 repo，或 Token 未授權它', 'auth');
+                if (res.status >= 500) throw serverSyncError(res.status);
                 if (!res.ok) throw new SyncError(`寫入失敗（HTTP ${res.status}）`, 'http');
                 const json = await res.json();
                 return {
@@ -4535,6 +4550,9 @@ function reply(obj) {
                 this._pushTimer = null;
                 this._lastStart = 0;
                 this._lastPush = 0;
+                this._retryCount = 0;                        // 連續幾次 GitHub 5xx（成功同步後歸零）
+                this._retryAt = 0;                           // 預定自動重送的時間；這之前自動觸發不動作
+                this._retryTimer = null;
                 this._bound = false;
             }
 
@@ -4557,9 +4575,27 @@ function reply(obj) {
             }
 
             _setState(state, message = '') {
+                if (state === 'idle' || state === 'auth') this._clearRetry();
                 this.state = state;
                 this.message = message;
                 this.renderStatus();
+            }
+
+            _clearRetry() {
+                clearTimeout(this._retryTimer);
+                this._retryTimer = null;
+                this._retryCount = 0;
+                this._retryAt = 0;
+            }
+
+            // GitHub 5xx：狀態改成「暫時出錯」（黃色，不是紅色 ❌），依次數延後自動重送
+            _scheduleRetry(message) {
+                this._retryCount++;
+                const delay = syncRetryDelay(this._retryCount);
+                this._retryAt = Date.now() + delay;
+                clearTimeout(this._retryTimer);
+                this._retryTimer = setTimeout(() => this.syncNow('retry'), delay);
+                this._setState('retry', message);
             }
 
             _ago(ms) {
@@ -4575,6 +4611,12 @@ function reply(obj) {
             renderStatus() {
                 const el = $('cloudSyncStatus');
                 if (!el) return;
+                const { cls, text } = this.statusView();
+                el.className = 'cloud-status' + (cls ? ' ' + cls : '');
+                el.textContent = text;
+            }
+
+            statusView() {
                 let cls = '';
                 let text;
                 if (!this.configured) {
@@ -4588,6 +4630,9 @@ function reply(obj) {
                 } else if (this.state === 'offline') {
                     cls = 'warn';
                     text = '⚠️ 離線，恢復連線後自動同步' + (this.meta.dirty ? '（有待上傳變更）' : '');
+                } else if (this.state === 'retry') {
+                    cls = 'warn';
+                    text = '⏳ GitHub 暫時出錯，稍後自動重試' + (this.meta.dirty ? '（有待上傳變更）' : '');
                 } else if (this.state === 'auth' || this.state === 'error') {
                     cls = 'err';
                     text = '❌ ' + this.message;
@@ -4600,8 +4645,7 @@ function reply(obj) {
                 } else {
                     text = '☁️ 尚未同步';
                 }
-                el.className = 'cloud-status' + (cls ? ' ' + cls : '');
-                el.textContent = text;
+                return { cls, text };
             }
 
             // 本機有變更（由 saveToStorage 呼叫）→ 標記待上傳，防抖後推送
@@ -4657,6 +4701,8 @@ function reply(obj) {
                 if (!manual && this.state === 'auth') return;
                 // 有衝突在等使用者決定：視窗開著、等回到前景、或按了「稍後再說」的期間內，自動觸發一律不動作（手動同步才會重新詢問）
                 if (!manual && this.state === 'conflict' && (this._promptOpen || this._promptPending || Date.now() < this._snoozeUntil)) return;
+                // GitHub 暫時出錯：等到預定的重送時間才自動再試（手動同步不受限）
+                if (!manual && reason !== 'retry' && this.state === 'retry' && Date.now() < this._retryAt) return;
                 // 回前景/聚焦/輪詢在短時間內只需要一次
                 if ((reason === 'visible' || reason === 'focus' || reason === 'poll') && Date.now() - this._lastStart < 10000) return;
                 if (this._running) {
@@ -4684,6 +4730,7 @@ function reply(obj) {
                 if (e instanceof SyncError) {
                     if (e.kind === 'network') this._setState('offline');
                     else if (e.kind === 'auth') this._setState('auth', e.message);
+                    else if (e.kind === 'server') this._scheduleRetry(e.message);
                     else this._setState('error', e.message);
                 } else {
                     console.warn('[Sync] 未預期錯誤:', e);
@@ -4908,6 +4955,7 @@ function reply(obj) {
 
             disconnect() {
                 clearTimeout(this._pushTimer);
+                this._clearRetry();
                 this.cfg = null;
                 this.meta = CloudSync.defaultMeta();
                 this.base = null;
