@@ -5,7 +5,7 @@
 此資料夾用於 **Claude Code 維護和開發 TodoMaster 應用**。
 
 **主應用**：`TodoMaster.html`  
-**版本**：8.9.12 (2026-12-22)  
+**版本**：8.9.13 (2026-12-22)  
 **狀態**：✅ 穩定版本  
 **責任方**：Claude Code
 
@@ -46,7 +46,7 @@ Claude Code 作為 AI 協助工具，根據使用者的功能要求，進行以�
   - **今天**：時間統計＋「📝 本日產出」：今天各 block 的「任務｜產出和下一步」表格（＝23:00 睡前彙整的內容，含前一晚緊急解鎖理由；00:00–05:59 顯示前一天）。每則旁邊 ✏️ 可**事後編輯**（清空＝刪除，會先確認）；「📋 複製為 .md」複製成 Markdown 表格，複製失敗可展開原文手動選取
   - **上週**：上週日～週六的時間統計與每日趨勢，下方接「🧠 上週 AI 週報」（與週日跳出的週報同一份，可產生／🔄 重新產生）
   - 事後編輯存在自己裝置的 `catalog.sleep['d_<裝置id>'].edits`（`{ ref: '<裝置key>:<產出 at>', day, text, at }`），所以也能改別台裝置寫的產出；所有裝置同一個 ref 以最新的為準（`sleepOutputs()`），睡前彙整、Markdown、Obsidian 摘要都用編輯後的內容
-- 📝 **摘要輸出到 Obsidian（v8.4.0）** - 側欄「摘要輸出到 Obsidian」：透過自己的 Google Apps Script，把今天與未來 7 天的排程（v8.7.0）、計畫 vs 實際、近七天統計與產出寫成雲端硬碟的 `Obsidian/TodoMaster/TDM-摘要.md`（自動覆寫，只寫出；網址與金鑰只存在本機）
+- 📝 **摘要輸出到 Obsidian（v8.4.0）** - 側欄「摘要輸出到 Obsidian」：透過自己的 Google Apps Script，把今天與未來 7 天的排程（v8.7.0）、計畫 vs 實際、近七天統計與產出寫成雲端硬碟的 `Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md`（自動覆寫，只寫出；網址與金鑰只存在本機）
 - 🔄 **側欄只留三個按鈕（v8.5.1）** - 「同步」區：**🔄 立即同步**（一次完成 Google 日曆 → 設定同步 → GitHub 雲端資料 .json → 寫入 Obsidian 摘要，`syncEverything()`；什麼都沒設定時打開變更金鑰視窗）、**🔑 設定同步（Google 帳號）**、**⚙️ 變更金鑰**（雲端同步、Google 日曆、Obsidian 摘要、AI 金鑰、設定同步、備份檔匯出／匯入，各附狀態與步驟說明，`openKeysModal()`）。四行狀態文字保留在側欄
 - 🔑 **設定同步（v8.5.0）** - 側欄「設定同步（Google 帳號）」：把雲端同步（GitHub owner/repo/Token）、Gemini API Key、Google 日曆設定、摘要網址與金鑰存在自己 Google 雲端硬碟的「應用程式資料夾」（`appDataFolder` 的 `tdm-settings.json`；只有 TodoMaster 這個 OAuth 用戶端讀得到，GitHub 資料 repo 不放任何金鑰）。用日曆同一個 OAuth 用戶端與授權（多要 `drive.appdata` 權限）。新裝置：開「新裝置設定連結」（`#setup=`，只含用戶端 ID）→ 用 Google 登入 → 全部自動套用；Google 授權仍每台一次
 - 📅 **日曆視圖（v8.0.0）** - 頂部「日曆視圖」tab：月曆（週一開頭），格子顯示當天任務色點、前兩項名稱與未完成預定時數；點某天在下方列出當天任務。**迴圈任務尚未建立的未來各次**也會依目前設定推算顯示為「🔮 預估·第N次」（虛線；假設每次都在預定日完成，次數／結束日期會截止；群組依順序輪流推算）。遵守「隱藏已完成」開關；當天清單中已建立與預估的任務一起依時刻排序（v8.0.1）
@@ -215,19 +215,18 @@ Claude Code 作為 AI 協助工具，根據使用者的功能要求，進行以�
 > README 只放最新一版與近 5 版；更早的見 [CHANGELOG.md](CHANGELOG.md)，每版完整改動用 `git log` / `git show <commit>` 查（GitHub 歷史從 v7.0.6 開始）。
 > 新增版本時：上一版詳列濃縮成一列，加到 CHANGELOG.md 第一列與下表第一列，下表只留 5 列。
 
-### v8.9.12 (2026-12-22) - GitHub 暫時出錯自動重試
-- ☁️ 雲端同步讀取／寫入時 GitHub 回 5xx（伺服器暫時出錯，例如「寫入失敗（HTTP 500）」），狀態改顯示黃色「⏳ GitHub 暫時出錯，稍後自動重試」，不再是紅色 ❌
-- 自動延後重送：連續第 1～5 次分別等 30 秒、1、2、5、10 分鐘，之後每 10 分鐘；等待期間回前景／輪詢／新變更不會提早打 API，按「🔄 立即同步」可隨時手動重試；同步成功後歸零（`serverSyncError()`、`syncRetryDelay()`、`CloudSync._scheduleRetry()`、`statusView()`）
-- 其他錯誤（4xx、Token 失效）照舊
+### v8.9.13 (2026-12-22) - 摘要檔新存放路徑
+- 📝 Obsidian 摘要的位置改為雲端硬碟 `Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md`（原 `Obsidian/TodoMaster/`）：設定視窗說明與 Apps Script 範本的 `FOLDER_PATH` 一起更新
+- 實際寫入位置由自己部署的 Apps Script 決定：已部署的要自己改 `FOLDER_PATH` 並部署「新版本」，網址不變
 - 測試 213 個
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| v8.9.12 | 12-22 | ☁️ GitHub 回 5xx 時顯示「⏳ GitHub 暫時出錯，稍後自動重試」並自動延後重送（30 秒～10 分鐘），`serverSyncError()`、`syncRetryDelay()`、`CloudSync._scheduleRetry()`；測試 213 個 |
 | v8.9.11 | 12-22 | 🍽️ 時鐘上的用餐、盥洗扇形時間過了自動變暗（`.clock-meal.done`），摘要卡用餐時刻變淡加刪除線；前幾天全暗、未來不變暗；測試 208 個 |
 | v8.9.10 | 12-22 | 🔀 一鍵重排（改名「重疊／逾期任務」）也把今天時段已過完、沒完成也沒在執行的任務移到現在以後的空檔，確認清單標「（逾期）」；測試 208 個 |
 | v8.9.9 | 12-21 | 🔀 時鐘摘要卡「一鍵重排重疊任務」（重疊的移到原時刻後第一個空檔，先確認）；子任務比 block 多時進度條一格一個子任務；時間衝突提醒多「安排到當天最近時間」，`planOverlapReflow()`、`taskProgressSegments()`、`nearestFreeTime()`；測試 207 個 |
 | v8.9.8 | 12-20 | 🐛 緊急解鎖一週改成「週日～週六」，週日晚上 23:00 起就重新有 2 次，`unlockWeekStartOf()`；測試 201 個 |
-| v8.9.7 | 12-18 | ☑️ 子任務也能在「選取任務」批次選取，只改預計時間（10／30 分鐘），`isBatchSelectable()`、`SUBTASK_EST_OPTIONS`；測試 200 個 |
 
 完整紀錄：[CHANGELOG.md](CHANGELOG.md)
 

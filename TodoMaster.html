@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.12 -任務管理工具</title>
+    <title>TodoMaster v8.9.13 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1473,7 +1473,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.12';
+        const APP_VERSION = 'v8.9.13';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1686,7 +1686,7 @@
         }
         // ===== 摘要輸出到 Obsidian（v8.4.0）=====
         // 把計畫與實際整理成一份 Markdown，POST 到使用者自己的 Google Apps Script，由它覆寫雲端硬碟裡的
-        // Obsidian/TodoMaster/TDM-摘要.md，讓早安匯報／check-in／週復盤（讀得到雲端硬碟、讀不到 GitHub）直接讀。
+        // Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md，讓早安匯報／check-in／週復盤（讀得到雲端硬碟、讀不到 GitHub）直接讀。
         // 網址與金鑰只存在這台裝置的 localStorage，不進同步資料。
         const DIGEST_CFG_KEY = 'todoDigestConfig';
         const DIGEST_MIN_GAP_MS = 20 * 60000;     // 同一天兩次寫入至少間隔 20 分鐘（換日或手動測試不受限）
@@ -1695,8 +1695,8 @@
         const DIGEST_AHEAD_DAYS = 7;          // v8.7.0：摘要列出明天起算的天數
         const DIGEST_NO_REPLY_MSG = '讀不到 Apps Script 的回應，無法確認有寫入。請檢查：程式碼沒有包在 myFunction 裡、部署存取權是「所有人」，改完要部署「新版本」';
         // 使用者自己貼到 script.google.com 的中繼程式（設定視窗裡可一鍵複製；不含任何金鑰）
-        const DIGEST_APPS_SCRIPT = `// TodoMaster 摘要中繼：把摘要寫進雲端硬碟 Obsidian/TodoMaster/TDM-摘要.md
-const FOLDER_PATH = ['Obsidian', 'TodoMaster'];
+        const DIGEST_APPS_SCRIPT = `// TodoMaster 摘要中繼：把摘要寫進雲端硬碟 Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md
+const FOLDER_PATH = ['Obsidian', 'B-Multimedia', 'TodoMaster_Sync'];
 const FILE_NAME = 'TDM-摘要.md';
 
 function doPost(e) {
@@ -2979,7 +2979,7 @@ function reply(obj) {
         <div class="modal-content" style="max-width: 560px;">
             <div class="modal-header">📝 摘要輸出到 Obsidian</div>
             <div class="sync-help">
-                把今天／明天排程、逾期、計畫 vs 實際、近七天統計與產出整理成 Markdown，寫進雲端硬碟的 <code>Obsidian/TodoMaster/TDM-摘要.md</code>（每次覆寫同一個檔）。
+                把今天／明天排程、逾期、計畫 vs 實際、近七天統計與產出整理成 Markdown，寫進雲端硬碟的 <code>Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md</code>（每次覆寫同一個檔）。
                 同步成功後自動更新，同一天最多每 20 分鐘一次；只寫出、不讀回。網址與金鑰存在這台裝置；開啟「🔑 設定同步」後其他裝置會自動帶入，否則<strong>每台裝置要各自設定一次</strong>（不設定的裝置不會寫）。
             </div>
             <details class="sync-help" style="margin-top: 8px;">
