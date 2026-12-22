@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.10 -任務管理工具</title>
+    <title>TodoMaster v8.9.11 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -179,6 +179,8 @@
         .clock-course.done { opacity: 0.2; }
         .clock-meal { opacity: 0.4; cursor: pointer; stroke-width: 1; }   /* v8.9.0 固定用餐時段；v8.9.2 顏色＝「生活」分類色，由 style 帶入 */
         .clock-meal:hover { opacity: 0.6; }
+        .clock-meal.done { opacity: 0.2; }   /* v8.9.11：時間過了自動變暗（和完成的日曆活動一樣） */
+        .cv-meals span.done { opacity: 0.45; text-decoration: line-through; }
         #mealSaveBtn:disabled { opacity: 0.45; cursor: not-allowed; }
         .cv-meals { margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
         .cv-meals button { background: none; border: 1px solid var(--border-color, #444); color: var(--text-secondary); border-radius: 6px; padding: 1px 8px; font-size: 0.8rem; cursor: pointer; }
@@ -1471,7 +1473,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.10';
+        const APP_VERSION = 'v8.9.11';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -8755,7 +8757,7 @@ function reply(obj) {
                         if (b.kind === 'sleep') { svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-sleep">${title}</path>`; return; }
                         if (b.kind === 'meal') {
                             const lc = this._taskColor({ category: 'life' });   // v8.9.2：「生活」分類顏色，鐘面上不放 emoji
-                            svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-meal" style="fill:${lc};stroke:${lc}" data-meal="${b.meal}">${title}</path>`;
+                            svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-meal${b.end <= nowMin ? ' done' : ''}" style="fill:${lc};stroke:${lc}" data-meal="${b.meal}">${title}</path>`;
                             return;
                         }
                         const color = fixedTaskColor(b.task) || this._clockColor(b.task);
@@ -8811,7 +8813,7 @@ function reply(obj) {
                             </div>
                             ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
                             ${overlap.moves.length || overlap.unplaced.length ? `<button type="button" class="cv-reflow-btn" title="把重疊的任務、今天已過時段還沒做的任務移到當天剩下的空檔（會先列出變更讓你確認）">🔀 一鍵重排重疊／逾期任務（${overlap.moves.length + overlap.unplaced.length}）</button>` : ''}
-                            <div class="cv-meals">${meals.map(b => `<span>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button></div>
+                            <div class="cv-meals">${meals.map(b => `<span${b.end <= nowMin ? ' class="done"' : ''}>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button></div>
                         </div>
                     </div>`;
                 box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => this.openEditModal(el.dataset.id)));
