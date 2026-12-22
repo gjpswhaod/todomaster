@@ -73,3 +73,18 @@ test('時間衝突 → 當天最近可用時間：避開用餐、課表與其他
     // 時間不夠 → null
     assert.equal(lib.nearestFreeTime([], D, '22:30', 30, null, 22 * 60 + 40), null);
 });
+
+test('v8.9.10 今天時段已過、沒完成的逾期任務也排到現在以後的空檔；執行中、還沒過完的不算', () => {
+    const now = 13 * 60 + 2;
+    const r = lib.planOverlapReflow([
+        T('late', '09:00'),                    // 9:00–9:30 已過 → 逾期
+        T('done', '10:00', { completed: true }),
+        T('doing', '12:50'),                   // 12:50–13:20 還沒過完 → 不動
+        T('run', '11:00'),                     // 執行中 → 不動
+        T('next', '14:00')
+    ], D, now, 'run');
+    assert.deepEqual(moves(r), [['late', '09:00', '13:20']]);
+    assert.equal(r.moves[0].overdue, true);
+    // 未來的日子（nowMin = -1）沒有逾期
+    assert.deepEqual(moves(lib.planOverlapReflow([T('a', '09:00')], D)), []);
+});
