@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.13 -任務管理工具</title>
+    <title>TodoMaster v8.9.14 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -794,6 +794,7 @@
         .task-content .task-meta { justify-content: flex-end; }
         /* 備註與其他資訊同一水平列；備註夠短就並排，太長則自動換行 */
         .task-chips { display: flex; align-items: center; gap: 6px; }
+        .makeup-count { color: #ff9d3d; white-space: nowrap; }
         .task-header .task-chips, .task-header > .task-meta { margin-left: auto; }
         .task-header > .task-meta { justify-content: flex-end; }
         .task-content .task-progress { align-self: stretch; }
@@ -1473,7 +1474,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.13';
+        const APP_VERSION = 'v8.9.14';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -3859,6 +3860,26 @@ function reply(obj) {
             return `${busyBlockLabel(hit)} 時間固定，${time} 開始會重疊，請換時間`;
         }
 
+        // ===== 非連續任務避開固定活動（v8.9.14）=====
+        // 非連續任務不佔時間（預計 0 分鐘），可以和一般任務同時刻，但不能落在不可排時段（日曆活動、課表、用餐盥洗、睡眠）裡。
+        // 沒有重疊（或不適用）→ 回傳 null；重疊 → { to }：原時刻以後（不早於 nowMin）第一個可用時刻，
+        // 後面沒有就從現在起找，都沒有 → { to: null }
+        function nonContinuousShift(tasks, task, nowMin = -1) {
+            if (!task || task.estimatedTime !== 'non-continuous' || task.completed || task.compressed || isSubtask(task)
+                || isFixedTask(task) || isRewardTask(task) || !task.date || task.date === '9999-12-31') return null;
+            const start = timeToMinutes(task.time);
+            if (start === null) return null;
+            const busy = busyBlocksOn(tasks, task.date);
+            const inside = m => busy.some(b => m >= b.start && m < b.end);
+            if (!inside(start)) return null;
+            const find = from => {
+                for (let m = Math.ceil(from / 5) * 5; m < SLEEP_START_MIN; m += 5) if (!inside(m)) return m;
+                return null;
+            };
+            const to = find(Math.max(start, nowMin)) ?? find(Math.max(SLEEP_END_MIN, nowMin));
+            return { to: to === null ? null : minutesToTime(to) };
+        }
+
         // ===== 一鍵重排重疊任務（v8.9.9）=====
         // date 當天有時刻、還沒完成、能在 TDM 改時間的任務（不含固定行程、子任務、獎勵、已壓縮、預計 0 分鐘）：
         // 1) 依開始時刻（同時刻依清單順序）逐一檢查：和不可排時段（睡眠、課表、日曆活動、用餐盥洗）或前面已保留的任務重疊 → 要移動，
@@ -3866,6 +3887,7 @@ function reply(obj) {
         //    v8.9.10：今天時段已過完（結束時刻 ≤ 現在）還沒完成、也沒在執行的＝逾期，一併移到現在以後的空檔
         // 2) 要移動的依原時刻順序，放進「原時刻以後（不早於現在）」第一個放得下的空檔（5 分鐘對齊）；後面沒空檔 → 從現在起找；
         //    到 23:00 都放不下 → 保留原時刻，回報排不下
+        // 3) v8.9.14：非連續任務只在和不可排時段重疊時移動（nonContinuousShift），不佔位、也不算逾期
         // nowMin：今天＝現在分鐘，未來的日子傳 -1。回傳 { moves: [{ task, from, to }]（to＝'HH:MM'）, unplaced: [task] }
         function planOverlapReflow(tasks, date, nowMin = -1, runningId = null) {
             const busy = busyBlocksOn(tasks, date).map(b => ({ start: b.start, end: b.end }));
@@ -3894,6 +3916,13 @@ function reply(obj) {
                 if (s === null) { unplaced.push(x.t); continue; }
                 occ.push({ start: s, end: s + x.dur });
                 moves.push({ task: x.t, from: x.t.time, to: minutesToTime(s), overdue: nowMin >= 0 && x.start + x.dur <= nowMin });
+            }
+            for (const t of tasks || []) {
+                if (!t || t.date !== date || t.id === runningId) continue;
+                const shift = nonContinuousShift(tasks, t, nowMin);
+                if (!shift) continue;
+                if (shift.to === null) unplaced.push(t);
+                else moves.push({ task: t, from: t.time, to: shift.to, overdue: false });
             }
             return { moves, unplaced };
         }
@@ -3999,6 +4028,44 @@ function reply(obj) {
                 n++;
             }
             return n;
+        }
+
+        // v8.9.14「還要補 n 次」：依原定排程（mode 'fixed'）的迴圈，要完成幾次（含這一次），建立出來的下一次才會落在今天或未來。
+        // 從排程基準日（不受延後影響）算起；基準日在今天或未來＝沒有落後 → 0。次數／結束日期用完就停在剩下的次數
+        function makeupCount(task, today) {
+            const rec = task && task.recurring;
+            if (!rec || !rec.enabled || task.groupId || task.completed || task.paused || isSubtask(task)
+                || getRecurMode(task) !== 'fixed' || !task.date || task.date === '9999-12-31') return 0;
+            const left = rec.repeatCount ? Math.max(1, rec.repeatCount - (rec.completedCount || 0)) : Infinity;
+            let d = rec.anchorDate || task.date, n = 0;
+            while (d < today && n < left && n < 999) {
+                d = nextRecurDate(d, rec);
+                n++;
+                if (!rec.repeatCount && rec.untilDate && d > rec.untilDate) break;
+            }
+            return n;
+        }
+        // 群組版：完成任一項都會在「最後一項日期＋間隔」建立新的一次，所以從群組最後一項往後推；members＝未完成成員（依群組順序）
+        function groupMakeupCount(members, today) {
+            const last = members[members.length - 1];
+            if (!last || !last.date) return 0;
+            let d = last.date, interval = last.recurring.interval || 1, n = 0;
+            while (d < today && n < 999) {
+                d = addDaysToDate(d, interval);
+                interval = members[n % members.length].recurring.interval || 1;
+                n++;
+            }
+            return n;
+        }
+        // 改日期後的排程基準日：一般＝新日期；沒改日期與週期，或「只在某些星期」的任務被延到不是該星期的日子
+        // （例：每週一 → 延到週三）→ 沿用原基準日，才知道落後幾次（v8.9.14）
+        function rebaseAnchor(task, date, rec) {
+            const old = task && task.recurring && task.recurring.enabled && !task.groupId
+                ? (task.recurring.anchorDate || (task.date !== '9999-12-31' && task.date) || null) : null;
+            const days = recurWeekdays(rec);
+            const sameRule = old && (parseInt(rec.interval) || 1) === (parseInt(task.recurring.interval) || 1)
+                && days.join() === recurWeekdays(task.recurring).join();
+            return sameRule && (date === task.date || (days.length && !days.includes(dayOfWeek(date)))) ? old : date;
         }
 
         function nextRecurringId(task) {
@@ -5222,8 +5289,18 @@ function reply(obj) {
                     order: this.tasks.length
                 };
                 this.tasks.push(task);
+                this._avoidFixed(task);
                 this.saveToStorage();
                 return task;
+            }
+
+            // v8.9.14：非連續任務新排的日期／時刻落在固定活動裡 → 自動移到活動之後（拖曳、改日期、建立下一次迴圈都經過這裡）
+            _avoidFixed(task) {
+                const { today, nowMin } = this._nowSlot();
+                const shift = nonContinuousShift(this.tasks, task, task.date === today ? nowMin : -1);
+                if (!shift || !shift.to) return;
+                this.showNotification(`🔀「${task.title}」和固定活動重疊，${task.time} 改到 ${shift.to}`);
+                task.time = shift.to;
             }
 
             updateTask(id, updates) {
@@ -5232,7 +5309,9 @@ function reply(obj) {
                     const g = stripFixedLocked(task, updates);
                     if (g.blocked) this.showNotification(fixedLockMsg(task));
                     updates = g.updates;
+                    const before = `${task.date}|${task.time}|${task.estimatedTime}`;
                     Object.assign(task, updates);
+                    if (`${task.date}|${task.time}|${task.estimatedTime}` !== before) this._avoidFixed(task);
                     if (updates.completed && !task.completedAt) {
                         task.completedAt = new Date().toISOString();
                         task.completedDate = localDateStr();
@@ -7201,7 +7280,7 @@ function reply(obj) {
                     }
                     if (spec.dateMode === 'scheduled' && spec.date) {
                         u.date = spec.date;
-                        if (task.recurring && task.recurring.enabled) u.recurring = { ...task.recurring, anchorDate: spec.date };
+                        if (task.recurring && task.recurring.enabled) u.recurring = { ...task.recurring, anchorDate: rebaseAnchor(task, spec.date, task.recurring) };
                     } else if (spec.dateMode === 'unscheduled') { u.date = ''; u.time = null; }
                     else if (spec.dateMode === 'unlimited') { u.date = '9999-12-31'; u.time = null; }
                     const dateAfter = 'date' in u ? u.date : task.date;
@@ -7290,6 +7369,7 @@ function reply(obj) {
                 const hasSubs = subsOfTask.length > 0;
                 const prog = taskProgressSegments(task, subsOfTask);   // v8.9.9：子任務比 block 多 → 一格一個子任務
 
+                const makeup = this.makeupCountOf(task);   // v8.9.14
                 const active = getActiveVariant(task);
                 li.innerHTML = `
                         <div class="task-header">
@@ -7310,6 +7390,7 @@ function reply(obj) {
                                   ${task.completed || isRewardTask(task) ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
                                 </div>
                                 ${task.date && !isRewardTask(task) && task.date !== localDateStr(new Date()) ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
+                                ${makeup ? `<div class="task-meta-item makeup-count" title="再完成 ${makeup} 次（含這一次），下一次才會排到今天或未來">還要補${makeup}次</div>` : ''}
                                 ${task.time ? `<div class="task-meta-item"><span class="meta-emoji">🕐</span> ${task.time}</div>` : ''}
                                 ${task.actualTime ? `<div class="task-meta-item">✓ ${task.actualTime}分鐘</div>` : ''}
                                 ${task.paused ? '<div class="task-meta-item">⏸ 已暫停</div>' : ''}
@@ -7706,7 +7787,7 @@ function reply(obj) {
                 }
                 const lines = moves.map(m => `・${m.from} → ${m.to}　${m.task.title}${m.overdue ? '（逾期）' : ''}`);
                 const warn = unplaced.length ? `\n\n⚠️ 另有 ${unplaced.length} 項到 23:00 前排不下，保留原時間：\n${unplaced.map(t => `・${t.time}　${t.title}`).join('\n')}` : '';
-                if (!confirm(`要把 ${moves.length} 項重疊／逾期的任務移到空檔嗎？\n\n${lines.join('\n')}${warn}`)) return 0;
+                if (!confirm(`要把 ${moves.length} 項任務移到空檔嗎？\n\n${lines.join('\n')}${warn}`)) return 0;
                 moves.forEach(m => this.updateTask(m.task.id, { time: m.to }));
                 this.updateUI();
                 this.showNotification(`🔀 已重排 ${moves.length} 項任務${unplaced.length ? `（${unplaced.length} 項排不下）` : ''}`);
@@ -8860,7 +8941,7 @@ function reply(obj) {
                                 <span class="${free < 0 ? 'cv-neg' : 'cv-pos'}">${free < 0 ? '超出' : '扣掉待完成，還空'} <strong>${hm(Math.abs(free))}</strong></span>` : ''}
                             </div>
                             ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
-                            ${overlap.moves.length || overlap.unplaced.length ? `<button type="button" class="cv-reflow-btn" title="把重疊的任務、今天已過時段還沒做的任務移到當天剩下的空檔（會先列出變更讓你確認）">🔀 一鍵重排重疊／逾期任務（${overlap.moves.length + overlap.unplaced.length}）</button>` : ''}
+                            ${overlap.moves.length || overlap.unplaced.length ? `<button type="button" class="cv-reflow-btn" title="把重疊的任務、今天已過時段還沒做的任務、和固定活動重疊的非連續任務移到當天剩下的空檔（會先列出變更讓你確認）">🔀 一鍵重排（${overlap.moves.length + overlap.unplaced.length}）</button>` : ''}
                             <div class="cv-meals">${meals.map(b => `<span${b.end <= nowMin ? ' class="done"' : ''}>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button></div>
                         </div>
                     </div>`;
@@ -8868,6 +8949,18 @@ function reply(obj) {
                 box.querySelector('.cv-reflow-btn')?.addEventListener('click', () => this.reflowOverlaps(dayStr));
                 box.querySelectorAll('[data-meal], .cv-meal-btn').forEach(el => el.addEventListener('click', () => this.openMealModal()));
                 box.querySelectorAll('[data-clock-nav]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); this.shiftClockDate(Number(el.dataset.clockNav)); }));
+            }
+
+            // 「還要補 n 次」（v8.9.14）：群組只顯示在輪到的那一項（第一個未完成）
+            makeupCountOf(task) {
+                const today = localDateStr();
+                if (!task.groupId) return makeupCount(task, today);
+                if (task.completed || task.paused || getRecurMode(task) !== 'fixed') return 0;
+                const members = this.tasks
+                    .filter(t => t.groupId === task.groupId && !t.completed && !t.paused && !isSubtask(t)
+                        && t.recurring && t.recurring.enabled && t.date && t.date !== '9999-12-31')
+                    .sort((a, b) => (a.groupOrder ?? 999) - (b.groupOrder ?? 999));
+                return members[0] === task ? groupMakeupCount(members, today) : 0;
             }
 
             // --- 日曆視圖：月曆＋點選某天看任務；含「尚未建立、但依迴圈推算當天會建立」的預估任務 ---
@@ -11969,7 +12062,7 @@ function reply(obj) {
 
                 if ($('taskRecurring').checked) {
                     // 保留既有 recurring 的其他欄位（尤其 completedCount），只覆寫表單控制的三項
-                    // anchorDate＝「依原定排程」的基準日：表單儲存的日期即為新的排程基準（重新安排到今天、拖曳不會改它）
+                    // anchorDate＝「依原定排程」的基準日：表單改的日期即為新的排程基準（重新安排到今天、拖曳不會改它；例外見 rebaseAnchor）
                     const prevRec = this.currentEditingTask?.recurring || {};
                     taskData.recurring = {
                         ...prevRec,
@@ -11978,9 +12071,10 @@ function reply(obj) {
                         untilDate: $('recurringUntilDate').value || null,
                         repeatCount: parseInt($('recurringCount').value) || null,
                         mode: $('recurringMode').value === 'auto' ? 'auto' : 'fixed',
-                        anchorDate: (date && date !== '9999-12-31') ? date : null,
                         weekdays: (!$('taskGroup').checked && this.getPickedWeekdays().length) ? this.getPickedWeekdays() : null
                     };
+                    taskData.recurring.anchorDate = (date && date !== '9999-12-31')
+                        ? rebaseAnchor(this.currentEditingTask, date, taskData.recurring) : null;
                 }
 
                 if ($('taskGroup').checked) {
