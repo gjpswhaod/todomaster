@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.16 -任務管理工具</title>
+    <title>TodoMaster v8.10.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -134,7 +134,7 @@
         }
 
 
-        /* ===== 時鐘視圖／日曆視圖（v8.0.0）===== */
+        /* ===== 日視圖（時鐘）／月視圖（v8.0.0）===== */
         .special-view[hidden] { display: none; }
         .clock-view, .cal-view { max-width: 900px; margin: 0 auto; }
         /* v8.2.4：兩個鐘面＋摘要卡水平並排，摘要一行一項 */
@@ -221,19 +221,58 @@
         .cal-cell.today .cal-day { background: var(--accent-primary); color: #fff; border-radius: 10px; padding: 0 6px; }
         .cal-cell.selected { border-color: var(--accent-primary); }
         .cal-day { font-weight: 700; font-size: 0.85rem; align-self: flex-start; }
-        .cal-dots { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+        .cal-dots { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; }
         .cal-dots i, .cal-legend i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); display: inline-block; }
         .cal-dots i.est, .cal-legend i.est { background: transparent; border: 1.5px dashed var(--c); width: 6px; height: 6px; }
         .cal-dots i.done { opacity: 0.35; }
-        .cal-dots em { font-size: 0.65rem; color: var(--text-secondary); font-style: normal; }
         .cal-titles { display: flex; flex-direction: column; font-size: 0.7rem; line-height: 1.3; color: var(--text-secondary); }
         .cal-titles span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .cal-titles span.done { opacity: 0.5; }
         .cal-titles span.est { font-style: italic; opacity: 0.8; }
         .cal-mins { font-size: 0.65rem; color: var(--text-secondary); margin-top: auto; }
         .cal-legend { font-size: 0.75rem; color: var(--text-secondary); margin: 8px 0 12px; display: flex; align-items: center; gap: 4px; }
         .cal-detail-head { font-weight: 700; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 8px; }
         .cal-detail-head span { font-weight: 400; font-size: 0.85rem; color: var(--text-secondary); }
         .cal-est-tag { font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; }
+        /* ===== 週視圖（v8.10.0）：七欄 × 0–24 時，一小時高 --wh；變暗程度和日視圖的扇形相同（.clock-*） ===== */
+        .week-view { --wh: 40px; }
+        .week-row { display: grid; grid-template-columns: 34px repeat(7, minmax(0, 1fr)); gap: 0 3px; }
+        .week-heads { position: sticky; top: -24px; z-index: 5; background: var(--bg-primary); padding: 4px 0; }   /* -24px＝抵銷 .task-area 上內距，貼齊捲動區頂端 */
+        .week-hd { text-align: center; font-size: 0.8rem; color: var(--text-secondary); min-width: 0; }
+        .week-hd strong { display: block; font-size: 0.95rem; color: var(--text-primary); }
+        .week-hd.today strong { color: #fff; background: var(--accent-primary); border-radius: 10px; }
+        .week-allday { display: block; width: 100%; border: none; border-left: 3px solid var(--c); border-radius: 3px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 0.68rem; text-align: left; padding: 1px 3px; margin-top: 2px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .week-allday.done { opacity: 0.45; }
+        .week-hours, .week-col { position: relative; height: calc(var(--wh) * 24); }
+        .week-hours span { position: absolute; right: 4px; transform: translateY(-50%); font-size: 0.7rem; color: var(--text-secondary); }
+        .week-hours span:first-child { transform: none; }
+        .week-hours span:last-child { transform: translateY(-100%); }
+        .week-col { background: repeating-linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 0 1px, transparent 1px var(--wh)), var(--bg-tertiary); border-radius: 6px; overflow: hidden; }
+        .week-col.today { box-shadow: 0 0 0 2px var(--accent-primary); }
+        .week-past, .week-sleep { position: absolute; left: 0; right: 0; }
+        .week-past { background: #000; opacity: 0.35; }
+        .week-sleep { background: #0d0f12; opacity: 0.85; }
+        .week-now { position: absolute; left: 0; right: 0; height: 2px; background: #ff6b6b; z-index: 3; pointer-events: none; }
+        .week-blk { position: absolute; z-index: 1; display: flex; align-items: flex-start; min-height: 6px; border: none; padding: 0; background: none; color: #fff; font: inherit; font-size: 0.72rem; line-height: 1.25; text-align: left; cursor: pointer; overflow: hidden; border-radius: 3px; }
+        .week-blk::before { content: ''; position: absolute; inset: 0; border-radius: 3px; background: var(--c); opacity: var(--o); }
+        .week-blk:hover::before { opacity: 1; }
+        .week-blk:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+        .week-blk > span { position: relative; display: block; padding: 1px 3px; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); }
+        .week-blk { --o: 0.92; }
+        .week-blk.done { --o: 0.3; }
+        .week-blk.fixed { --o: 0.45; }
+        .week-blk.meal { --o: 0.4; }
+        .week-blk.fixed.done, .week-blk.meal.done { --o: 0.2; }
+        .week-blk.done > span { opacity: 0.55; }
+        .week-blk.est { --o: 0.12; border: 1.5px dashed var(--c); }
+        @media (max-width: 768px) {
+            .week-row { grid-template-columns: 20px repeat(7, minmax(0, 1fr)); gap: 0 2px; }
+            .week-hours span { right: 2px; font-size: 0.62rem; }
+            .week-hd strong { font-size: 0.72rem; }
+            .week-blk { font-size: 0.6rem; line-height: 1.2; }
+            .week-blk > span { padding: 0 1px; }
+            .week-allday { font-size: 0.58rem; padding: 1px; border-left-width: 2px; }
+        }
         @media (max-width: 768px) {
             .clock-view { flex-direction: column; gap: 10px; }
             .clock-faces { flex-wrap: nowrap; gap: 8px; }
@@ -1109,7 +1148,7 @@
             font-size: 1.1rem;
         }
 
-        /* 頂部：時鐘／日曆視圖切換 tab ＋ 現在執行中（v8.0.2，取代原本四張統計卡） */
+        /* 頂部：日／週／月視圖切換 tab ＋ 現在執行中（v8.0.2，取代原本四張統計卡） */
         .view-bar {
             display: flex;
             align-items: flex-start;
@@ -1475,7 +1514,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.16';
+        const APP_VERSION = 'v8.10.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2430,8 +2469,9 @@ function reply(obj) {
                 <div class="sleep-banner" id="sleepBanner" hidden></div>
                 <div class="view-bar" id="viewBar">
                     <div class="view-tabs" role="tablist" aria-label="切換視圖">
-                        <button type="button" class="view-tab" data-view="clock" role="tab" aria-selected="false" title="首頁：時鐘＋任務卡片">🕐 時鐘視圖</button>
-                        <button type="button" class="view-tab" data-view="calendar" role="tab" aria-selected="false" title="再點一次回到首頁">📅 日曆視圖</button>
+                        <button type="button" class="view-tab" data-view="clock" role="tab" aria-selected="false" title="首頁：時鐘＋任務卡片">日</button>
+                        <button type="button" class="view-tab" data-view="week" role="tab" aria-selected="false" title="週一到週日的 0–24 時安排；再點一次回到首頁">週</button>
+                        <button type="button" class="view-tab" data-view="calendar" role="tab" aria-selected="false" title="月曆；再點一次回到首頁">月</button>
                     </div>
                     <div class="running-box">
                         <div class="running-label">▶ 現在執行中：</div>
@@ -3783,6 +3823,29 @@ function reply(obj) {
             if (date) out.push(...mealBlocksAround(out.filter(b => b.end > b.start), meals));
             if (forClock) for (const b of out) if (b.kind === 'fixed') b.end = b.fullEnd;
             return out.sort((a, b) => a.start - b.start);
+        }
+        // 週視圖（v8.10.0）：時間重疊的方塊左右並排。同一串互相重疊的共用欄數；回傳 [{ ...item, lane, lanes }]
+        function splitColumns(items) {
+            const out = [];
+            let group = [], ends = [], groupEnd = -1;
+            const flush = () => { group.forEach(x => { x.lanes = ends.length; }); out.push(...group); group = []; ends = []; };
+            [...items].sort((a, b) => a.start - b.start || b.end - a.end).forEach(it => {
+                if (it.start >= groupEnd) flush();
+                let lane = ends.findIndex(e => e <= it.start);
+                if (lane === -1) lane = ends.length;
+                ends[lane] = it.end;
+                groupEnd = group.length ? Math.max(groupEnd, it.end) : it.end;
+                group.push({ ...it, lane });
+            });
+            flush();
+            return out;
+        }
+        // 月視圖格子裡的文字（v8.10.0）：只列 30 分鐘以上的任務，最多 max 個，時間長的優先（同長度維持原順序）
+        function monthCellTitles(items, max = 3) {
+            return items.map(x => ({ ...x, min: getTaskPlannedMinutes(x.t) }))
+                .filter(x => x.min >= 30)
+                .sort((a, b) => b.min - a.min)
+                .slice(0, max);
         }
         // 固定行程實際佔用到幾分（v8.9.16）：未完成＝結束時刻；提早完成＝勾選的時刻；開始前就完成（或不知道何時完成）＝開始時刻（不佔時間）
         function fixedBusyEnd(task, start, end) {
@@ -5205,9 +5268,10 @@ function reply(obj) {
                     setInterval(() => this._placeNowLine(), 60000);
                     setInterval(() => this._autoCompressQuiet(), 3600000);
                     document.addEventListener('visibilitychange', () => { if (!document.hidden) this._autoCompressQuiet(); });
-                    // 時鐘視圖：每 30 秒更新指針與剩餘時間（只在顯示時鐘視圖且沒開視窗時）
+                    // 時鐘視圖：每 30 秒更新指針與剩餘時間（只在顯示時鐘／週視圖且沒開視窗時）
                     setInterval(() => {
                         if (this.currentFilter === 'all' && !document.hidden && !document.querySelector('.modal.active, .cv-ghost')) this.renderClockView($('homeClock'));
+                        else if (this.currentFilter === 'week' && !document.hidden && !document.querySelector('.modal.active')) this.renderWeekView($('specialView'));   // v8.10.0
                     }, 30000);
                     this._consumeSetupHash();
                     // 睡眠鎖定（v8.2.3）：開 App、每 30 秒、回到前景時檢查
@@ -7990,7 +8054,7 @@ function reply(obj) {
                 if (!li.classList.contains('subtask')) requestAnimationFrame(() => fitTaskInfo(li));
             }
 
-            // 頂部 tab（v8.0.3）：時鐘＝首頁（鐘面＋任務卡片）；日曆＝日曆視圖，再點一次回到首頁
+            // 頂部 tab（v8.0.3）：日＝首頁（鐘面＋任務卡片）；週＝週視圖、月＝月曆（v8.10.0 改名），再點一次回到首頁
             selectViewTab(view) {
                 if (view === 'clock' || this.currentFilter === view) {
                     const allBtn = document.querySelector('.filter-item[data-filter="all"]');
@@ -8880,7 +8944,7 @@ function reply(obj) {
                 const box = $('specialView');
                 const taskList = $('taskList');
                 const emptyState = $('emptyState');
-                const special = view === 'calendar';
+                const special = view === 'calendar' || view === 'week';
                 if (box) box.hidden = !special;
                 if (!special) { taskList.style.display = ''; return false; }
                 taskList.style.display = 'none';
@@ -8888,13 +8952,14 @@ function reply(obj) {
                 emptyState.style.display = 'none';
                 const pauseBar = $('groupPauseBar');
                 if (pauseBar) pauseBar.hidden = true;
-                this.renderCalendarView(box);
+                if (view === 'week') this.renderWeekView(box);
+                else this.renderCalendarView(box);
                 return true;
             }
 
-            // 某天的實際任務（不含子任務、暫存、不限期）；遵守「隱藏已完成」
+            // 某天的實際任務（不含子任務、暫存、不限期）；遵守「隱藏已完成」；v8.10.0：固定行程（日曆、課表）完成也照樣列出，和日視圖的扇形一致
             _tasksOnDate(dateStr) {
-                return this.tasks.filter(t => !isSubtask(t) && !t.compressed && t.date === dateStr && (this.showCompleted || !t.completed));
+                return this.tasks.filter(t => !isSubtask(t) && !t.compressed && t.date === dateStr && (this.showCompleted || !t.completed || isFixedTask(t)));
             }
 
             _taskColor(task) {
@@ -8916,21 +8981,12 @@ function reply(obj) {
                 this.clockDate = d === today ? null : d;
                 this.renderClockView($('homeClock'));
             }
-            renderClockView(box) {
-                const now = new Date();
-                const realToday = localDateStr(now);
-                const dayStr = this.clockDate || realToday;
-                const isToday = dayStr === realToday;
-                // 別天：未來＝都還沒過（沒有灰色遮罩與指針）；過去＝整天都過了
-                const nowMin = isToday ? now.getHours() * 60 + now.getMinutes() : (dayStr > realToday ? -1 : 24 * 60);
+            // 某天要畫的時段（日視圖扇形、週視圖方塊共用，v8.10.0）：
+            // busy＝不可排時段（睡眠、日曆活動、課表、用餐盥洗；v8.8.4），timed＝能改時間的任務（含預估）；都依開始時刻排序
+            _dayBlocks(dayStr, est) {
                 const all = this.tasks.filter(t => !isSubtask(t) && t.date === dayStr);
-                const shown = all.filter(t => this.showCompleted || !t.completed);
-                // 預估任務（和月曆一樣：迴圈尚未建立的未來各次），只有今天以後才有，畫成虛線框
-                const est = dayStr >= realToday ? (this.projectRecurrences(dayStr, dayStr).get(dayStr) || []) : [];
-                // v8.8.4：不可排時段（睡眠、日曆活動、課表）畫成整塊扇形；能拖動改時間的任務才進分道畫成環形
                 const busy = busyBlocksOn(all, dayStr, undefined, true);
-                const fixed = busy.filter(b => b.kind === 'fixed');
-                const timed = [...shown.map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true, n: p.n }))]
+                const timed = [...all.filter(t => this.showCompleted || !t.completed).map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true, n: p.n }))]
                     .filter(x => timeToMinutes(x.t.time) !== null && !isFixedTask(x.t))
                     .map(({ t, est: e, n }) => {
                         const start = timeToMinutes(t.time);
@@ -8938,6 +8994,19 @@ function reply(obj) {
                         return { t, est: e, n, start, end: Math.min(24 * 60, start + Math.max(dur, 5)), dur };
                     })
                     .sort((a, b) => a.start - b.start || b.end - a.end);
+                return { all, busy, timed };
+            }
+            renderClockView(box) {
+                const now = new Date();
+                const realToday = localDateStr(now);
+                const dayStr = this.clockDate || realToday;
+                const isToday = dayStr === realToday;
+                // 別天：未來＝都還沒過（沒有灰色遮罩與指針）；過去＝整天都過了
+                const nowMin = isToday ? now.getHours() * 60 + now.getMinutes() : (dayStr > realToday ? -1 : 24 * 60);
+                // 預估任務（和月曆一樣：迴圈尚未建立的未來各次），只有今天以後才有，畫成虛線框
+                const est = dayStr >= realToday ? (this.projectRecurrences(dayStr, dayStr).get(dayStr) || []) : [];
+                const { all, busy, timed } = this._dayBlocks(dayStr, est);
+                const fixed = busy.filter(b => b.kind === 'fixed');
 
                 // 重疊的任務分到內圈（貪婪分道）
                 const laneEnds = [];
@@ -9073,7 +9142,57 @@ function reply(obj) {
                 return members[0] === task ? groupMakeupCount(members, today) : 0;
             }
 
-            // --- 日曆視圖：月曆＋點選某天看任務；含「尚未建立、但依迴圈推算當天會建立」的預估任務 ---
+            // --- 週視圖（v8.10.0）：週一到週日七欄，直向 0–24 時；時段、顏色、變暗規則都和日視圖的扇形相同 ---
+            // this.weekStart＝顯示中那週的週一；null＝本週（不存檔，重開 App 回到本週）
+            shiftWeek(delta) {
+                const cur = weekStartOf(localDateStr());
+                const w = delta === 0 ? cur : addDaysToDate(this.weekStart || cur, delta * 7);
+                this.weekStart = w === cur ? null : w;
+                this.renderWeekView($('specialView'));
+            }
+            renderWeekView(box) {
+                const now = new Date();
+                const today = localDateStr(now);
+                const start = this.weekStart || weekStartOf(today);
+                const days = Array.from({ length: 7 }, (_, i) => addDaysToDate(start, i));
+                const end = days[6];
+                const proj = end >= today ? this.projectRecurrences(start < today ? today : start, end) : new Map();
+                const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+                const pos = (a, b) => `top:calc(var(--wh) * ${(a / 60).toFixed(4)});height:calc(var(--wh) * ${((b - a) / 60).toFixed(4)})`;
+                const lifeColor = this._taskColor({ category: 'life' });
+                let heads = '', cols = '';
+                days.forEach(d => {
+                    const nowMin = d === today ? now.getHours() * 60 + now.getMinutes() : (d > today ? -1 : 24 * 60);
+                    const { all, busy, timed } = this._dayBlocks(d, proj.get(d) || []);
+                    const items = busy.filter(b => b.kind !== 'sleep').map(b => {
+                        const label = busyBlockLabel(b);
+                        if (b.kind === 'meal') return { start: b.start, end: b.end, cls: `meal${b.end <= nowMin ? ' done' : ''}`, color: lifeColor, attr: `data-meal="${b.meal}"`, name: MEAL_META[b.meal].name, tip: `${label}：不可排任務（點一下調整）` };
+                        return { start: b.start, end: b.end, cls: `fixed${b.task.completed ? ' done' : ''}`, color: this._clockColor(b.task), attr: `data-id="${escapeHtml(b.task.id)}"`,
+                            name: b.task.course ? b.task.course.name : b.task.title, tip: `${label}${b.task.completed ? '（已完成）' : ''}` };
+                    });
+                    timed.forEach(s => items.push({ start: s.start, end: s.end, cls: s.est ? 'est' : (s.t.completed ? 'done' : ''), color: this._clockColor(s.t), attr: `data-id="${escapeHtml(s.t.id)}"`, name: s.t.title,
+                        tip: `${s.est ? `🔮 預估·第${s.n}次 ` : ''}${s.t.time}${s.dur ? `–${minutesToTime(s.end)}` : ''} ${s.t.title}${s.t.completed && !s.est ? '（已完成）' : ''}` }));
+                    const blocks = splitColumns(items).map(x => `<button type="button" class="week-blk ${x.cls}" ${x.attr} style="--c:${x.color};${pos(x.start, x.end)};left:${(x.lane / x.lanes * 100).toFixed(2)}%;width:${(100 / x.lanes).toFixed(2)}%" title="${escapeHtml(x.tip)}" aria-label="${escapeHtml(x.tip)}">${x.end - x.start >= 20 ? `<span>${escapeHtml(x.name)}</span>` : ''}</button>`).join('');
+                    heads += `<div class="week-hd${d === today ? ' today' : ''}">${WEEKDAY_LABELS[dayOfWeek(d)]}<strong>${md(d)}</strong>${all.filter(isAllDayEvent).map(t => `<button type="button" class="week-allday${t.completed ? ' done' : ''}" style="--c:${this._clockColor(t)}" data-id="${escapeHtml(t.id)}" title="${escapeHtml(`整天：${t.title}`)}">${escapeHtml(t.title)}</button>`).join('')}</div>`;
+                    cols += `<div class="week-col${d === today ? ' today' : ''}" data-date="${d}">${nowMin > 0 ? `<div class="week-past" style="${pos(0, nowMin)}"></div>` : ''}${busy.filter(b => b.kind === 'sleep').map(b => `<div class="week-sleep" style="${pos(b.start, b.end)}" title="${escapeHtml(busyBlockLabel(b))}"></div>`).join('')}${blocks}${d === today ? `<div class="week-now" style="top:calc(var(--wh) * ${(nowMin / 60).toFixed(4)})"></div>` : ''}</div>`;
+                });
+                box.innerHTML = `
+                    <div class="week-view">
+                        <div class="cal-head">
+                            <button type="button" class="btn btn-secondary btn-small" data-week="-1" title="上一週（←）" aria-label="上一週">‹</button>
+                            <div class="cal-month">${start.slice(0, 4)} 年 ${md(start)}–${md(end)}</div>
+                            <button type="button" class="btn btn-secondary btn-small" data-week="1" title="下一週（→）" aria-label="下一週">›</button>
+                            <button type="button" class="btn btn-secondary btn-small" data-week="0">本週</button>
+                        </div>
+                        <div class="week-row week-heads"><div></div>${heads}</div>
+                        <div class="week-row"><div class="week-hours">${Array.from({ length: 13 }, (_, i) => `<span style="top:calc(var(--wh) * ${i * 2})">${i * 2}</span>`).join('')}</div>${cols}</div>
+                    </div>`;
+                box.querySelectorAll('[data-week]').forEach(b => b.addEventListener('click', () => this.shiftWeek(Number(b.dataset.week))));
+                box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => this.openEditModal(el.dataset.id)));
+                box.querySelectorAll('[data-meal]').forEach(el => el.addEventListener('click', () => this.openMealModal()));
+            }
+
+            // --- 月視圖（原「日曆視圖」）：月曆＋點選某天看任務；含「尚未建立、但依迴圈推算當天會建立」的預估任務 ---
             // 回傳 Map(date → [{ task, n, date }])，n＝第幾次
             projectRecurrences(fromDate, toDate) {
                 const out = new Map();
@@ -9150,12 +9269,13 @@ function reply(obj) {
                     const real = this._tasksOnDate(d);
                     const est = proj.get(d) || [];
                     const inMonth = d.slice(0, 7) === this.calendarMonth;
-                    const items = [...real.map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true }))];
+                    const items = [...real.map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true }))]
+                        .sort((a, b) => (timeToMinutes(a.t.time) ?? -1) - (timeToMinutes(b.t.time) ?? -1));
                     const mins = real.filter(t => !t.completed).reduce((s, t) => s + getTaskPlannedMinutes(t), 0) + est.reduce((s, p) => s + getTaskPlannedMinutes(p.task), 0);
                     grid += `<button type="button" class="cal-cell${inMonth ? '' : ' other'}${d === todayStr ? ' today' : ''}${d === this.calendarSelected ? ' selected' : ''}" data-date="${d}">
                         <span class="cal-day">${Number(d.slice(8))}</span>
-                        <span class="cal-dots">${items.slice(0, 6).map(x => `<i class="${x.est ? 'est' : ''}${x.t.completed && !x.est ? ' done' : ''}" style="--c:${this._taskColor(x.t)}"></i>`).join('')}${items.length > 6 ? `<em>+${items.length - 6}</em>` : ''}</span>
-                        <span class="cal-titles">${items.slice(0, 2).map(x => `<span class="${x.est ? 'est' : ''}">${escapeHtml(x.t.title)}</span>`).join('')}</span>
+                        <span class="cal-dots">${items.map(x => `<i class="${x.est ? 'est' : ''}${x.t.completed && !x.est ? ' done' : ''}" style="--c:${this._clockColor(x.t)}"></i>`).join('')}</span>
+                        <span class="cal-titles">${monthCellTitles(items).map(x => `<span class="${x.est ? 'est' : x.t.completed ? 'done' : ''}">${escapeHtml(x.t.title)}</span>`).join('')}</span>
                         ${mins ? `<span class="cal-mins">${formatDuration(mins)}</span>` : ''}
                     </button>`;
                 }
@@ -9171,7 +9291,7 @@ function reply(obj) {
                 const [sy, sm, sd] = sel.split('-').map(Number);
                 const selLabel = `${sm}月${sd}日（週${WEEKDAY_LABELS[new Date(sy, sm - 1, sd).getDay()]}）`;
                 const row = (t, est, n) => `<li class="cv-row${t.completed && !est ? ' done' : ''}${est ? ' est' : ''}" data-id="${escapeHtml(t.id)}" data-time="${escapeHtml(t.time || '')}" data-dur="${getTaskPlannedMinutes(t)}">
-                        ${this._viewHandle(t, est)}<span class="cv-dot" style="background:${this._taskColor(t)}"></span>
+                        ${this._viewHandle(t, est)}<span class="cv-dot" style="background:${this._clockColor(t)}"></span>
                         <span class="cv-time">${t.time || '—'}</span>
                         <span class="cv-title">${t.completed && !est ? '✓ ' : ''}${escapeHtml(t.title)}${est ? ` <span class="cal-est-tag">🔮 預估·第${n}次</span>` : ''}${t.gcal ? ' <span class="cal-est-tag">📅 Google</span>' : ''}</span>
                         <span class="cv-dur">${getTaskPlannedMinutes(t) ? formatDuration(getTaskPlannedMinutes(t)) : ''}</span></li>`;
@@ -9698,6 +9818,14 @@ function reply(obj) {
                 // 頂部時鐘／日曆視圖 tab（v8.0.2）
                 document.querySelectorAll('.view-tab').forEach(btn => {
                     btn.addEventListener('click', () => this.selectViewTab(btn.dataset.view));
+                });
+
+                // 週視圖：鍵盤 ← → 換週（v8.10.0）；打字中或開著視窗時不動作
+                document.addEventListener('keydown', e => {
+                    if (this.currentFilter !== 'week' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+                    if (e.target.closest('input, textarea, select, [contenteditable]') || document.querySelector('.modal.active')) return;
+                    e.preventDefault();
+                    this.shiftWeek(e.key === 'ArrowLeft' ? -1 : 1);
                 });
 
                 // 統一 dragover 監聽器（只綁定一次，委派處理所有視圖的拖曳重定位）
