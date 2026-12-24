@@ -62,7 +62,7 @@ test('每週一：延後到週三 → 還要補 1 次（拖曳或在表單改日
 test('基準日：改到勾選的星期或改週期 → 新日期；沒改日期 → 不變', () => {
     const t = R('2026-12-21', {}, { date: '2026-12-23' });
     assert.equal(lib.rebaseAnchor(t, '2026-12-23', t.recurring), '2026-12-21');
-    assert.equal(lib.rebaseAnchor(t, '2026-12-24', t.recurring), '2026-12-24');
+    assert.equal(lib.rebaseAnchor(t, '2026-12-24', t.recurring, '2026-12-21'), '2026-12-24');
     assert.equal(lib.rebaseAnchor(t, '2026-12-23', { ...t.recurring, interval: 3 }), '2026-12-23');
     assert.equal(lib.rebaseAnchor(null, '2026-12-23', { interval: 1 }), '2026-12-23');
 });

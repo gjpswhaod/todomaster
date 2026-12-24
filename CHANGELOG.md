@@ -5,6 +5,7 @@
 
 | 版本 | 日期 | 摘要 |
 |---|---|---|
+| v8.9.14 | 12-23 | 🔁 落後的迴圈任務顯示「還要補n次」（`makeupCount()`）；非連續任務自動避開固定活動（`nonContinuousShift()`）；「一鍵重排（N）」文字簡化；延到非勾選星期保留基準日（`rebaseAnchor()`）；測試 221 個 |
 | v8.9.13 | 12-22 | 📝 Obsidian 摘要改放雲端硬碟 `Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md`（設定說明與 Apps Script 範本 `FOLDER_PATH`）；測試 213 個 |
 | v8.9.12 | 12-22 | ☁️ GitHub 回 5xx 時顯示「⏳ GitHub 暫時出錯，稍後自動重試」並自動延後重送（30 秒～10 分鐘），`serverSyncError()`、`syncRetryDelay()`、`CloudSync._scheduleRetry()`；測試 213 個 |
 | v8.9.11 | 12-22 | 🍽️ 時鐘上的用餐、盥洗扇形時間過了自動變暗（`.clock-meal.done`），摘要卡用餐時刻變淡加刪除線；前幾天全暗、未來不變暗；測試 208 個 |

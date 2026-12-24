@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.14 -任務管理工具</title>
+    <title>TodoMaster v8.9.15 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -183,6 +183,7 @@
         .cv-meals span.done { opacity: 0.45; text-decoration: line-through; }
         #mealSaveBtn:disabled { opacity: 0.45; cursor: not-allowed; }
         .cv-meals { margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+        .cv-meals .cv-allday { cursor: pointer; overflow-wrap: anywhere; }
         .cv-meals button { background: none; border: 1px solid var(--border-color, #444); color: var(--text-secondary); border-radius: 6px; padding: 1px 8px; font-size: 0.8rem; cursor: pointer; }
         .cv-reflow-btn { margin-top: 8px; width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid #ff9d3d; background: rgba(255, 157, 61, 0.12); color: #ff9d3d; font-size: 0.85rem; cursor: pointer; }
         .cv-reflow-btn:hover { background: rgba(255, 157, 61, 0.25); }
@@ -1474,7 +1475,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.14';
+        const APP_VERSION = 'v8.9.15';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1500,15 +1501,23 @@
         function isRewardTask(task) {
             return !!(task && task.groupId === REWARD_GROUP_ID && !task.parentId);
         }
+        // 整天的日曆活動（沒有時刻）：不顯示任務卡片，只列在時鐘右邊摘要卡（v8.9.15）
+        function isAllDayEvent(task) {
+            return !!(task && task.gcal && timeToMinutes(task.time) === null);
+        }
         // 會觸發獎勵的 block 任務：30 分鐘／多 blocks；10 分鐘內、非連續與獎勵任務本身不算
         // v8.8.6：固定行程（日曆活動、課表）不算 block、不給獎勵
         function countsAsBlock(task) {
             return !!task && !isRewardTask(task) && !isFixedTask(task) && (task.estimatedTime === '30min' || task.estimatedTime === '30plus');
         }
-        // 10 分鐘任務（v8.2.0）：湊滿 MINI_PER_REWARD 個給一次小獎勵（v8.2.5 起 3 → 4 個），不算進大獎勵進度；日曆活動、獎勵任務不算
+        // 10 分鐘任務（v8.2.0）：每個完成時都要填產出，湊滿 MINI_PER_REWARD 個直接給一次大獎勵（v8.9.15，原本是小獎勵），不算進 block 的大獎勵進度；日曆活動、獎勵任務不算
         const MINI_PER_REWARD = 4;
         function countsAsMini(task) {
             return !!task && !isRewardTask(task) && !isFixedTask(task) && task.estimatedTime === '10min';
+        }
+        // 完成時必填產出的任務：block 任務與 10 分鐘任務（v8.9.15）
+        function needsOutput(task) {
+            return countsAsBlock(task) || countsAsMini(task);
         }
         // 這個任務目前「完成了幾段」：多 blocks＝已完成段數（整個勾完＝全部），其餘＝勾完算 1。與 task.rewardUnits（已領過幾段）比較，取消再勾不會重複給
         function rewardUnitsDone(task) {
@@ -1565,8 +1574,7 @@
             return {
                 progress: blocks % REWARD_BIG_EVERY, total: base.total + sum('blocks'), day: today, dayCount,
                 bank: [...Array(n5).fill(REWARD_SMALL_MIN), ...Array(n10).fill(REWARD_BIG_MIN)],
-                mini: pending ? log.slice(-pending).map(({ id, title }) => ({ id, title })) : [],
-                recentMini: log.slice(-MINI_PER_REWARD).map(({ id, title }) => ({ id, title }))
+                mini: pending ? log.slice(-pending).map(({ id, title }) => ({ id, title })) : []
             };
         }
         function rewardBankTotal(s) {
@@ -1613,7 +1621,7 @@
             return localDateStr(dt);
         }
         // 各裝置分開記錄（catalog.sleep['d_<裝置id>']，只有該裝置會寫，同 v8.2.1 獎勵）→ 多台同時用不互蓋：
-        //   outputs：[{ at, day, task, text }] block 產出（task＝彙整第一欄；10 分鐘×4 合併成一格）
+        //   outputs：[{ at, day, task, text }] block／10 分鐘任務的產出（task＝彙整第一欄；v8.9.15 前 10 分鐘×4 合併成一格）
         //   unlocks：[{ at, until, day, reason }] 緊急解鎖
         //   edits：[{ ref, day, text, at }] 事後編輯產出（v8.6.0）。ref＝'<裝置key>:<產出 at>'，可以改別台裝置的產出，
         //          所以編輯記在自己這台；所有裝置裡同一個 ref 以 at 最新的為準，text 空白＝刪除
@@ -4058,14 +4066,15 @@ function reply(obj) {
             return n;
         }
         // 改日期後的排程基準日：一般＝新日期；沒改日期與週期，或「只在某些星期」的任務被延到不是該星期的日子
-        // （例：每週一 → 延到週三）→ 沿用原基準日，才知道落後幾次（v8.9.14）
-        function rebaseAnchor(task, date, rec) {
+        // （例：每週一 → 延到週三）→ 沿用原基準日，才知道落後幾次（v8.9.14）。
+        // v8.9.15：原排程日已經過了（落後中）→ 改日期算延後，一律沿用原基準日，當天卡片才會顯示「還要補 n 次」；要改排程就改週期或星期
+        function rebaseAnchor(task, date, rec, today = localDateStr()) {
             const old = task && task.recurring && task.recurring.enabled && !task.groupId
                 ? (task.recurring.anchorDate || (task.date !== '9999-12-31' && task.date) || null) : null;
             const days = recurWeekdays(rec);
             const sameRule = old && (parseInt(rec.interval) || 1) === (parseInt(task.recurring.interval) || 1)
                 && days.join() === recurWeekdays(task.recurring).join();
-            return sameRule && (date === task.date || (days.length && !days.includes(dayOfWeek(date)))) ? old : date;
+            return sameRule && (date === task.date || old < today || (days.length && !days.includes(dayOfWeek(date)))) ? old : date;
         }
 
         function nextRecurringId(task) {
@@ -5310,6 +5319,11 @@ function reply(obj) {
                     if (g.blocked) this.showNotification(fixedLockMsg(task));
                     updates = g.updates;
                     const before = `${task.date}|${task.time}|${task.estimatedTime}`;
+                    // v8.9.15：舊的迴圈任務沒有排程基準日 → 延後前先記下原日期，延到今天後才算得出「還要補 n 次」
+                    const rec = task.recurring;
+                    if (rec && rec.enabled && !rec.anchorDate && !task.groupId && !task.paused && !('recurring' in updates)
+                        && updates.date && updates.date !== task.date && updates.date !== '9999-12-31'
+                        && task.date && task.date !== '9999-12-31') task.recurring = { ...rec, anchorDate: task.date };
                     Object.assign(task, updates);
                     if (`${task.date}|${task.time}|${task.estimatedTime}` !== before) this._avoidFixed(task);
                     if (updates.completed && !task.completedAt) {
@@ -5478,7 +5492,7 @@ function reply(obj) {
                 $('blockTimeInput').value = '';
                 $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${estimate}分)`;
                 const subParent = this.getTaskById(sub.parentId);
-                const needOut = countsAsBlock(sub) && !isFixedTask(subParent);
+                const needOut = needsOutput(sub) && !isFixedTask(subParent);
                 this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, subParent && subParent.nextStepNotes);
                 const finish = minutes => {
                     const out = this._takeOutput('blockOutput', 'blockOutputHint', needOut);
@@ -5659,7 +5673,7 @@ function reply(obj) {
                 return { minutes, big };
             }
 
-            // 10 分鐘任務（v8.2.0）：每完成一個記 1 個；湊滿 4 個（v8.2.5）跳一次小獎勵（產出必填，列出是哪幾個任務），不推進大獎勵
+            // 10 分鐘任務（v8.2.0）：每完成一個記 1 個；湊滿 4 個（v8.2.5）直接跳大獎勵，不再問產出（v8.9.15：產出改在每個任務完成時必填），不推進 block 的大獎勵進度
             grantMiniReward(task) {
                 if (!task || !task.completed || (task.rewardUnits || 0) >= 1) return null;
                 task.rewardUnits = 1;
@@ -5669,12 +5683,11 @@ function reply(obj) {
                 this._saveRewardDev(dev);
                 const st = this.rewardState();
                 if (st.mini.length) {
-                    this.showNotification(`⏱️ 10 分鐘任務 ${st.mini.length}/${MINI_PER_REWARD}，再 ${MINI_PER_REWARD - st.mini.length} 個就有小獎勵`);
+                    this.showNotification(`⏱️ 10 分鐘任務 ${st.mini.length}/${MINI_PER_REWARD}，再 ${MINI_PER_REWARD - st.mini.length} 個就有大獎勵`);
                     return { mini: st.mini.length };
                 }
-                const trio = st.recentMini;
-                this.openRewardModal({ mode: 'earn', minutes: REWARD_SMALL_MIN, big: false, taskId: task.id, needOutput: true, mini: trio });
-                return { minutes: REWARD_SMALL_MIN, big: false, mini: MINI_PER_REWARD, trio };
+                this.openRewardModal({ mode: 'earn', minutes: REWARD_BIG_MIN, big: true, taskId: task.id, mini: true });
+                return { minutes: REWARD_BIG_MIN, big: true, mini: MINI_PER_REWARD };
             }
 
             // 必填的產出欄位：空白時提示並回傳 null；選填時回傳去頭尾空白的文字
@@ -5695,7 +5708,7 @@ function reply(obj) {
             _setupOutputField(textareaId, labelId, hintId, required, prevNotes) {
                 const el = $(textareaId);
                 el.value = '';
-                el.placeholder = prevNotes ? `上次：${String(prevNotes).split('\n').pop().slice(0, 60)}` : '這個 block 產出了什麼？下一步要做什麼？';
+                el.placeholder = prevNotes ? `上次：${String(prevNotes).split('\n').pop().slice(0, 60)}` : '這段時間產出了什麼？下一步要做什麼？';
                 $(labelId).textContent = required ? '本次產出和下一步建議 *（必填，填完才能領獎勵）' : '本次產出和下一步建議（選填）';
                 $(hintId).hidden = true;
             }
@@ -5706,7 +5719,7 @@ function reply(obj) {
                 const bank = rewardBankTotal(st);
                 const pct = Math.min(100, Math.round(bank / REWARD_BANK_MAX * 100));
                 const left = REWARD_BIG_EVERY - st.progress;
-                const miniHtml = `<div class="rb-item" title="10 分鐘任務湊滿 ${MINI_PER_REWARD} 個給一次小獎勵（不算大獎勵）"><span class="rb-label">⏱️ 10分鐘</span><span>${(st.mini || []).length}/${MINI_PER_REWARD}</span></div>`;
+                const miniHtml = `<div class="rb-item" title="10 分鐘任務湊滿 ${MINI_PER_REWARD} 個直接給一次大獎勵（${REWARD_BIG_MIN} 分鐘，不算進 block 的大獎勵進度）"><span class="rb-label">⏱️ 10分鐘</span><span>${(st.mini || []).length}/${MINI_PER_REWARD}</span></div>`;
                 return miniHtml + `<div class="rb-item"><span class="rb-label">🏆 大獎勵</span><span class="rb-steps">${steps}</span><span>${st.progress}/${REWARD_BIG_EVERY}</span><span class="rb-label">（再 ${left} 個 block）</span></div>
                     <div class="rb-item"><span class="rb-label">💾 存摺</span><span class="rb-meter${bank >= REWARD_BANK_MAX ? ' full' : ''}"><span style="width:${pct}%"></span></span><span>${bank}/${REWARD_BANK_MAX} 分</span></div>`;
             }
@@ -5728,7 +5741,7 @@ function reply(obj) {
             }
 
             // 獎勵視窗：mode 'earn'＝剛完成 block（minutes/big/taskId/needOutput）；'spend'＝從存摺拿一筆來用
-            openRewardModal({ mode, minutes = 0, big = false, taskId = null, needOutput = false, mini = null }) {
+            openRewardModal({ mode, minutes = 0, big = false, taskId = null, needOutput = false, mini = false }) {
                 const st = this.rewardState();
                 if (mode === 'spend') {
                     if (!st.bank.length) { this.showNotification('存摺是空的'); return; }
@@ -5736,16 +5749,14 @@ function reply(obj) {
                     big = minutes >= REWARD_BIG_MIN;
                 }
                 const reward = this.drawReward();
-                this._rewardCtx = { mode, minutes, big, taskId, needOutput, mini, rewardId: reward ? reward.id : null };
+                this._rewardCtx = { mode, minutes, big, taskId, needOutput, rewardId: reward ? reward.id : null };
                 const task = taskId ? this.getTaskById(taskId) : null;
                 $('rewardTitle').textContent = mode === 'spend' ? '🎁 使用存摺獎勵'
-                    : mini ? `⏱️ 湊滿 ${MINI_PER_REWARD} 個 10 分鐘任務！` : big ? `🏆 完成第 ${REWARD_BIG_EVERY} 個 block！大獎勵到手` : '🎉 完成一個 block！';
+                    : mini ? `⏱️ 湊滿 ${MINI_PER_REWARD} 個 10 分鐘任務！大獎勵到手` : big ? `🏆 完成第 ${REWARD_BIG_EVERY} 個 block！大獎勵到手` : '🎉 完成一個 block！';
                 $('rewardOutputWrap').hidden = !needOutput;
                 if (needOutput) {
                     $('rewardOutput').value = '';
-                    $('rewardOutputLabel').textContent = mini
-                        ? `本次產出和下一步建議 *（${mini.map((m, i) => `${i + 1}. ${m.title}`).join('、')}）`
-                        : `本次產出和下一步建議 *（${task ? task.title : ''}）`;
+                    $('rewardOutputLabel').textContent = `本次產出和下一步建議 *（${task ? task.title : ''}）`;
                 }
                 $('rewardProgress').innerHTML = this.rewardProgressHtml(st);
                 $('rewardCard').classList.toggle('big', big);
@@ -5807,9 +5818,7 @@ function reply(obj) {
                 const text = this._takeOutput('rewardOutput', null, true);
                 if (text === null) return false;
                 const task = this.getTaskById(ctx.taskId);
-                // 10 分鐘任務湊滿（v8.2.0）：產出存到最後一個任務，並標上是哪幾個
-                if (task) this._saveOutputToTask(task, text, ctx.mini ? `【10分鐘×${ctx.mini.length}：${ctx.mini.map(m => m.title).join('、')}】` : '',
-                    ctx.mini ? ctx.mini.map(m => m.title).join('、') : null);
+                if (task) this._saveOutputToTask(task, text);
                 ctx.needOutput = false;
                 return true;
             }
@@ -6686,7 +6695,7 @@ function reply(obj) {
             }
 
             getFilteredTasks() {
-                let filtered = this.tasks.filter(t => !isSubtask(t));
+                let filtered = this.tasks.filter(t => !isSubtask(t) && !isAllDayEvent(t));
 
                 const category = this._filterValue('category');
                 const tagSet = this.currentFilter === 'tags' ? this.tagFilter : null;
@@ -7390,8 +7399,7 @@ function reply(obj) {
                                   ${task.completed || isRewardTask(task) ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
                                 </div>
                                 ${task.date && !isRewardTask(task) && task.date !== localDateStr(new Date()) ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
-                                ${makeup ? `<div class="task-meta-item makeup-count" title="再完成 ${makeup} 次（含這一次），下一次才會排到今天或未來">還要補${makeup}次</div>` : ''}
-                                ${task.time ? `<div class="task-meta-item"><span class="meta-emoji">🕐</span> ${task.time}</div>` : ''}
+                                ${task.time || makeup ? `<div class="task-meta-item">${task.time ? `<span class="meta-emoji">🕐</span> ${task.time}` : ''}${makeup ? `<span class="makeup-count" title="再完成 ${makeup} 次（含這一次），下一次才會排到今天或未來">還要補${makeup}次</span>` : ''}</div>` : ''}
                                 ${task.actualTime ? `<div class="task-meta-item">✓ ${task.actualTime}分鐘</div>` : ''}
                                 ${task.paused ? '<div class="task-meta-item">⏸ 已暫停</div>' : ''}
                                 ${task.recurring && task.recurring.enabled && !task.groupId && !task.completed ? `<label class="task-meta-item pause-inline" title="暫停迴圈：改為不限期，恢復時排回今天"><span class="pause-switch"><input type="checkbox" class="pause-toggle" ${task.paused ? 'checked' : ''}><span class="slider"></span></span><span class="pause-text">暫停迴圈</span></label>` : ''}
@@ -7459,7 +7467,7 @@ function reply(obj) {
                     e.stopPropagation(); // 防止觸發點擊編輯
                     if (checkbox.checked && !task.completed && this.sleepBlocks(task.id)) { checkbox.checked = false; return; }   // v8.2.3
 
-                    if (checkbox.checked && !task.completed && (!task.actualTime || isFixedTask(task))) {   // v8.8.7：固定行程每次都問產出
+                    if (checkbox.checked && !task.completed && (!task.actualTime || isFixedTask(task) || (countsAsMini(task) && !task.rewardUnits))) {   // v8.8.7：固定行程每次都問產出；v8.9.15：10 分鐘任務先記過用時的也要填產出
                         // 完成任務但未設置實際時間，詢問用戶（v8.5.3：按確認才真正完成，見 beginCompleteTask）
                         li.classList.add('completed');   // 只改畫面，讓卡片立即變半透明；資料不動
                         this.beginCompleteTask(task.id, checkbox);
@@ -8942,7 +8950,7 @@ function reply(obj) {
                             </div>
                             ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
                             ${overlap.moves.length || overlap.unplaced.length ? `<button type="button" class="cv-reflow-btn" title="把重疊的任務、今天已過時段還沒做的任務、和固定活動重疊的非連續任務移到當天剩下的空檔（會先列出變更讓你確認）">🔀 一鍵重排（${overlap.moves.length + overlap.unplaced.length}）</button>` : ''}
-                            <div class="cv-meals">${meals.map(b => `<span${b.end <= nowMin ? ' class="done"' : ''}>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button></div>
+                            <div class="cv-meals">${meals.map(b => `<span${b.end <= nowMin ? ' class="done"' : ''}>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button>${all.filter(isAllDayEvent).map(t => `<span class="cv-allday" data-id="${escapeHtml(t.id)}" title="整天活動，點一下看內容">📅 ${escapeHtml(t.title)}</span>`).join('')}</div>
                         </div>
                     </div>`;
                 box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => this.openEditModal(el.dataset.id)));
@@ -10028,9 +10036,9 @@ function reply(obj) {
                 estimateTimeHint.textContent = `預計時間：${estimateTime} 分鐘`;
 
                 // 初始化輸入框
-                $('completeTimeInput').value = '';
-                // 本次產出和下一步建議（v8.1.0）：block 任務必填（日曆活動除外），填完才進入獎勵
-                const needOut = countsAsBlock(task);
+                $('completeTimeInput').value = task.actualTime || '';
+                // 本次產出和下一步建議（v8.1.0）：block 與 10 分鐘任務（v8.9.15）必填（日曆活動除外），填完才進入獎勵
+                const needOut = needsOutput(task);
                 this._setupOutputField('nextStepNotes', 'nextStepLabel', 'nextStepHint', needOut, task.nextStepNotes);
                 $('completeTimeInput').focus();
 
