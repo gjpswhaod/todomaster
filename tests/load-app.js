@@ -57,6 +57,7 @@ const EXPORTS = [
     'isSleepExempt', 'sleepExemptFormValue', 'notesToSubtaskTitles', 'subtaskEstimateFor',
     'parseCourseTime', 'normalizeCourseDate', 'parseCourseText', 'parseCourseImport', 'buildCoursePlan', 'courseOccurrenceFields',
     'mealBlocksAround', 'mealSettingsError', 'normalizeMeals', 'applyMealCatalog', 'MEAL_DEFAULTS', 'isMealEvent', 'daysBetween',
+    'thresholdError', 'normalizeThresholds', 'applyThresholdCatalog', 'purgeCutoffFor', 'THRESHOLD_DEFAULTS', 'actualSpanOn', 'timeFieldType', 'timeFieldValue', 'timeFieldState', 'timeFieldFill',
     'planOverlapReflow', 'planOverdueReschedule', 'isTaskOverdue', 'weekHourRange', 'splitColumns', 'monthCellTitles', 'nonContinuousShift', 'makeupCount', 'groupMakeupCount', 'rebaseAnchor', 'taskProgressSegments', 'nearestFreeTime', 'fixedMinutes', 'gcalEventEnd', 'isFixedTask', 'isCourseTask', 'getTaskPlannedMinutes', 'stripFixedLocked',
     'gcalCardColors', 'collectDeviceSettings', 'mergeDeviceSettings', 'encodeSettingsLink', 'decodeSettingsLink', 'DriveAppData',
     'DRIVE_APPDATA_SCOPE', 'SETTINGS_SYNC_KEY', 'AI_KEY_STORAGE', 'DIGEST_CFG_KEY', 'SYNC_CFG_KEY',

@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.10.1 -任務管理工具</title>
+    <title>TodoMaster v8.11.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -153,6 +153,16 @@
         .so-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
         .home-clock { margin-bottom: 20px; }
         .cv-summary { background: var(--bg-secondary); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
+        /* v8.11.0：時刻欄位（enhanceTimeInputs）：上午／下午、時、分三格，直接打數字；原生欄位只留著存值與開時間選單 */
+        input.tf-native { position: absolute !important; width: 1px !important; min-width: 0 !important; height: 36px; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
+        input.tf-native[hidden] + .tf-box, input.tf-native[style*="display: none"] + .tf-box { display: none; }
+        .tf-box { display: inline-flex; align-items: center; gap: 2px; background: var(--bg-tertiary); border: 1px solid var(--bg-tertiary); border-radius: 6px; padding: 8px 8px 8px 10px; font-size: 0.95rem; cursor: text; white-space: nowrap; }
+        .tf-box:focus-within { border-color: var(--accent-primary); background: var(--bg-primary); }
+        .tf-seg { padding: 1px 4px; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; user-select: none; outline: none; }
+        .tf-seg:focus { background: var(--accent-primary); color: #fff; }
+        .tf-seg.empty:not(:focus) { color: var(--text-secondary); }
+        .tf-pick { background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 0.95rem; padding: 0 2px; margin-left: auto; }
+        .ai-card .tf-box { padding: 5px 6px 5px 8px; font-size: 0.85rem; }
         .cv-now { font-size: 1.3rem; font-weight: 700; margin-bottom: 6px; }
         /* v8.9.3 鐘面日期切換：‹ 日期 › */
         .cv-datenav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
@@ -189,6 +199,9 @@
         .cv-reflow-btn:hover { background: rgba(255, 157, 61, 0.25); }
         .meal-row { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
         .meal-row input { width: 100%; }
+        .th-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+        .th-row input, .th-row select { width: 110px; background: var(--bg-tertiary); border: 1px solid var(--bg-tertiary); border-radius: 6px; padding: 8px 10px; color: var(--text-primary); font: inherit; }
+        .th-row + .sync-help { margin: 4px 0 0; font-size: 0.78rem; }
         .clock-course:hover { opacity: 0.65; }
         .clock-seg { stroke: var(--bg-secondary); stroke-width: 1; cursor: pointer; opacity: 0.92; }
         .clock-seg.done { opacity: 0.3; }
@@ -1518,7 +1531,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.10.1';
+        const APP_VERSION = 'v8.11.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1930,7 +1943,7 @@ function reply(obj) {
         // ===== 時間統計定義（v8.2.0）=====
         // 耗時控制：累積型（閱讀、運動等習慣）多累積＝實際－預估、少做了＝預估－實際；
         //           任務型 超出預估 15% 以上＝浪費、少 15% 以上＝節省，其餘＝準時。
-        // 計畫安排（v8.10.1）：預定時刻前後 6 小時內完成＝準時、更早＝超前部署、更晚（或逾期重排後才做）＝補做。
+        // 計畫安排（v8.10.1；v8.11.0 門檻可調，預設前後 6 小時）：門檻內完成＝準時、更早＝超前部署、更晚（或逾期重排後才做）＝補做。
         // 沒有時刻的任務、固定行程（日曆活動、課表）以「排定當天」為準；範圍見 planWindow()，逾期（isTaskOverdue）用同一個範圍。
         const TIME_TOLERANCE = 0.15;
         function normTaskType(t) { return t === 'accumulative' ? 'accumulative' : 'goal'; }
@@ -1955,16 +1968,62 @@ function reply(obj) {
         function completedDayOf(task) {
             return task.completedDate || (task.completedAt ? localDateStr(new Date(task.completedAt)) : '');
         }
-        const PLAN_WINDOW_MIN = 6 * 60;
+        // ===== 門檻設定（v8.11.0）=====
+        // 存在 catalog.prefs.cur（隨 GitHub 雲端同步），也是設定同步（Google 帳號）的一項；兩邊都以 at 較晚者為準。
+        // compressDays／purgeDays：完成超過幾天壓縮／清除；overdue／ahead：超過、早於預定時刻幾小時，或 'day'＝換日
+        const THRESHOLD_DEFAULTS = { compressDays: 7, purgeDays: 28, overdue: 6, ahead: 6 };
+        const THRESHOLD_HOURS = [1, 2, 3, 4, 6, 8, 12, 24, 48];
+        const PURGE_MIN_DAYS = 14;   // 「上週」統計與 AI 週報最遠看到 13 天前
+        let thresholds = { ...THRESHOLD_DEFAULTS };   // 目前套用的設定（App 載入／同步時更新）
+        // 設定本身的檢查；沒問題回傳 ''
+        function thresholdError(v) {
+            const c = v && v.compressDays, p = v && v.purgeDays;
+            if (!Number.isInteger(c) || c < 1) return '壓縮天數要是 1 以上的整數';
+            if (!Number.isInteger(p) || p < PURGE_MIN_DAYS || p > 365) return `清除天數要在 ${PURGE_MIN_DAYS}–365 之間（少於 ${PURGE_MIN_DAYS} 天，上週統計會不完整）`;
+            if (p <= c) return '清除天數要比壓縮天數多';
+            for (const k of ['overdue', 'ahead']) if (v[k] !== 'day' && !THRESHOLD_HOURS.includes(v[k])) return '逾期／超前門檻不對';
+            return '';
+        }
+        function normalizeThresholds(v) {
+            const out = {};
+            for (const k of Object.keys(THRESHOLD_DEFAULTS)) out[k] = v && v[k] !== undefined ? v[k] : THRESHOLD_DEFAULTS[k];
+            return thresholdError(out) ? { ...THRESHOLD_DEFAULTS } : out;
+        }
+        function applyThresholdCatalog(catalog) {
+            thresholds = normalizeThresholds(catalog && catalog.prefs && catalog.prefs.cur);
+        }
+        // 清除門檻日期（YYYY-MM-DD）：完成日早於這天就清除。合併時把兩邊的 catalog 都傳進來，用較新的設定，
+        // 新裝置才不會在學到「保留 60 天」之前，先用預設的 28 天把雲端資料清掉
+        function purgeCutoffFor(...catalogs) {
+            const cur = catalogs.map(c => c && c.prefs && c.prefs.cur).filter(v => v && Number.isFinite(v.at)).sort((a, b) => b.at - a.at)[0];
+            return addDaysToDate(localDateStr(), -normalizeThresholds(cur).purgeDays);
+        }
+        const thresholdText = v => (v === 'day' ? '換日' : `${v} 小時`);
+        // 計畫安排三種結果的說明（統計視窗、AI 週報共用）
+        function planRuleText() {
+            const { overdue, ahead } = thresholds;
+            return {
+                ahead: ahead === 'day' ? '在預定日的前一天以前完成' : `比預定時刻早 ${ahead} 小時以上`,
+                late: overdue === 'day' ? '過了預定日才完成，或逾期重排' : `晚 ${overdue} 小時以上，或逾期重排`,
+                ontime: ahead === overdue ? (ahead === 'day' ? '預定日當天' : `預定時刻前後 ${ahead} 小時內`) : '在超前與逾期門檻之間'
+            };
+        }
         // 「準時」的範圍 { from, to, base }（毫秒，from ≤ 準時 < to）；沒有具體日期 → null。
-        // 有時刻：預定時刻 ±6 小時（任務本身比 6 小時長 → 到預定結束時刻）；否則是排定日的 00:00–24:00（base＝null）
+        // 有時刻：預定時刻往前 ahead、往後 overdue 小時（'day'＝到排定日的頭／尾；任務本身更長 → 到預定結束時刻）；
+        // 否則是排定日的 00:00–24:00（base＝null）
         function planWindow(task, date = task.date, time = task.time) {
             const day = dateAtMidnight(date);
             if (!day) return null;
             const min = isFixedTask(task) ? null : timeToMinutes(time);
-            if (min === null) return { from: day.getTime(), to: dateAtMidnight(addDaysToDate(date, 1)).getTime(), base: null };
+            const dayEnd = dateAtMidnight(addDaysToDate(date, 1)).getTime();
+            if (min === null) return { from: day.getTime(), to: dayEnd, base: null };
             const base = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, min).getTime();
-            return { from: base - PLAN_WINDOW_MIN * 60000, to: base + Math.max(PLAN_WINDOW_MIN, getTaskPlannedMinutes(task)) * 60000, base };
+            const { overdue, ahead } = thresholds;
+            return {
+                from: ahead === 'day' ? day.getTime() : base - ahead * 3600000,
+                to: Math.max(overdue === 'day' ? dayEnd : base + overdue * 3600000, base + getTaskPlannedMinutes(task) * 60000),
+                base
+            };
         }
         // lossLog：逾期重新安排的紀錄（日期、時刻已被改掉，原本排定的以最早一筆紀錄為準）
         function planStatusOf(task, lossLog = []) {
@@ -1979,7 +2038,7 @@ function reply(obj) {
             const at = task.completedAt ? new Date(task.completedAt).getTime() : NaN;
             const w = planWindow(task, date, time);
             if (w && w.base !== null && !isNaN(at)) {
-                const hrs = Math.round(Math.abs(at - w.base) / 3600000);
+                const hrs = Math.max(1, Math.round(Math.abs(at - w.base) / 3600000));
                 const gap = hrs < 24 ? `${hrs} 小時` : `${Math.round(hrs / 24)} 天`;
                 if (at < w.from) return { kind: 'ahead', days: Math.max(0, days), label: `🚀 超前部署 ${gap}` };
                 if (at >= w.to) return { kind: 'late', days: Math.max(0, -days), label: `🔁 補做（延後 ${gap}）` };
@@ -2291,7 +2350,7 @@ function reply(obj) {
             const [y, m, d] = dateStr.split('-').map(Number);
             return new Date(y, m - 1, d);   // 以本地時間解析（new Date('YYYY-MM-DD') 會當成 UTC）
         }
-        // 逾期（v8.10.1）：超過預定時刻 6 小時還沒完成；沒有時刻的任務、固定行程＝排定日已過
+        // 逾期（v8.10.1）：超過預定時刻一段時間（門檻可調，預設 6 小時）還沒完成；沒有時刻的任務、固定行程＝排定日已過
         function isTaskOverdue(task, now = new Date()) {
             if (task.completed) return false;
             const w = planWindow(task);
@@ -2306,6 +2365,114 @@ function reply(obj) {
             $(inputId).onkeypress = (e) => {
                 if (e.key === 'Enter') $(btnId).click();
             };
+        }
+
+        // ===== 時刻欄位（v8.11.0）=====
+        // 瀏覽器內建的時刻欄位在「上午／下午」那格打數字後不會跳到下一格，後面的數字全部打不進去；中文輸入法開著時數字鍵還會被當成注音。
+        // 電腦上改用三格（上午／下午、時、分）：上午／下午 1＝上午、2＝下午；時、分直接打，打滿自動跳下一格；
+        // 時打 13–19 會自動換成下午。↑↓ 加減、←→ 換格、Backspace 清除、🕒 開內建選單。手機、平板維持系統的時間選單。
+        // 原本的 <input type="time"> 留著存值：其他程式照樣讀寫 .value、disabled、hidden
+        // timeFieldType：在 seg（0 上午／下午、1 時、2 分）打數字 d。st＝{ pm: true|false|null, h: 1–12|null, m: 0–59|null }，buf＝這格已打的前一碼
+        // 回傳 { st, buf, next }，next＝這格打完了、跳下一格
+        function timeFieldType(st, seg, buf, d) {
+            const n = Number(buf + d);
+            if (seg === 0) return d === '1' || d === '2' ? { st: { ...st, pm: d === '2' }, buf: '', next: true } : { st, buf: '', next: false };
+            if (seg === 1) {
+                if (!buf && n <= 1) return { st: { ...st, h: n || st.h }, buf: d, next: false };
+                if (n === 0) return { st: { ...st, h: 12, pm: false }, buf: '', next: true };
+                return { st: n > 12 ? { ...st, h: n - 12, pm: true } : { ...st, h: n }, buf: '', next: true };
+            }
+            return { st: { ...st, m: n }, buf: !buf && n <= 5 ? d : '', next: !!buf || n > 5 };
+        }
+        function timeFieldValue({ pm, h, m }) {
+            return pm === null || h === null || m === null ? '' : `${String(h % 12 + (pm ? 12 : 0)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        }
+        function timeFieldState(value) {
+            const min = timeToMinutes(value);
+            return min === null ? { pm: null, h: null, m: null } : { pm: min >= 720, h: Math.floor(min / 60) % 12 || 12, m: min % 60 };
+        }
+        // 離開欄位時補齊：只打了「時」→ 分＝00；沒選上午／下午 → 上午（12 點＝中午）
+        function timeFieldFill(st) {
+            return st.h === null ? st : { pm: st.pm ?? st.h === 12, h: st.h, m: st.m ?? 0 };
+        }
+        function enhanceTimeInputs(root) {
+            if (window.matchMedia('(pointer: coarse)').matches) return;
+            root.querySelectorAll('input[type="time"]:not(.tf-native)').forEach(input => {
+                const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+                let st = timeFieldState(input.value), buf = '';
+                const box = document.createElement('div');
+                box.className = 'tf-box';
+                box.innerHTML = ['上午或下午（1＝上午、2＝下午）', '時', '分'].map((l, i) => `${i === 2 ? ':' : ''}<span class="tf-seg" role="spinbutton" tabindex="0" aria-label="${l}" title="${l}"></span>`).join('')
+                    + '<button type="button" class="tf-pick" tabindex="-1" title="從選單選時間" aria-label="從選單選時間">🕒</button>';
+                const segs = [...box.querySelectorAll('.tf-seg')];
+                const two = n => String(n).padStart(2, '0');
+                const draw = () => {
+                    [st.pm === null ? null : st.pm ? '下午' : '上午', st.h === null ? null : two(st.h), st.m === null ? null : two(st.m)].forEach((v, i) => {
+                        segs[i].textContent = v ?? '--';
+                        segs[i].classList.toggle('empty', v === null);
+                        segs[i].setAttribute('aria-valuetext', v ?? '未填');
+                    });
+                };
+                const commit = () => {
+                    draw();
+                    const v = timeFieldValue(st);
+                    if (v === native.get.call(input)) return;
+                    native.set.call(input, v);
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                };
+                const load = () => { st = timeFieldState(native.get.call(input)); buf = ''; draw(); };
+                Object.defineProperty(input, 'value', { configurable: true, get: () => native.get.call(input), set: v => { native.set.call(input, v); load(); } });
+                input.classList.add('tf-native');
+                input.tabIndex = -1;
+                input.after(box);
+                input.addEventListener('input', e => { if (e.isTrusted) load(); });   // 從內建選單選的
+                input.addEventListener('focus', () => segs[0].focus());   // 點 <label> 或程式呼叫 focus()
+                if (input.form) input.form.addEventListener('reset', () => setTimeout(load, 0));
+                segs.forEach((seg, i) => {
+                    seg.addEventListener('focus', () => { buf = ''; });
+                    seg.addEventListener('keydown', e => {
+                        if (input.disabled || e.ctrlKey || e.metaKey || e.altKey) return;
+                        const code = /^(?:Digit|Numpad)(\d)$/.exec(e.code || '');
+                        // 注音輸入法：e.key 是 Process 或注音符號，改看實體按鍵
+                        const d = /^\d$/.test(e.key) ? e.key : code && !e.shiftKey && (e.key === 'Process' || e.key === 'Unidentified' || (e.key.length === 1 && e.key > '~')) ? code[1] : null;
+                        const step = { ArrowUp: 1, ArrowDown: -1 }[e.key], move = { ArrowLeft: -1, ArrowRight: 1, ':': 1 }[e.key];
+                        if (d !== null) {
+                            const r = timeFieldType(st, i, buf, d);
+                            st = r.st;
+                            commit();
+                            buf = r.buf;
+                            if (r.next && segs[i + 1]) segs[i + 1].focus();
+                        } else if (i === 0 && /^[ap]$/i.test(e.key)) {
+                            st = { ...st, pm: /p/i.test(e.key) };
+                            commit();
+                            segs[1].focus();
+                        } else if (step) {
+                            buf = '';
+                            if (i === 0) st = { ...st, pm: !st.pm };
+                            else if (i === 1) st = { ...st, h: st.h === null ? 12 : (st.h - 1 + step + 12) % 12 + 1 };
+                            else st = { ...st, m: st.m === null ? 0 : (st.m + step + 60) % 60 };
+                            commit();
+                        } else if (move) {
+                            if (segs[i + move]) segs[i + move].focus();
+                        } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                            buf = '';
+                            st = { ...st, [['pm', 'h', 'm'][i]]: null };
+                            commit();
+                        } else if (e.key === 'Enter') {
+                            st = timeFieldFill(st);
+                            commit();
+                            if (input.form) input.form.requestSubmit();
+                        } else return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                    });
+                });
+                box.addEventListener('focusout', e => { if (!box.contains(e.relatedTarget)) { st = timeFieldFill(st); commit(); } });
+                box.addEventListener('mousedown', e => { if (e.target === box && !input.disabled) { e.preventDefault(); segs[0].focus(); } });
+                box.querySelector('.tf-pick').addEventListener('click', () => { if (!input.disabled) try { input.showPicker(); } catch (_) { segs[0].focus(); } });
+                draw();
+            });
         }
 
         // 暫存區 = 未排程（無日期、未壓縮）；「不限期」9999-12-31 不算暫存
@@ -2813,6 +2980,12 @@ function reply(obj) {
                     <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="mealSetupBtn">調整</button></div>
                 </div>
                 <div class="keys-row">
+                    <h4>⏱️ 壓縮與逾期門檻</h4>
+                    <div class="cloud-status" id="keysThresholdStatus"></div>
+                    <div class="keys-desc">完成的任務過幾天壓縮、過幾天清除；超過預定時刻多久算逾期、提早多久算超前部署（可選「換日」）。跟著「🔑 設定同步」和雲端同步帶到其他裝置。</div>
+                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="thresholdSetupBtn">調整</button></div>
+                </div>
+                <div class="keys-row">
                     <h4>📝 Obsidian 摘要</h4>
                     <div class="cloud-status" id="keysDigestStatus"></div>
                     <div class="keys-desc">把今天、明天的計畫與統計寫進雲端硬碟的 Obsidian 資料夾。貼上自己 Apps Script 的網址與金鑰（程式碼可在設定視窗複製）；之後每次同步後自動寫入。</div>
@@ -2983,6 +3156,26 @@ function reply(obj) {
                 <input type="file" id="courseFileInput" accept=".json,.txt,.md,application/json,text/plain" style="display: none;">
                 <button type="button" class="btn btn-secondary" onclick="closeModal('courseModal')">關閉</button>
                 <button type="button" class="btn btn-primary" id="courseImportBtn" disabled>匯入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ⏱️ 壓縮與逾期門檻（v8.11.0） -->
+    <div class="modal" id="thresholdModal">
+        <div class="modal-content" style="max-width: 420px;">
+            <div class="modal-header">⏱️ 壓縮與逾期門檻</div>
+            <div class="th-row"><label for="thCompress">📦 壓縮：完成超過</label><span><input type="number" id="thCompress" min="1" max="364" step="1"> 天</span></div>
+            <div class="sync-help">壓縮後只留名稱、時間與統計，不能再編輯。</div>
+            <div class="th-row"><label for="thPurge">🧹 清除：完成超過</label><span><input type="number" id="thPurge" min="14" max="365" step="1"> 天</span></div>
+            <div class="sync-help">清除後從任務和統計中消失，無法復原。統計的「本月」看最近 30 天，要完整請設 30 天以上。</div>
+            <div class="th-row"><label for="thOverdue">⚠️ 逾期：超過預定時刻</label><select id="thOverdue" class="form-select"></select></div>
+            <div class="th-row"><label for="thAhead">🚀 超前：早於預定時刻</label><select id="thAhead" class="form-select"></select></div>
+            <div class="sync-help">「換日」＝過了預定日的午夜才算逾期、在預定日的前一天以前完成才算超前。沒有時刻的任務、日曆活動與課程一律看換日。</div>
+            <div class="sync-msg" id="thMsg"></div>
+            <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
+                <button type="button" class="btn btn-secondary" id="thResetBtn" style="margin-right: auto;">恢復預設</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal('thresholdModal')">取消</button>
+                <button type="button" class="btn btn-primary" id="thSaveBtn">儲存</button>
             </div>
         </div>
     </div>
@@ -3404,7 +3597,7 @@ function reply(obj) {
 
         // SYNC-CORE-BEGIN
         const SYNC_SCHEMA = 4;                 // state.json 資料版本（1 = v6.2 以前的備份檔：缺 updatedAt / deletedTasks；3 = v6.6.0 起含 catalog）
-        const SYNC_TOMBSTONE_DAYS = 30;        // 刪除標記保留天數（與「完成超過 30 天即清除」對齊）
+        const SYNC_TOMBSTONE_DAYS = 30;        // 刪除標記保留天數
         const SYNC_TOMBSTONE_MS = SYNC_TOMBSTONE_DAYS * 86400000;
         const SYNC_DATA_PATH = 'state.json';
         const SYNC_SETUP_BASE = 'https://gjpswhaod.github.io/todomaster/TodoMaster.html';
@@ -3480,8 +3673,8 @@ function reply(obj) {
         // 新增的分類 key = c_xxx、新增的群組 id = grp_xxx（尚無任務時只存在 catalog）
         // 各鍵以 at 較晚者為準；tagRenames 讓另一台裝置帶著舊標籤名合併時也會被改名（to=null 代表已刪除），
         // to 等於自己代表「此名稱目前有效」（改回舊名或重新新增被刪過的標籤時寫入，用來蓋掉較早的改名/刪除紀錄）
-        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep', 'run', 'weekly', 'meals'];   // meals（v8.9.0）：固定用餐時段（cur 一筆，跨裝置共用）；reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）；run（v8.2.7）：現在執行中（cur 一筆，跨裝置共用）；weekly（v8.3.5）：AI 週報（cur 一筆，跨裝置共用）
-        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {}, run: {}, weekly: {}, meals: {} }; }
+        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep', 'run', 'weekly', 'meals', 'prefs'];   // prefs（v8.11.0）：壓縮／清除、逾期／超前門檻（cur 一筆）   // meals（v8.9.0）：固定用餐時段（cur 一筆，跨裝置共用）；reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）；run（v8.2.7）：現在執行中（cur 一筆，跨裝置共用）；weekly（v8.3.5）：AI 週報（cur 一筆，跨裝置共用）
+        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {}, run: {}, weekly: {}, meals: {}, prefs: {} }; }
         function normalizeCatalog(c) {
             const out = emptyCatalog();
             if (!c || typeof c !== 'object') return out;
@@ -3852,6 +4045,16 @@ function reply(obj) {
             if (date) out.push(...mealBlocksAround(out.filter(b => b.end > b.start), meals));
             if (forClock) for (const b of out) if (b.kind === 'fixed') b.end = b.fullEnd;
             return out.sort((a, b) => a.start - b.start);
+        }
+        // 完成的任務在日、週視圖畫在實際做的時間（v8.11.0）：完成時刻往回推實際用時（沒記就用預計時間）。
+        // 回傳落在 dateStr 那天的部分 { start, end }（分鐘；跨午夜的兩天各畫一段），不在那天 → null。
+        // 還沒完成、固定行程（日曆活動、課表）、不知道完成時刻的 → undefined（照預定時刻畫）
+        function actualSpanOn(task, dateStr) {
+            const at = task.completed && !isFixedTask(task) && task.completedAt ? new Date(task.completedAt).getTime() : NaN;
+            if (isNaN(at)) return undefined;
+            const dur = Math.max(5, Number.isFinite(task.actualTime) ? task.actualTime : getTaskPlannedMinutes(task));
+            const end = Math.round((at - dateAtMidnight(dateStr).getTime()) / 60000), start = end - dur;
+            return end > 0 && start < 24 * 60 ? { start: Math.max(0, start), end: Math.min(24 * 60, end) } : null;
         }
         // 週視圖（v8.10.0）：時間重疊的方塊左右並排。同一串互相重疊的共用欄數；回傳 [{ ...item, lane, lanes }]
         function splitColumns(items) {
@@ -4427,7 +4630,7 @@ function reply(obj) {
          * - 刪除：deletedTasks（id → 刪除時間）。刪除晚於最後修改 → 維持刪除；刪除後又被編輯 → 復活並作廢標記。
          * - 標籤：聯集（App 只會新增標籤）。
          * - 逾期損失紀錄：同內容取兩邊出現次數的最大值（保留合法重複、去除跨裝置重複）。
-         * - opts.purgeCutoff：套用「完成超過 30 天清除」規則，避免合併把已清除的舊資料帶回來。
+         * - opts.purgeCutoff：套用「完成超過 N 天清除」規則（預設 28 天），避免合併把已清除的舊資料帶回來。
          * - opts.resolve：{ mode, byId } —— 使用者對「衝突任務」的處理方式（只影響 byId 內的任務，其餘照常合併）。
          *   mode 為 'newest'（完全取新版）時等同預設的較晚者為準，其餘見 resolveConflictTask()。未提供時行為與 v6.3.2 完全相同。
          */
@@ -4571,20 +4774,20 @@ function reply(obj) {
 
         // ===== 設定同步（v8.5.0）：用 Google 帳號把各裝置的設定存在雲端硬碟「應用程式資料夾」（appDataFolder）=====
         // 只有這個 OAuth 用戶端讀得到（雲端硬碟畫面看不到、其他 App 讀不到），GitHub 資料 repo 裡不放任何金鑰。
-        // 同步的四項設定：sync（GitHub owner/repo/token）、ai（Gemini Key）、gcal（日曆設定，不含授權）、digest（摘要網址＋金鑰）
+        // 同步的設定：prefs（壓縮／逾期門檻，v8.11.0）、sync（GitHub owner/repo/token）、ai（Gemini Key）、gcal（日曆設定，不含授權）、digest（摘要網址＋金鑰）
         const DRIVE_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
         const DRIVE_API = 'https://www.googleapis.com/drive/v3';
         const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
         const SETTINGS_SYNC_KEY = 'todoSettingsSync';   // 本機狀態 { enabled, base: {各項指紋}, fileId, lastSync, lastError }
         const SETTINGS_FILE_NAME = 'tdm-settings.json';
-        const SETTINGS_SECTIONS = ['sync', 'ai', 'gcal', 'digest'];
-        const SETTINGS_SECTION_LABELS = { sync: '雲端同步', ai: 'AI 金鑰', gcal: 'Google 日曆', digest: 'Obsidian 摘要' };
+        const SETTINGS_SECTIONS = ['sync', 'ai', 'gcal', 'digest', 'prefs'];
+        const SETTINGS_SECTION_LABELS = { sync: '雲端同步', ai: 'AI 金鑰', gcal: 'Google 日曆', digest: 'Obsidian 摘要', prefs: '門檻設定' };
         const GCAL_CLIENT_ID_RE = /^[\w.-]+\.apps\.googleusercontent\.com$/;
 
         // 讀出這台裝置目前的設定（只取要跨裝置的欄位；沒設定的項目為 null）
         function collectDeviceSettings(ls) {
             const read = k => { try { const v = ls.getItem(k); return v ? JSON.parse(v) : null; } catch (_) { return null; } };
-            const out = { sync: null, ai: null, gcal: null, digest: null };
+            const out = { sync: null, ai: null, gcal: null, digest: null, prefs: null };
             const sc = read(SYNC_CFG_KEY);
             if (sc && !sc.apiBase && SYNC_SAFE_NAME.test(sc.owner || '') && SYNC_SAFE_NAME.test(sc.repo || '') && typeof sc.token === 'string' && sc.token) {
                 out.sync = { owner: sc.owner, repo: sc.repo, token: sc.token };
@@ -4602,6 +4805,9 @@ function reply(obj) {
             }
             const d = read(DIGEST_CFG_KEY);
             if (d && d.enabled && typeof d.url === 'string' && d.url && typeof d.key === 'string' && d.key) out.digest = { url: d.url, key: d.key };
+            const cat = read('todoCatalog');
+            const th = cat && cat.prefs && cat.prefs.cur;
+            if (th && Number.isFinite(th.at)) out.prefs = { ...normalizeThresholds(th), at: th.at };   // 沒調整過（用預設）就不帶
             return out;
         }
         function settingsFp(v) { return v ? stableStringify(v) : ''; }
@@ -5085,7 +5291,7 @@ function reply(obj) {
                         }
                     }
 
-                    const opts = { now: this.now(), purgeCutoff: app._purgeCutoffStr() };
+                    const opts = { now: this.now(), purgeCutoff: app._purgeCutoffStr(remote && remote.catalog) };
                     const local = app._exportState();
 
                     // 衝突偵測：同一個任務「兩邊都改過、且改得不一樣」→ 先問使用者怎麼處理（沒重疊的修改照常自動合併，不會問）
@@ -5310,15 +5516,17 @@ function reply(obj) {
                     this.cloud = new CloudSync(this);
                     this._cleanupLegacySync();
                     const purged = this.purgeOldData();
-                    if (purged > 0) this.showNotification(`🧹 已清除 ${purged} 個完成超過 30 天的任務`);
+                    if (purged > 0) this.showNotification(`🧹 已清除 ${purged} 個完成超過 ${thresholds.purgeDays} 天的任務`);
                     this.setupEventListeners();
                     this.setupSyncListeners();
                     this.setupAiListeners();
                     this.updateUI();
-                    this._autoCompressQuiet();   // 完成超過 3 天的任務自動壓縮（v8.0.1）
+                    this._autoCompressQuiet();   // 完成超過 N 天的任務自動壓縮（v8.0.1；天數見 thresholds）
                     this.setupGcalListeners();
                     this.setupCourseListeners();
                     this.setupMealListeners();
+                    this.setupThresholdListeners();
+                    enhanceTimeInputs(document);
                     try { this.setupDigestListeners(); } catch (e) { console.error('摘要輸出初始化失敗', e); }
                     try { this.setupSettingsSyncListeners(); } catch (e) { console.error('設定同步初始化失敗', e); }
                     try { this.setupKeysHubListeners(); } catch (e) { console.error('變更金鑰視窗初始化失敗', e); }
@@ -5366,6 +5574,7 @@ function reply(obj) {
                     this.catalog = normalizeCatalog(lsReadJson('todoCatalog', null));
                     applyCategoryCatalog(this.catalog);
                     applyMealCatalog(this.catalog);
+                    applyThresholdCatalog(this.catalog);
                 } catch (e) {
                     console.error('載入數據失敗:', e);
                     this.showNotification('⚠️ 載入數據失敗');
@@ -5473,6 +5682,7 @@ function reply(obj) {
                 this.catalog = normalizeCatalog(state.catalog);
                 applyCategoryCatalog(this.catalog);
                 applyMealCatalog(this.catalog);
+                applyThresholdCatalog(this.catalog);
                 this._loadRunning();   // v8.2.7：別台裝置開始／停止的「現在執行中」
                 this._rebuildFingerprints();
                 try {
@@ -5499,9 +5709,9 @@ function reply(obj) {
                 return true;
             }
 
-            // 「完成超過 30 天」的清除門檻日期（YYYY-MM-DD）
-            _purgeCutoffStr() {
-                return addDaysToDate(localDateStr(), -30);
+            // 清除門檻日期（YYYY-MM-DD）；合併時傳入另一邊的 catalog（見 purgeCutoffFor）
+            _purgeCutoffStr(otherCatalog = null) {
+                return purgeCutoffFor(this.catalog, otherCatalog);
             }
 
             // ===== 任務操作 =====
@@ -6512,6 +6722,7 @@ function reply(obj) {
                         </div>
                     </div>`;
                 }).join('');
+                enhanceTimeInputs(box);
                 box.querySelectorAll('.ai-card').forEach(card => {
                     const q = s => card.querySelector(s);
                     q('.ai-f-dateMode').value = 'scheduled';
@@ -7418,6 +7629,7 @@ function reply(obj) {
                     <div class="batch-row"><label>預計時間</label><select id="bEst" class="form-select">${keep}${estOpts.map(([k, v]) => opt(k, v)).join('')}</select><input type="number" id="bBlocks" class="form-input" min="2" max="20" value="2" title="block 數" hidden></div>
                     <div class="batch-row"${hide}><label>完成狀態</label><select id="bDone" class="form-select">${keep}${opt('done', '✅ 標為完成（實際用時＝預計）')}${opt('undone', '↩️ 標為未完成')}</select></div>`;
                 $('bDateMode').onchange = () => { $('bDate').hidden = $('bDateMode').value !== 'scheduled'; if (!$('bDate').value) $('bDate').value = localDateStr(); };
+                enhanceTimeInputs($('batchModal'));
                 $('bTimeMode').onchange = () => { $('bTime').hidden = $('bTimeMode').value !== 'set'; };
                 $('bEst').onchange = () => { $('bBlocks').hidden = $('bEst').value !== '30plus'; };
                 $('bTags').onclick = e => {
@@ -7823,7 +8035,7 @@ function reply(obj) {
                 let key;
                 if (isStagedTask(task)) key = 'staging';
                 else if (isTaskOverdue(task, now)) key = 'overdue';
-                else if (task.date < todayStr && !task.completed) {   // v8.10.1：昨晚的任務還沒超過 6 小時 → 放在今天最前面
+                else if (task.date < todayStr && !task.completed) {   // v8.10.1：之前的任務還沒到逾期門檻 → 放在今天最前面
                     sections.today.morning.appendChild(li);
                     return;
                 }
@@ -7879,7 +8091,7 @@ function reply(obj) {
                 const diff = taskDate.getTime() - today.getTime();
                 const dayMs = 24 * 60 * 60 * 1000;
 
-                if (diff < 0)           return { label: '昨天', color: '#ffd43b' };   // 超過預定時刻還不到 6 小時
+                if (diff < 0) { const n = Math.round(-diff / dayMs); return { label: n === 1 ? '昨天' : `${n} 天前`, color: '#ffd43b' }; }   // 過了預定日但還沒到逾期門檻
                 if (diff === 0)         return { label: '今天', color: '#ffd43b' };
                 if (diff === dayMs)     return { label: '明天', color: '#a78bfa' };
                 if (diff === 2 * dayMs) return { label: '後天', color: '#34d399' };
@@ -8392,6 +8604,62 @@ function reply(obj) {
                 btn.disabled = !plan.occurrences.length && !plan.courses.some(c => !c.warn);
                 btn.textContent = `匯入（${plan.occurrences.length} 堂）`;
             }
+            // ===== 壓縮與逾期門檻（v8.11.0）：catalog.prefs.cur 一筆（說明見 THRESHOLD_DEFAULTS）=====
+            _storeThresholds(v, at) {
+                this.catalog.prefs = { ...this.catalog.prefs, cur: { ...normalizeThresholds(v), at } };
+                applyThresholdCatalog(this.catalog);
+                this.saveToStorage();
+                this._autoCompressQuiet();
+                this.updateUI();
+            }
+            saveThresholds(v) {
+                const err = thresholdError(v);
+                if (err) return err;
+                const prev = this.catalog.prefs.cur;
+                this._storeThresholds(v, Math.max(this._now(), ((prev && prev.at) || 0) + 1));
+                this.purgeOldData();
+                this.settingsChanged();
+                return '';
+            }
+            _thresholdStatusText() {
+                const t = thresholds;
+                return `⏱️ 壓縮 ${t.compressDays} 天、清除 ${t.purgeDays} 天；逾期 ${thresholdText(t.overdue)}、超前 ${thresholdText(t.ahead)}`;
+            }
+            _thresholdFormValue() {
+                const h = id => ($(id).value === 'day' ? 'day' : Number($(id).value));
+                return { compressDays: Number($('thCompress').value), purgeDays: Number($('thPurge').value), overdue: h('thOverdue'), ahead: h('thAhead') };
+            }
+            _fillThresholdForm(v) {
+                $('thCompress').value = v.compressDays;
+                $('thPurge').value = v.purgeDays;
+                $('thOverdue').value = String(v.overdue);
+                $('thAhead').value = String(v.ahead);
+                this._checkThresholdForm();
+            }
+            _checkThresholdForm() {
+                const err = thresholdError(this._thresholdFormValue());
+                $('thMsg').textContent = err ? `⚠️ ${err}` : '';
+                $('thMsg').className = 'sync-msg' + (err ? ' err' : '');
+                $('thSaveBtn').disabled = !!err;
+            }
+            setupThresholdListeners() {
+                const opts = [...THRESHOLD_HOURS.map(h => [h, `${h} 小時`]), ['day', '換日']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+                $('thOverdue').innerHTML = opts;
+                $('thAhead').innerHTML = opts;
+                $('thresholdSetupBtn').addEventListener('click', () => { this._fillThresholdForm(thresholds); this.openModal('thresholdModal'); });
+                for (const id of ['thCompress', 'thPurge', 'thOverdue', 'thAhead']) $(id).addEventListener('input', () => this._checkThresholdForm());
+                $('thResetBtn').addEventListener('click', () => this._fillThresholdForm(THRESHOLD_DEFAULTS));
+                $('thSaveBtn').addEventListener('click', () => {
+                    const v = this._thresholdFormValue();
+                    if (thresholdError(v)) return;
+                    const cutoff = addDaysToDate(localDateStr(), -v.purgeDays);
+                    const n = this.tasks.filter(t => isPurgeableTask(t, cutoff)).length;
+                    if (n && !confirm(`儲存後會立刻清除 ${n} 個完成超過 ${v.purgeDays} 天的任務，無法復原。要繼續嗎？`)) return;
+                    this.saveThresholds(v);
+                    closeModal('thresholdModal');
+                    this.showNotification('⏱️ 門檻已更新');
+                });
+            }
             // ===== 固定用餐時段（v8.9.0）：catalog.meals.cur 一筆，隨雲端同步（at 較晚者為準）=====
             _mealStatusText() {
                 return '🍽️ ' + MEAL_KEYS.map(k => {
@@ -8605,6 +8873,7 @@ function reply(obj) {
                 copy('keysCloudStatus', 'cloudSyncStatus');
                 copy('keysGcalStatus', 'gcalStatus');
                 this.renderCourseStatus();
+                if ($('keysThresholdStatus')) $('keysThresholdStatus').textContent = this._thresholdStatusText();
                 if ($('keysMealStatus')) $('keysMealStatus').textContent = this._mealStatusText();
                 copy('keysDigestStatus', 'digestStatus');
                 copy('keysSettingsStatus', 'settingsSyncStatus');
@@ -8731,6 +9000,10 @@ function reply(obj) {
                         } else if (k === 'digest') {
                             const prev = this.digestConfig();
                             this.digestSaveConfig({ ...prev, url: v.url, key: v.key, enabled: !prev.userDisabled, lastError: '' });
+                        } else if (k === 'prefs') {
+                            // 雲端同步可能已帶來更新的一筆：較舊的不套用（下次設定同步會把本機較新的上傳）
+                            const cur = this.catalog.prefs.cur;
+                            if (Number.isFinite(v.at) && !(cur && cur.at >= v.at)) this._storeThresholds(v, v.at);
                         } else if (k === 'sync') {
                             const c = this.cloud;
                             if (!c) throw new Error('雲端同步尚未初始化');
@@ -9041,13 +9314,19 @@ function reply(obj) {
             _dayBlocks(dayStr, est) {
                 const all = this.tasks.filter(t => !isSubtask(t) && t.date === dayStr);
                 const busy = busyBlocksOn(all, dayStr, undefined, true);
-                const timed = [...all.map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true, n: p.n }))]
+                // v8.11.0：完成的任務改畫在實際完成的那天、那段時間（actualSpanOn），不管原本排在哪天、有沒有時刻
+                const actual = this.tasks.filter(t => t.completed && !isSubtask(t)).map(t => ({ t, span: actualSpanOn(t, dayStr) })).filter(x => x.span)
+                    .map(({ t, span }) => ({ t, est: false, ...span, dur: span.end - span.start,
+                        label: `${minutesToTime(span.start)}–${minutesToTime(span.end)} ${t.title}（已完成${t.time ? `，預定 ${t.date === dayStr ? '' : `${Number(t.date.slice(5, 7))}/${Number(t.date.slice(8))} `}${t.time}` : ''}）` }));
+                const timed = [...all.filter(t => actualSpanOn(t, dayStr) === undefined).map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true, n: p.n }))]
                     .filter(x => timeToMinutes(x.t.time) !== null && !isFixedTask(x.t))
                     .map(({ t, est: e, n }) => {
                         const start = timeToMinutes(t.time);
                         const dur = getTaskPlannedMinutes(t);
-                        return { t, est: e, n, start, end: Math.min(24 * 60, start + Math.max(dur, 5)), dur };
+                        return { t, est: e, n, start, end: Math.min(24 * 60, start + Math.max(dur, 5)), dur,
+                            label: `${t.time}${dur ? `–${minutesToTime(start + dur)}` : ''} ${t.title}${t.completed && !e ? '（已完成）' : ''}` };
                     })
+                    .concat(actual)
                     .sort((a, b) => a.start - b.start || b.end - a.end);
                 return { all, busy, timed };
             }
@@ -9073,7 +9352,7 @@ function reply(obj) {
                 });
                 const lanes = Math.max(1, laneEnds.length);
 
-                // 摘要：今天預定／已完成／剩餘，以及到午夜還剩多少
+                // 摘要：今天預定／待完成，以及到 23:00 還空多少
                 const meals = busy.filter(b => b.kind === 'meal');
                 // 還沒吃完的用餐／盥洗時間（v8.9.1：和日曆活動重疊的部分已算在今天預定裡，不重複扣）
                 const gcalBusy = fixed.filter(b => b.task.gcal);
@@ -9088,10 +9367,10 @@ function reply(obj) {
                 const remainTask = plannedAll - plannedDone;
                 const leftDay = Math.max(0, SLEEP_START_MIN - Math.max(nowMin, SLEEP_END_MIN));   // v8.2.3：一天到 23:00 為止（v8.9.3：別天從 06:00 算）
                 const free = leftDay - remainTask - mealLeft;
-                const hm = m => { const a = Math.abs(Math.round(m)); const h = Math.floor(a / 60), mm = a % 60; return (m < 0 ? '-' : '') + (h ? `${h} 小時 ` : '') + `${mm} 分`; };
+                const hm = m => { const a = Math.abs(Math.round(m)); const h = Math.floor(a / 60), mm = a % 60; return (m < 0 ? '-' : '') + (h ? `${h}h` : '') + (mm || !h ? `${mm}m` : ''); };   // 1h1m、2h、45m
                 const overlap = this._overlapPlan(dayStr);   // v8.9.9：有重疊才顯示「一鍵重排」
                 const nextUp = !isToday ? null : [...timed.filter(s => !s.est), ...fixed.map(b => ({ t: b.task, start: b.start, end: b.end }))]
-                    .sort((a, b) => a.start - b.start).find(s => !s.t.completed && s.end > nowMin);
+                    .sort((a, b) => a.start - b.start).find(s => !s.t.completed && s.start > nowMin);
 
                 const face = (half) => {
                     const off = half * 720;
@@ -9132,7 +9411,7 @@ function reply(obj) {
                         const m0 = Math.max(s.start, off), m1 = Math.min(s.end, off + 720);
                         if (m1 <= m0) return;
                         const r1 = R - 2 - s.lane * band, r0 = Math.max(30, r1 - band + 2);
-                        const title = `${s.t.time}${s.dur ? `–${minutesToTime(s.t.time ? s.start + s.dur : 0)}` : ''} ${s.t.title}${s.t.completed ? '（已完成）' : ''}`;
+                        const title = s.label;
                         const c = this._clockColor(s.t);
                         if (s.est) { svg += `<path d="${arc(m0, m1, r0, r1)}" fill="${c}" stroke="${c}" class="clock-seg est" data-id="${escapeHtml(s.t.id)}"><title>${escapeHtml(`🔮 預估·第${s.n}次 ${title}`)}</title></path>`; return; }
                         svg += `<path d="${arc(m0, m1, r0, r1)}" fill="${c}" class="clock-seg${s.t.completed ? ' done' : ''}" data-id="${escapeHtml(s.t.id)}"><title>${escapeHtml(title)}</title></path>`;
@@ -9167,14 +9446,12 @@ function reply(obj) {
                             ${isToday ? `<div class="cv-now">🕐 現在 ${minutesToTime(nowMin)}</div>` : ''}
                             <div class="cv-stats">
                                 <span>${isToday ? '今天' : '當天'}預定 <strong>${hm(plannedAll)}</strong>${estMin ? `（含預估 ${hm(estMin)}）` : ''}</span>
-                                <span>已完成 <strong>${hm(plannedDone)}</strong></span>
                                 <span>待完成 <strong>${hm(remainTask)}</strong></span>
                                 ${nowMin < 24 * 60 ? `
-                                <span>${isToday ? '距 23:00 睡覺' : '06:00–23:00 共'} <strong>${hm(leftDay)}</strong></span>
                                 ${mealLeft ? `<span>${isToday ? '還要吃飯、盥洗' : '吃飯、盥洗'} <strong>${hm(mealLeft)}</strong></span>` : ''}
                                 <span class="${free < 0 ? 'cv-neg' : 'cv-pos'}">${free < 0 ? '超出' : '扣掉待完成，還空'} <strong>${hm(Math.abs(free))}</strong></span>` : ''}
                             </div>
-                            ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
+                            ${nextUp ? `<div class="cv-next">⏭ 下一個：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}，${hm(nextUp.start - nowMin)}後）</div>` : ''}
                             ${overlap.moves.length || overlap.unplaced.length ? `<button type="button" class="cv-reflow-btn" title="把重疊的任務、今天已過時段還沒做的任務、和固定活動重疊的非連續任務移到當天剩下的空檔；空檔太零碎時會挪動其他任務騰出時間（會先列出變更讓你確認）">🔀 一鍵重排（${overlap.moves.filter(m => !m.shifted).length + overlap.unplaced.length}）</button>` : ''}
                             <div class="cv-meals">${meals.map(b => `<span${b.end <= nowMin ? ' class="done"' : ''}>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button>${all.filter(isAllDayEvent).map(t => `<span class="cv-allday" data-id="${escapeHtml(t.id)}" title="整天活動，點一下看內容">📅 ${escapeHtml(t.title)}</span>`).join('')}</div>
                         </div>
@@ -9232,7 +9509,7 @@ function reply(obj) {
                             name: b.task.course ? b.task.course.name : b.task.title, tip: `${label}${b.task.completed ? '（已完成）' : ''}` };
                     });
                     timed.forEach(s => items.push({ start: s.start, end: s.end, cls: s.est ? 'est' : (s.t.completed ? 'done' : ''), color: this._clockColor(s.t), attr: `data-id="${escapeHtml(s.t.id)}"${!s.est && this._weekDraggable(s.t) ? ' data-drag="1"' : ''}`, name: s.t.title,
-                        tip: `${s.est ? `🔮 預估·第${s.n}次 ` : ''}${s.t.time}${s.dur ? `–${minutesToTime(s.end)}` : ''} ${s.t.title}${s.t.completed && !s.est ? '（已完成）' : ''}` }));
+                        tip: `${s.est ? `🔮 預估·第${s.n}次 ` : ''}${s.label}` }));
                     // 睡眠時段不顯示：整段落在外面的（例如 23:30 的日曆活動）改列在日期下方，不會憑空不見
                     const outside = items.filter(x => x.end <= LO || x.start >= HI);
                     const inside = items.filter(x => !outside.includes(x)).map(x => ({ ...x, start: Math.max(LO, x.start), end: Math.min(HI, x.end) }));
@@ -10209,7 +10486,7 @@ function reply(obj) {
                 this.currentEditingTask = this.getTaskById(taskId);
                 if (!this.currentEditingTask) return;
                 if (this.currentEditingTask.compressed) {   // v8.10.1：視圖上看得到，但細節已精簡，沒有東西可編輯
-                    this.showNotification(`✓「${this.currentEditingTask.title}」已完成超過 3 天，只保留統計資料，不能編輯`);
+                    this.showNotification(`✓「${this.currentEditingTask.title}」已壓縮，只保留統計資料，不能編輯`);
                     this.currentEditingTask = null;
                     return;
                 }
@@ -10756,7 +11033,7 @@ function reply(obj) {
                 this.updateUI();
             }
 
-            // 超前部署（計畫安排）：比預定時刻早 6 小時以上完成（見 planStatusOf）
+            // 超前部署（計畫安排）：比預定時刻早過超前門檻完成（見 planStatusOf）
             isAheadCompletion(task) {
                 return planStatusOf(task, this.overdueLossLog).kind === 'ahead';
             }
@@ -10811,14 +11088,14 @@ function reply(obj) {
                     : `📅 已重新安排 ${plans.length} 個逾期任務${m ? `（今天 ${n}、明天 ${m}）` : '到今天'}`);
                 this.updateUI();
             }
-            // 首頁開著時，任務一超過 6 小時就移進逾期區（每分鐘檢查；沒有新的逾期就不重畫）
+            // 首頁開著時，任務一超過逾期門檻就移進逾期區（每分鐘檢查；沒有新的逾期就不重畫）
             _overdueKey() { return this._overdueTasks().map(t => t.id).join(); }
             _refreshOverdue() {
                 if (this.currentFilter !== 'all' || document.hidden || document.querySelector('.modal.active, .dragging, .cv-ghost')) return;
                 if (this._overdueKey() !== this._shownOverdue) this.renderTasks();
             }
 
-            // 清除「完成日期」超過 30 天的已完成任務，以及 30 天前的逾期損失記錄，避免資料無限累積。
+            // 清除「完成日期」超過 thresholds.purgeDays 天（預設 28）的已完成任務，以及同樣天數前的逾期損失記錄，避免資料無限累積。
             // 由 init()（開 App 時）與 compressCompletedTasks()／壓縮鈕共用。回傳被清除的「任務」筆數。
             purgeOldData() {
                 const cutoffStr = this._purgeCutoffStr();
@@ -10845,9 +11122,9 @@ function reply(obj) {
                 try { this.autoCompress(); } catch (e) { console.error('自動壓縮失敗:', e); }
             }
 
-            // v8.0.1：取消手動壓縮鈕，改為自動壓縮「完成超過 3 天」的任務（開 App、回到前景、每小時檢查）
+            // v8.0.1：取消手動壓縮鈕，改為自動壓縮完成超過 thresholds.compressDays 天（預設 7）的任務（開 App、回到前景、每小時檢查）
             _compressCutoffStr() {
-                return addDaysToDate(localDateStr(), -3);   // 完成日 < 今天-3 天 → 完成已超過 3 天
+                return addDaysToDate(localDateStr(), -thresholds.compressDays);   // 完成日早於這天 → 壓縮
             }
             autoCompress() {
                 const cutoff = this._compressCutoffStr();
@@ -10963,7 +11240,7 @@ function reply(obj) {
                     '你是溫和但直接的時間管理教練，使用者是醫學系學生，用 TodoMaster 記錄任務的預估與實際時間。',
                     '請用繁體中文（台灣用語）、Markdown 輸出，只根據提供的資料分析，不要編造資料裡沒有的任務或數字。',
                     '定義：累積型＝習慣養成（多累積＝實際－預估、少做了＝預估－實際）；任務型 超出預估 15% 以上＝浪費、少 15% 以上＝節省；',
-                    '計畫安排：預定時刻前後 6 小時內完成＝準時、更早＝超前部署、更晚＝補做（沒有時刻的任務、日曆活動與課程看是不是排定當天）。效率＝預估÷實際，大於 1 代表比預估快。',
+                    `計畫安排：準時＝${planRuleText().ontime}、超前部署＝${planRuleText().ahead}、補做＝${planRuleText().late}（沒有時刻的任務、日曆活動與課程看是不是排定當天）。效率＝預估÷實際，大於 1 代表比預估快。`,
                     '完成時間是使用者按下完成的時刻；集中在深夜到凌晨（23:00–05:00）完成，可能代表作息混亂或趕工。',
                     '依序輸出這四段（每段 2–4 點，總長 450 字內）：',
                     '### ⚠️ 超時的任務（哪些任務超時、可能原因）',
@@ -11248,7 +11525,7 @@ function reply(obj) {
                         const local = this._exportState();
                         const merged = mergeStates(local, incoming, {
                             now: this.cloud ? this.cloud.now() : Date.now(),
-                            purgeCutoff: this._purgeCutoffStr(),
+                            purgeCutoff: this._purgeCutoffStr(incoming.catalog),
                             ...(resolve ? { resolve } : {})
                         });
                         const n = countStateChanges(local, merged);
@@ -11868,6 +12145,7 @@ function reply(obj) {
                     </div>`;
                 }).join('');
                 this.aiDrafts = drafts;
+                enhanceTimeInputs($('aiPreview'));
 
                 // 把一組欄位值填進卡片的下拉／輸入框；「更新既有」用既有任務疊上 AI 建議、「新增」用 AI 草稿
                 const fill = card => {
@@ -12216,9 +12494,9 @@ function reply(obj) {
                     </div>
                     <div class="sd-head">📅 計畫安排</div>
                     <div class="sd-grid">
-                        ${box('🚀 超前部署', `${pc('ahead')} 個`, '比預定時刻早 6 小時以上', '#51cf66')}
-                        ${box('📅 準時', `${pc('ontime')} 個`, '預定時刻前後 6 小時內', 'var(--text-primary)')}
-                        ${box('🔁 補做', `${pc('late')} 個`, '晚 6 小時以上，或逾期重排', '#ffa94d')}
+                        ${box('🚀 超前部署', `${pc('ahead')} 個`, planRuleText().ahead, '#51cf66')}
+                        ${box('📅 準時', `${pc('ontime')} 個`, planRuleText().ontime, 'var(--text-primary)')}
+                        ${box('🔁 補做', `${pc('late')} 個`, planRuleText().late, '#ffa94d')}
                     </div>`;
             }
 

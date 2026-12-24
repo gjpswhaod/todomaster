@@ -101,11 +101,11 @@ test('複製：回傳副本 id；課表副本是一般任務；不帶原本的�
     assert.deepEqual([copy.completed, copy.completedDate, copy.actualTime, copy.date, copy.time], [false, null, null, D, '09:00']);
 });
 
-test('自動壓縮保留時刻與時長 → 視圖上照原時段變暗顯示', () => {
-    const today = lib.localDateStr(), day = lib.addDaysToDate(today, -5);
-    const app = makeApp(lib, [T('old', '10:00', { date: day, ...B(3), completed: true, completedDate: day, completedAt: new Date(Date.now() - 5 * 864e5).toISOString() })]);
+test('自動壓縮保留時刻與完成時間 → 視圖上照實際時段變暗顯示（v8.11.0）', () => {
+    const today = lib.localDateStr(), day = lib.addDaysToDate(today, -8);
+    const app = makeApp(lib, [T('old', '10:00', { date: day, ...B(3), completed: true, completedDate: day, completedAt: new Date(`${day}T15:00:00`).toISOString() })]);
     assert.equal(app.autoCompress(), 1);
     const { timed } = app._dayBlocks(day, []);
-    assert.deepEqual(plain(timed.map(s => [s.t.id, s.start, s.end])), [['old', 600, 690]]);
+    assert.deepEqual(plain(timed.map(s => [s.t.id, s.start, s.end])), [['old', 810, 900]]);
     assert.equal(app._tasksOnDate(day).length, 1);
 });

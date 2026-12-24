@@ -29,7 +29,7 @@ test('collectDeviceSettings：四項設定都讀到，不帶裝置自己的狀�
 
 test('collectDeviceSettings：沒設定、停用、測試用 apiBase 都不帶', () => {
     ls.clear();
-    eq(JSON.parse(JSON.stringify(lib.collectDeviceSettings(ls))), { sync: null, ai: null, gcal: null, digest: null });
+    eq(JSON.parse(JSON.stringify(lib.collectDeviceSettings(ls))), { sync: null, ai: null, gcal: null, digest: null, prefs: null });
     ls.setItem(lib.SYNC_CFG_KEY, JSON.stringify({ ...GH, apiBase: 'http://x' }));
     ls.setItem('todoGcalConfig', JSON.stringify({ clientId: CID, enabled: false }));
     ls.setItem(lib.DIGEST_CFG_KEY, JSON.stringify({ url: 'u', key: 'k', enabled: false }));
