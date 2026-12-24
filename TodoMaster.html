@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.9.15 -任務管理工具</title>
+    <title>TodoMaster v8.9.16 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1475,16 +1475,16 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.9.15';
+        const APP_VERSION = 'v8.9.16';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
         // 一個 block＝25 分鐘專注＋5 分鐘獎勵（排程仍以 30 分鐘計）。勾完 30 分鐘／多 blocks 任務、或點掉多 block 任務的一段＝完成一個 block
         // → 填「本次產出和下一步建議」→ 跳出獎勵視窗，從內建群組「🎁 獎勵任務」依權重隨機抽一個；每 4 個 block 換成 10 分鐘大獎勵。
-        // 獎勵可存進存摺（最多 20 分鐘），存滿只能當下用掉。10 分鐘內、非連續任務不算 block。
+        // 獎勵可存進存摺（最多 30 分鐘，v8.9.16 起），存滿只能當下用掉。10 分鐘內、非連續任務不算 block。
         const REWARD_GROUP_ID = 'grp_reward';
         const REWARD_GROUP_NAME = '獎勵任務';
-        const REWARD_SMALL_MIN = 5, REWARD_BIG_MIN = 10, REWARD_BIG_EVERY = 4, REWARD_BANK_MAX = 20;
+        const REWARD_SMALL_MIN = 5, REWARD_BIG_MIN = 10, REWARD_BIG_EVERY = 4, REWARD_BANK_MAX = 30;
         const REWARD_FULL_MSG = '獎勵已達儲存上限，休息一下吧！';
         const REWARD_CHEERS = [
             '專注了一整個 block，給自己一點掌聲 👏',
@@ -3765,7 +3765,9 @@ function reply(obj) {
         // 時鐘視圖畫成整塊扇形（能在 TDM 拖動改時間的任務才畫成環形），排任務時刻和它們重疊就擋（scheduleError）
         // v8.9.0：每天固定的用餐時段（早餐 30、午餐 40、晚餐 90 分鐘）也是不可排時段（kind 'meal'），可在「🍽️ 用餐時段」調整
         // 回傳 [{ start, end, kind: 'sleep'|'fixed'|'meal', task, meal }]（分鐘，依開始排序）；沒給 date 時只有睡眠時段
-        function busyBlocksOn(tasks, date, meals = mealSettings) {
+        // v8.9.16：固定行程提早勾選完成 → 只佔到勾選的時刻（fixedBusyEnd），之後的時間可以排任務；還沒開始就勾選 → 完全不佔。
+        // forClock＝true（畫時鐘用）：完成的固定行程仍畫完整時段，用餐盥洗的位置和排程時相同
+        function busyBlocksOn(tasks, date, meals = mealSettings, forClock = false) {
             const out = [
                 { start: 0, end: SLEEP_END_MIN, kind: 'sleep', task: null },
                 { start: SLEEP_START_MIN, end: 24 * 60, kind: 'sleep', task: null }
@@ -3774,11 +3776,22 @@ function reply(obj) {
                 if (!t || !isFixedTask(t) || t.date !== date || isSubtask(t)) continue;
                 const start = timeToMinutes(t.time);
                 if (start === null) continue;
-                const dur = getTaskPlannedMinutes(t);
-                out.push({ start, end: Math.min(24 * 60, start + Math.max(dur, 5)), kind: 'fixed', task: t });
+                const fullEnd = Math.min(24 * 60, start + Math.max(getTaskPlannedMinutes(t), 5));
+                const end = fixedBusyEnd(t, start, fullEnd);
+                if (end > start || forClock) out.push({ start, end, fullEnd, kind: 'fixed', task: t });
             }
-            if (date) out.push(...mealBlocksAround(out, meals));
+            if (date) out.push(...mealBlocksAround(out.filter(b => b.end > b.start), meals));
+            if (forClock) for (const b of out) if (b.kind === 'fixed') b.end = b.fullEnd;
             return out.sort((a, b) => a.start - b.start);
+        }
+        // 固定行程實際佔用到幾分（v8.9.16）：未完成＝結束時刻；提早完成＝勾選的時刻；開始前就完成（或不知道何時完成）＝開始時刻（不佔時間）
+        function fixedBusyEnd(task, start, end) {
+            if (!task.completed) return end;
+            const at = task.completedAt ? new Date(task.completedAt) : null;
+            if (!at || isNaN(at)) return start;
+            const day = localDateStr(at);
+            if (day !== task.date) return day < task.date ? start : end;
+            return Math.min(end, Math.max(start, at.getHours() * 60 + at.getMinutes()));
         }
         // ===== 固定用餐時段（v8.9.0）=====
         // v8.9.2：晚餐 90→30 分、多一段盥洗 60 分（和晚餐分開）；kind 仍是 'meal'，盥洗 isMeal=false（不能和聚餐重疊）
@@ -3889,14 +3902,17 @@ function reply(obj) {
         }
 
         // ===== 一鍵重排重疊任務（v8.9.9）=====
+        const ceil5 = m => Math.ceil(m / 5) * 5, floor5 = m => Math.floor(m / 5) * 5;
         // date 當天有時刻、還沒完成、能在 TDM 改時間的任務（不含固定行程、子任務、獎勵、已壓縮、預計 0 分鐘）：
         // 1) 依開始時刻（同時刻依清單順序）逐一檢查：和不可排時段（睡眠、課表、日曆活動、用餐盥洗）或前面已保留的任務重疊 → 要移動，
         //    否則保留原時刻；執行中的任務一律保留、最先佔位
         //    v8.9.10：今天時段已過完（結束時刻 ≤ 現在）還沒完成、也沒在執行的＝逾期，一併移到現在以後的空檔
         // 2) 要移動的依原時刻順序，放進「原時刻以後（不早於現在）」第一個放得下的空檔（5 分鐘對齊）；後面沒空檔 → 從現在起找；
         //    到 23:00 都放不下 → 保留原時刻，回報排不下
+        //    v8.9.16：現有空檔都放不下時，允許挪動不重疊的任務，把零碎空檔併成一段給它（makeRoomFor，挪動越少越好）；
+        //    執行中、已經開始的任務不挪。這些任務也列在 moves（shifted＝true）
         // 3) v8.9.14：非連續任務只在和不可排時段重疊時移動（nonContinuousShift），不佔位、也不算逾期
-        // nowMin：今天＝現在分鐘，未來的日子傳 -1。回傳 { moves: [{ task, from, to }]（to＝'HH:MM'）, unplaced: [task] }
+        // nowMin：今天＝現在分鐘，未來的日子傳 -1。回傳 { moves: [{ task, from, to, overdue, shifted }]（to＝'HH:MM'）, unplaced: [task] }
         function planOverlapReflow(tasks, date, nowMin = -1, runningId = null) {
             const busy = busyBlocksOn(tasks, date).map(b => ({ start: b.start, end: b.end }));
             const list = (tasks || []).filter(t => t && t.date === date && !t.completed && !isSubtask(t) && !isFixedTask(t)
@@ -3907,32 +3923,108 @@ function reply(obj) {
             const kept = [], movers = [];
             for (const x of list) {
                 const overdue = nowMin >= 0 && x.t.id !== runningId && x.start + x.dur <= nowMin;
-                if (x.t.id === runningId || (!overdue && !hits([...busy, ...kept], x.start, x.start + x.dur))) kept.push({ start: x.start, end: x.start + x.dur });
+                if (x.t.id === runningId || (!overdue && !hits([...busy, ...kept], x.start, x.start + x.dur))) kept.push({ start: x.start, end: x.start + x.dur, x });
                 else movers.push(x);
             }
-            const occ = [...busy, ...kept];
             const floor = Math.max(SLEEP_END_MIN, nowMin);
+            // 執行中或已經開始的任務不能挪，和不可排時段一樣當成障礙；其餘（還沒開始的）可以挪
+            const canShift = k => k.x.t.id !== runningId && k.start >= floor;
+            const walls = [...busy, ...kept.filter(k => !canShift(k))];
+            let placed = kept.filter(canShift);
             const findSlot = (from, dur) => {
-                const up5 = m => Math.ceil(m / 5) * 5;
-                const cands = [from, ...occ.map(o => o.end).filter(m => m > from)].map(up5).sort((a, b) => a - b);
+                const occ = [...walls, ...placed];
+                const cands = [from, ...occ.map(o => o.end).filter(m => m > from)].map(ceil5).sort((a, b) => a - b);
                 return cands.find(s => s + dur <= SLEEP_START_MIN && !hits(occ, s, s + dur)) ?? null;
             };
-            const moves = [], unplaced = [];
+            const unplaced = [];
             for (const x of movers) {
-                let s = findSlot(Math.max(floor, x.start), x.dur);
-                if (s === null) s = findSlot(floor, x.dur);
-                if (s === null) { unplaced.push(x.t); continue; }
-                occ.push({ start: s, end: s + x.dur });
-                moves.push({ task: x.t, from: x.t.time, to: minutesToTime(s), overdue: nowMin >= 0 && x.start + x.dur <= nowMin });
+                const s = findSlot(Math.max(floor, x.start), x.dur) ?? findSlot(floor, x.dur);
+                const next = s !== null ? [...placed, { start: s, end: s + x.dur, x }] : makeRoomFor(x, placed, walls, floor);
+                if (next) placed = next;
+                else unplaced.push(x.t);
             }
+            const isMover = new Set(movers);
+            const moves = placed.filter(p => p.start !== p.x.start)
+                .sort((a, b) => isMover.has(b.x) - isMover.has(a.x) || a.x.start - b.x.start || a.x.i - b.x.i)
+                .map(({ x, start }) => ({
+                    task: x.t, from: x.t.time, to: minutesToTime(start),
+                    overdue: nowMin >= 0 && x.start + x.dur <= nowMin, shifted: !isMover.has(x)
+                }));
+            // 要重排的任務留在原時刻、改由別的任務讓開時，讓開的就是這次要移的任務
+            if (moves.every(m => m.shifted)) moves.forEach(m => { m.shifted = false; });
             for (const t of tasks || []) {
                 if (!t || t.date !== date || t.id === runningId) continue;
                 const shift = nonContinuousShift(tasks, t, nowMin);
                 if (!shift) continue;
                 if (shift.to === null) unplaced.push(t);
-                else moves.push({ task: t, from: t.time, to: shift.to, overdue: false });
+                else moves.push({ task: t, from: t.time, to: shift.to, overdue: false, shifted: false });
             }
             return { moves, unplaced };
+        }
+        // 挪動 placed 裡的任務，騰出一段連續空檔放 x（v8.9.16）。placed：[{ start, end, x }]；walls：不能動的時段；floor：最早可排分鐘。
+        // 1) 先在同一段（兩個障礙之間）內前後挪；挑挪動項數最少、總位移最小、離 x 原時刻最近的排法
+        // 2) 還是不夠 → 把那一段裡的部分任務移到別段空檔（先試移一項，再試從長的開始移好幾項）
+        // 回傳新的 placed（含 x），放不下 → null。不改動傳入的陣列
+        function makeRoomFor(x, placed, walls, floor) {
+            const segs = [];
+            let cur = floor;
+            for (const w of [...walls].sort((a, b) => a.start - b.start)) {
+                if (w.end <= cur) continue;
+                if (w.start > cur) segs.push({ start: cur, end: Math.min(w.start, SLEEP_START_MIN) });
+                cur = w.end;
+            }
+            if (cur < SLEEP_START_MIN) segs.push({ start: cur, end: SLEEP_START_MIN });
+            const inSeg = (list, g) => list.filter(p => p.start >= g.start && p.end <= g.end).sort((a, b) => a.start - b.start);
+            const sum = list => list.reduce((n, p) => n + p.end - p.start, 0);
+            // 在 g 這段內把 item 放在第 k 個位置、從 s 開始：左邊的往前擠、右邊的往後推，沒碰到的不動
+            const layout = (g, list, item, k, s) => {
+                const out = [{ start: s, end: s + item.dur, x: item }];
+                let moved = 0, shift = 0;
+                const put = (p, start) => {
+                    if (start !== p.start) { moved++; shift += Math.abs(start - p.start); }
+                    out.push({ start, end: start + p.end - p.start, x: p.x });
+                };
+                let limit = s;
+                for (let i = k - 1; i >= 0; i--) {
+                    const p = list[i], st = p.end <= limit ? p.start : floor5(limit - (p.end - p.start));
+                    if (st < g.start) return null;
+                    put(p, st); limit = st;
+                }
+                limit = s + item.dur;
+                for (let i = k; i < list.length; i++) {
+                    const p = list[i], st = p.start >= limit ? p.start : ceil5(limit);
+                    if (st + p.end - p.start > g.end) return null;
+                    put(p, st); limit = st + p.end - p.start;
+                }
+                return { out, moved, shift, dist: Math.abs(s - item.start) };
+            };
+            const better = (a, b) => !b || a.moved - b.moved < 0 || (a.moved === b.moved && (a.shift < b.shift || (a.shift === b.shift && a.dist < b.dist)));
+            const insert = (item, list, only = segs) => {
+                let best = null;
+                for (const g of only) {
+                    const cur = inSeg(list, g);
+                    if (sum(cur) + item.dur > g.end - g.start) continue;
+                    for (let k = 0; k <= cur.length; k++) for (let s = ceil5(g.start); s + item.dur <= g.end; s += 5) {
+                        const r = layout(g, cur, item, k, s);
+                        if (r && better(r, best)) best = { ...r, seg: cur };
+                    }
+                }
+                return best && [...list.filter(p => !best.seg.includes(p)), ...best.out];
+            };
+            const direct = insert(x, placed);
+            if (direct) return direct;
+            const evict = (g, gone) => {
+                let list = insert(x, placed.filter(p => !gone.includes(p)), [g]);
+                for (const p of gone) list = list && insert({ ...p.x, start: p.start }, list);
+                // insert 用的是帶「目前時刻」的副本，換回原本的項目（呼叫端用它判斷原時刻）
+                return list && list.map(p => { const o = gone.find(q => q.x.t === p.x.t); return o ? { ...p, x: o.x } : p; });
+            };
+            for (const g of segs.filter(v => v.end - v.start >= x.dur)) {
+                const cur = inSeg(placed, g).sort((a, b) => (a.end - a.start) - (b.end - b.start));
+                for (const p of cur) { const r = evict(g, [p]); if (r) return r; }
+                for (let n = 2; n <= cur.length; n++) { const r = evict(g, cur.slice(-n).reverse()); if (r) return r; }
+            }
+            return null;
         }
         // 時間衝突時「安排到當天最近時間」（v8.9.9）：date 當天和 time 最接近、放得下 minutes 分鐘的時刻（5 分鐘對齊）。
         // 先找不撞不可排時段、也不撞其他未完成任務的空檔；找不到再只避開不可排時段。今天不早於現在。都沒有 → null
@@ -7724,7 +7816,8 @@ function reply(obj) {
                 const shifts = new Map();   // id → 新分鐘數
                 const eff = t => shifts.has(t.id) ? shifts.get(t.id) : timeToMinutes(t.time);
                 const dayTasks = date => this.tasks
-                    .filter(t => t.id !== task.id && t.date === date && t.time && !isSubtask(t) && !t.compressed);
+                    .filter(t => t.id !== task.id && t.date === date && t.time && !isSubtask(t) && !t.compressed
+                        && !(t.completed && isFixedTask(t)));   // v8.9.16：勾選完成的固定行程不再佔時間
                 const oldMin = timeToMinutes(oldTime);
                 if (dur > 0 && oldDate && oldMin !== null) {
                     let cur = oldMin + dur;
@@ -7739,7 +7832,13 @@ function reply(obj) {
                 const prev = prevId && this.getTaskById(prevId);
                 const next = nextId && this.getTaskById(nextId);
                 let newMin;
-                if (prev && prev.time) newMin = eff(prev) + getTaskPlannedMinutes(prev);
+                if (prev && prev.time && prev.completed && isFixedTask(prev)) {
+                    // v8.9.16：排在提早勾選的日曆活動／課程後面 → 不等它的結束時刻，直接從現在（還沒開始的活動則從它的開始時刻）排
+                    const st = eff(prev), full = st + getTaskPlannedMinutes(prev);
+                    newMin = fixedBusyEnd(prev, st, full);
+                    if (newMin < full && task.date === today) newMin = Math.max(newMin, nowMin);
+                }
+                else if (prev && prev.time) newMin = eff(prev) + getTaskPlannedMinutes(prev);
                 else if (next && next.time) newMin = Math.max(0, eff(next) - dur);
                 else newMin = timeToMinutes(fallback);
                 // v8.4.2：只能重新安排到未來；落點早於現在（或在過去的日期）→ 預定時刻改成現在
@@ -7793,12 +7892,14 @@ function reply(obj) {
                     this.showNotification(unplaced.length ? `⚠️ 有 ${unplaced.length} 項任務到 23:00 前都排不下，請改到別天或縮短` : '✅ 沒有重疊或逾期的任務');
                     return 0;
                 }
-                const lines = moves.map(m => `・${m.from} → ${m.to}　${m.task.title}${m.overdue ? '（逾期）' : ''}`);
+                const line = m => `・${m.from} → ${m.to}　${m.task.title}${m.overdue ? '（逾期）' : ''}`;
+                const main = moves.filter(m => !m.shifted), shifted = moves.filter(m => m.shifted);
+                const extra = shifted.length ? `\n\n為了騰出空檔，也會挪動 ${shifted.length} 項不重疊的任務：\n${shifted.map(line).join('\n')}` : '';
                 const warn = unplaced.length ? `\n\n⚠️ 另有 ${unplaced.length} 項到 23:00 前排不下，保留原時間：\n${unplaced.map(t => `・${t.time}　${t.title}`).join('\n')}` : '';
-                if (!confirm(`要把 ${moves.length} 項任務移到空檔嗎？\n\n${lines.join('\n')}${warn}`)) return 0;
+                if (!confirm(`要把 ${main.length} 項任務移到空檔嗎？\n\n${main.map(line).join('\n')}${extra}${warn}`)) return 0;
                 moves.forEach(m => this.updateTask(m.task.id, { time: m.to }));
                 this.updateUI();
-                this.showNotification(`🔀 已重排 ${moves.length} 項任務${unplaced.length ? `（${unplaced.length} 項排不下）` : ''}`);
+                this.showNotification(`🔀 已重排 ${main.length} 項任務${shifted.length ? `，並挪動 ${shifted.length} 項騰出空檔` : ''}${unplaced.length ? `（${unplaced.length} 項排不下）` : ''}`);
                 return moves.length;
             }
 
@@ -7811,7 +7912,8 @@ function reply(obj) {
                 const { today, nowMin } = this._nowSlot();
                 const shifts = new Map();   // id → 新分鐘數
                 const dayTasks = date => this.tasks
-                    .filter(t => t.id !== task.id && t.date === date && t.time && !isSubtask(t) && !t.compressed);
+                    .filter(t => t.id !== task.id && t.date === date && t.time && !isSubtask(t) && !t.compressed
+                        && !(t.completed && isFixedTask(t)));   // v8.9.16：勾選完成的固定行程不再佔時間
                 const effective = t => shifts.has(t.id) ? shifts.get(t.id) : timeToMinutes(t.time);
                 const chain = (date, startMin, delta) => {
                     const list = dayTasks(date).filter(t => effective(t) >= startMin)
@@ -8826,7 +8928,7 @@ function reply(obj) {
                 // 預估任務（和月曆一樣：迴圈尚未建立的未來各次），只有今天以後才有，畫成虛線框
                 const est = dayStr >= realToday ? (this.projectRecurrences(dayStr, dayStr).get(dayStr) || []) : [];
                 // v8.8.4：不可排時段（睡眠、日曆活動、課表）畫成整塊扇形；能拖動改時間的任務才進分道畫成環形
-                const busy = busyBlocksOn(all, dayStr);
+                const busy = busyBlocksOn(all, dayStr, undefined, true);
                 const fixed = busy.filter(b => b.kind === 'fixed');
                 const timed = [...shown.map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true, n: p.n }))]
                     .filter(x => timeToMinutes(x.t.time) !== null && !isFixedTask(x.t))
@@ -8949,7 +9051,7 @@ function reply(obj) {
                                 <span class="${free < 0 ? 'cv-neg' : 'cv-pos'}">${free < 0 ? '超出' : '扣掉待完成，還空'} <strong>${hm(Math.abs(free))}</strong></span>` : ''}
                             </div>
                             ${nextUp ? `<div class="cv-next">${nextUp.start <= nowMin ? '▶ 進行中' : '⏭ 下一個'}：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}${nextUp.start > nowMin ? `，${hm(nextUp.start - nowMin)}後` : ''}）</div>` : ''}
-                            ${overlap.moves.length || overlap.unplaced.length ? `<button type="button" class="cv-reflow-btn" title="把重疊的任務、今天已過時段還沒做的任務、和固定活動重疊的非連續任務移到當天剩下的空檔（會先列出變更讓你確認）">🔀 一鍵重排（${overlap.moves.length + overlap.unplaced.length}）</button>` : ''}
+                            ${overlap.moves.length || overlap.unplaced.length ? `<button type="button" class="cv-reflow-btn" title="把重疊的任務、今天已過時段還沒做的任務、和固定活動重疊的非連續任務移到當天剩下的空檔；空檔太零碎時會挪動其他任務騰出時間（會先列出變更讓你確認）">🔀 一鍵重排（${overlap.moves.filter(m => !m.shifted).length + overlap.unplaced.length}）</button>` : ''}
                             <div class="cv-meals">${meals.map(b => `<span${b.end <= nowMin ? ' class="done"' : ''}>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button>${all.filter(isAllDayEvent).map(t => `<span class="cv-allday" data-id="${escapeHtml(t.id)}" title="整天活動，點一下看內容">📅 ${escapeHtml(t.title)}</span>`).join('')}</div>
                         </div>
                     </div>`;
