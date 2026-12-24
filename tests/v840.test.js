@@ -43,7 +43,7 @@ test('今天／明天排程依時刻排序，排除子任務與獎勵任務，�
 
 test('逾期只列未完成、未暫停、有日期的任務；不限期不算', () => {
     const md = lib.buildDigestMarkdown(state, TODAY, NOW, '');
-    const sec = md.split('## 已過日期仍未完成')[1].split('##')[0];
+    const sec = md.split('## 逾期仍未完成')[1].split('##')[0];
     assert.match(sec, /^（1 項）/);
     assert.match(sec, /2026-12-10 過期 A/);
     assert.ok(!sec.includes('過期暫停') && !sec.includes('不限期'));

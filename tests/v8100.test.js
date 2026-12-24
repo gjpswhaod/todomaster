@@ -23,16 +23,16 @@ test('monthCellTitles：只列 30 分鐘以上，最多 3 個，時間長的優�
     assert.deepEqual(plain(lib.monthCellTitles(items.slice(0, 2)).map(x => x.t.id)), ['half']);
 });
 
-test('隱藏已完成時：月視圖和日／週視圖都保留完成的固定行程，隱藏完成的一般任務', () => {
+test('隱藏已完成時：日、週、月視圖都保留完成的固定行程與一般任務（v8.10.1），只變暗', () => {
     const app = makeApp(lib, [
         T('done', '09:00', { completed: true }), T('todo', '10:00'),
         T('class', '13:00', { course: { name: 'x', end: '14:00' }, completed: true }),
         T('event', '15:00', { gcal: { end: '16:00', color: '#039be5' }, completed: true })
     ]);
     app.showCompleted = false;
-    assert.deepEqual(plain(app._tasksOnDate(D).map(t => t.id)), ['todo', 'class', 'event']);
+    assert.deepEqual(plain(app._tasksOnDate(D).map(t => t.id)), ['done', 'todo', 'class', 'event']);
     const { busy, timed } = app._dayBlocks(D, []);
-    assert.deepEqual(plain(timed.map(s => s.t.id)), ['todo']);
+    assert.deepEqual(plain(timed.map(s => s.t.id)), ['done', 'todo']);
     assert.deepEqual(plain(busy.filter(b => b.kind === 'fixed').map(b => b.task.id)), ['class', 'event']);
     assert.equal(app._clockColor(app.tasks[2]), '#8b5cf6');
     assert.equal(app._clockColor(app.tasks[3]), '#039be5');
