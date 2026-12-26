@@ -56,7 +56,7 @@ test('Markdown：| 跳脫、換行變 <br>，附上前一晚的緊急解鎖理�
         d_A: { at: 1, outputs: [{ at: at(6, 10), day: '2026-12-06', task: 'A|B', text: '第一行\n第二行' }], unlocks: [{ at: at(5, 23, 40), until: at(6, 0, 40), day: '2026-12-05', reason: '明早交報告' }] }
     };
     const md = lib.sleepSummaryMarkdown(lib.buildSleepSummary(sleep, '2026-12-06'));
-    assert.match(md, /^\| 任務 \| 產出和下一步 \|\n\| --- \| --- \|\n\| A\\\|B \| 第一行<br>第二行 \|/);
+    assert.match(md, /^\| 任務 \| 過程思考 \| 產出和下一步 \|\n\| --- \| --- \| --- \|\n\| A\\\|B \|  \| 第一行<br>第二行 \|/);
     assert.match(md, /昨晚緊急解鎖理由\*\*\n- 23:40–00:40：明早交報告/);
     // 隔天的彙整不再列這筆理由
     assert.doesNotMatch(lib.sleepSummaryMarkdown(lib.buildSleepSummary(sleep, '2026-12-07')), /明早交報告/);

@@ -52,7 +52,7 @@ const EXPORTS = [
     'pickWeighted', 'normalizeRewardState', 'rewardBankTotal', 'appendNote',
     'computeRewardState', 'timeControlOf', 'planStatusOf', 'timeBalanceOf', 'weekRangeFor', 'buildWeeklyStats', 'applyCatalogToTasks', 'countsAsMini', 'needsOutput', 'isAllDayEvent',
     'isSleepMinute', 'sleepDayOf', 'weekStartOf', 'scheduleError', 'busyBlocksOn', 'normalizeSleepDev', 'pruneSleepDev', 'sleepUnlocksInWeek',
-    'activeSleepUnlock', 'buildSleepSummary', 'sleepSummaryMarkdown', 'SLEEP_UNLOCK_PER_WEEK', 'SLEEP_UNLOCK_MS',
+    'activeSleepUnlock', 'processKey', 'pruneHistory', 'expiredHistory', 'weekReviewMarkdown', 'buildSleepSummary', 'sleepSummaryMarkdown', 'SLEEP_UNLOCK_PER_WEEK', 'SLEEP_UNLOCK_MS',
     'buildDigestMarkdown', 'DIGEST_APPS_SCRIPT', 'DIGEST_MIN_GAP_MS',
     'isSleepExempt', 'sleepExemptFormValue', 'notesToSubtaskTitles', 'subtaskEstimateFor',
     'parseCourseTime', 'normalizeCourseDate', 'parseCourseText', 'parseCourseImport', 'buildCoursePlan', 'courseOccurrenceFields',

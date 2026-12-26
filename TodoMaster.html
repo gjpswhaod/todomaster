@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.11.0 -任務管理工具</title>
+    <title>TodoMaster v8.12.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -148,6 +148,23 @@
         .so-table td.so-act { width: 34px; text-align: center; vertical-align: top; }
         .so-edit { background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 2px 4px; border-radius: 4px; }
         .so-edit:hover { background: var(--bg-tertiary); }
+        .so-table .so-edit { float: right; }
+        .so-table.both td:first-child { width: 24%; }
+        .so-table.both td { width: 38%; overflow-wrap: anywhere; }
+        .hist-nav { display: flex; align-items: center; gap: 8px; margin: 0; }
+        .hist-nav.center { justify-content: center; margin-bottom: 12px; font-weight: 600; }
+        .hist-nav button { background: var(--bg-tertiary); border: none; color: var(--text-primary); border-radius: 6px; width: 30px; height: 28px; font-size: 1.05rem; cursor: pointer; }
+        .hist-nav button:disabled { opacity: 0.35; cursor: default; }
+        .log-modes { display: inline-flex; gap: 4px; margin-bottom: 8px; }
+        .log-modes button { border: none; background: var(--bg-tertiary); color: var(--text-secondary); font: inherit; font-size: 0.82rem; padding: 5px 14px; border-radius: 6px; cursor: pointer; }
+        .log-modes button.active { background: var(--accent-primary); color: #fff; }
+        /* 💭 過程思考（v8.12.0） */
+        .proc-panel { margin-top: 6px; }
+        .proc-panel[hidden] { display: none; }
+        .proc-toggle { background: none; border: none; color: var(--accent-primary); font: inherit; font-size: 0.85rem; padding: 4px 0; cursor: pointer; }
+        .proc-panel .proc-text { width: 100%; box-sizing: border-box; min-height: 90px; margin-top: 4px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 0.9rem; resize: vertical; }
+        .form-group .proc-text { min-height: 60px; }
+        .cv-now .cv-copy-btn { margin-left: 8px; }
         .so-time { font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; }
         .so-input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); resize: vertical; }
         .so-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
@@ -1333,18 +1350,46 @@
         .cloud-status.busy { color: var(--accent-primary); }
         .cloud-status.warn { color: var(--category-review); }
         .cloud-status.err { color: var(--accent-secondary); }
-        /* v8.5.1：⚙️ 變更金鑰視窗 */
+        /* ⚙️ 設定視窗（v8.12.0）：四個分頁，標題與分頁列固定在上方 */
+        .set-modal { max-width: 640px; height: 86vh; padding-top: 0; }
+        .set-top { display: flex; justify-content: space-between; align-items: center; padding-top: 20px; }
+        .set-top .modal-header { margin: 0; }
+        .set-tabs { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--bg-secondary); padding: 12px 0; }
+        .set-tabs button { border: none; background: var(--bg-tertiary); color: var(--text-secondary); font: inherit; font-size: 0.88rem; padding: 9px 4px; border-radius: 6px; cursor: pointer; }
+        .set-tabs button.active { background: var(--accent-primary); color: #fff; font-weight: 600; }
+        .set-page[hidden] { display: none; }
+        .set-sec { display: block; border-top: 1px solid var(--bg-tertiary); padding: 14px 0 18px; scroll-margin-top: 60px; }
+        .set-sec h4 { margin: 0 0 8px; font-size: 1rem; color: var(--text-primary); }
+        .set-sub { margin-top: 12px; padding-left: 12px; border-left: 3px solid var(--bg-tertiary); }
+        .set-line { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+        .set-line .cloud-status { flex: 1 1 200px; margin: 0; }
+        .set-line > input { flex: 1; min-width: 0; }
+        .set-line.end { justify-content: flex-end; }
+        .set-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px 10px; align-items: center; margin: 8px 0; }
+        .set-grid label { font-size: 0.88rem; color: var(--text-primary); }
+        .set-sec input:not([type="file"]), .set-sec select, .set-sec textarea { background: var(--bg-tertiary); border: 1px solid var(--bg-tertiary); border-radius: 6px; padding: 8px 10px; color: var(--text-primary); font: inherit; font-size: 0.9rem; box-sizing: border-box; }
+        .set-grid > input, .set-grid > select, .set-sec > textarea { width: 100%; min-width: 0; }
+        .set-sec .th-row span { white-space: nowrap; }
+        .set-sec .th-row input { width: 72px; }
+        .set-inline { font-size: 0.88rem; color: var(--text-secondary); }
+        .set-inline input { width: 64px; }
+        .set-note { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.6; margin-top: 6px; }
+        .set-help { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.6; margin-top: 6px; }
+        .set-help summary { cursor: pointer; }
+        .set-help p { margin: 6px 0; }
+        @media (max-width: 768px) {
+            .set-modal { width: 96%; padding: 0 14px 20px; }
+            .set-tabs button { font-size: 0.78rem; white-space: nowrap; }
+            .set-ico { display: block; }
+            .set-grid { grid-template-columns: 1fr; gap: 4px; }
+            .set-grid label { margin-top: 6px; }
+        }
+
         .course-preview { max-height: 46vh; overflow-y: auto; font-size: 0.82rem; line-height: 1.6; }
         .course-preview .cp-item { background: var(--bg-tertiary); border-left: 3px solid #8b5cf6; border-radius: 6px; padding: 6px 10px; margin-top: 6px; }
         .course-preview .cp-item.warn { border-left-color: var(--accent-secondary); }
         .course-preview .cp-name { font-weight: 600; color: var(--text-primary); }
         .course-preview .cp-sub { color: var(--text-secondary); }
-        .keys-row { background: var(--bg-tertiary); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
-        .keys-row h4 { margin: 0 0 4px; font-size: 0.92rem; color: var(--text-primary); }
-        .keys-row .cloud-status { margin-bottom: 4px; }
-        .keys-row .keys-desc { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.6; }
-        .keys-row .keys-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-
         .sync-help {
             font-size: 0.85rem;
             color: var(--text-secondary);
@@ -1426,25 +1471,6 @@
         .ai-card .ai-f-blocks { width: 56px; }
         .ai-card-meta { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.5; }
         .ai-card-meta label { cursor: pointer; }
-        .sync-link-box {
-            margin-top: 20px;
-            padding-top: 16px;
-            border-top: 1px solid var(--bg-tertiary);
-        }
-        .sync-link-box textarea {
-            width: 100%;
-            min-height: 72px;
-            background-color: var(--bg-tertiary);
-            border: 1px solid var(--bg-tertiary);
-            border-radius: 6px;
-            padding: 8px 10px;
-            color: var(--text-primary);
-            font-size: 0.75rem;
-            font-family: monospace;
-            word-break: break-all;
-            resize: vertical;
-        }
-
         /* 衝突視窗的任務卡片 */
         .dup-group {
             border: 1px solid var(--bg-tertiary);
@@ -1531,7 +1557,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.11.0';
+        const APP_VERSION = 'v8.12.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1685,7 +1711,8 @@
             const src = d && typeof d === 'object' ? d : {};
             const str = v => (typeof v === 'string' ? v : '');
             const outputs = Array.isArray(src.outputs) ? src.outputs.filter(o => o && Number.isFinite(+o.at))
-                .map(o => ({ at: +o.at, day: str(o.day), task: str(o.task), text: str(o.text) })) : [];
+                .map(o => ({ at: +o.at, day: str(o.day), task: str(o.task), text: str(o.text),
+                    ...(o.tid ? { tid: str(o.tid) } : {}), ...(o.pid ? { pid: str(o.pid) } : {}) })) : [];   // tid／pid（v8.12.0）：任務與主任務 id，對應過程思考
             const unlocks = Array.isArray(src.unlocks) ? src.unlocks.filter(u => u && Number.isFinite(+u.at))
                 .map(u => ({ at: +u.at, until: Number.isFinite(+u.until) ? +u.until : +u.at + SLEEP_UNLOCK_MS, day: str(u.day), reason: str(u.reason) })) : [];
             const edits = Array.isArray(src.edits) ? src.edits.filter(e => e && typeof e.ref === 'string' && Number.isFinite(+e.at))
@@ -1726,28 +1753,93 @@
         function activeSleepUnlock(sleep, nowMs) {
             return sleepDevs(sleep).flatMap(d => d.unlocks).filter(u => u.at <= nowMs && nowMs < u.until).sort((a, b) => b.until - a.until)[0] || null;
         }
-        // 某睡眠日的彙整：當天的 block 產出（依時間排序）＋前一晚的緊急解鎖理由
-        function buildSleepSummary(sleep, day) {
+        // ===== 過程思考（v8.12.0）=====
+        // catalog.process['<睡眠日>_<任務id>'] = { day, taskId, title, text, at }：一個任務一天一段文字，隨雲端同步，同一段以 at 較晚者為準。
+        // 清空＝text 空白（留著紀錄，別台才知道已清空）。只在 TDM 與 GitHub 同步資料裡，不寫進 Obsidian 摘要，也不送 AI 週報
+        const processKey = (day, taskId) => `${day}_${taskId}`;
+        function processOn(process, day) {
+            return Object.entries(process || {}).filter(([, p]) => p && p.day === day && String(p.text || '').trim())
+                .map(([key, p]) => ({ key, ...p })).sort((a, b) => a.at - b.at);
+        }
+        // 可往回看幾份週檢討：0 和 1 都只有上週那份
+        const reviewWeeks = v => Math.max(1, v.keepWeeks);
+        // 依保留設定，找出過期的過程思考與週檢討：回傳 [[分區, key]]。weekly.cur（最新一份）一律保留
+        function expiredHistory(catalog, nowMs, v = normalizeThresholds(catalog && catalog.prefs && catalog.prefs.cur)) {
+            const dayCut = addDaysToDate(sleepDayOf(nowMs), -v.keepDays);
+            const weekCut = addDaysToDate(weekRangeFor(localDateStr(new Date(nowMs))).start, -7 * (reviewWeeks(v) - 1));
+            return [
+                ...Object.entries((catalog && catalog.process) || {}).filter(([, p]) => !(p.day >= dayCut)).map(([k]) => ['process', k]),
+                ...Object.entries((catalog && catalog.weekly) || {}).filter(([k, w]) => k !== 'cur' && !(w.start >= weekCut)).map(([k]) => ['weekly', k])
+            ];
+        }
+        // 清掉過期的（直接改 catalog）；回傳清掉幾筆。合併時也套用，別台的舊資料才不會被帶回來
+        function pruneHistory(catalog, nowMs) {
+            const list = expiredHistory(catalog, nowMs);
+            for (const [k, key] of list) {
+                catalog[k] = { ...catalog[k] };
+                delete catalog[k][key];
+            }
+            return list.length;
+        }
+        // 某睡眠日的彙整：當天的 block 產出（依時間排序）＋前一晚的緊急解鎖理由。
+        // 有給 process 時，每列附上過程思考：放在該任務當天第一列，後面幾列標 same；還沒有產出的任務自成一列
+        function buildSleepSummary(sleep, day, process = null) {
             const devs = sleepDevs(sleep);
             const prev = addDaysToDate(day, -1);
+            const rows = sleepOutputs(sleep).filter(o => o.day === day);
+            const used = new Set();
+            for (const p of processOn(process, day)) {
+                const mine = rows.filter(o => !o.proc && (o.tid === p.taskId || o.pid === p.taskId));
+                mine.forEach((o, i) => { o.proc = p.text; o.procKey = p.key; o.procSame = i > 0; });
+                if (mine.length) used.add(p.key);
+            }
+            const alone = processOn(process, day).filter(p => !used.has(p.key))
+                .map(p => ({ at: p.at, day, task: p.title, text: '', proc: p.text, procKey: p.key, procSame: false }));
             return {
                 day,
-                rows: sleepOutputs(sleep).filter(o => o.day === day),
+                rows: [...rows, ...alone].sort((a, b) => a.at - b.at),
                 reasons: devs.flatMap(d => d.unlocks).filter(u => u.day === prev).sort((a, b) => a.at - b.at)
             };
         }
+        // 彙整要顯示的欄位與列。mode：'both' 合併、'process' 只看過程、'output' 只看產出
+        const LOG_MODES = { both: '合併', process: '過程', output: '產出' };
+        function summaryView(summary, mode = 'both') {
+            return {
+                cols: { both: ['過程思考', '產出和下一步'], process: ['過程思考'], output: ['產出和下一步'] }[mode],
+                rows: summary.rows.filter(o => (mode === 'process' ? o.proc && !o.procSame : mode === 'output' ? o.text : true)),
+                empty: { both: '這天沒有 block 產出紀錄，也沒有過程思考', process: '這天沒有過程思考紀錄', output: '這天沒有 block 產出紀錄' }[mode],
+                proc: mode !== 'output', out: mode !== 'process'
+            };
+        }
         // 彙整 → Markdown 表格（貼到 Obsidian 日記）：「|」跳脫、換行改 <br>
-        function sleepSummaryMarkdown(summary) {
+        function sleepSummaryMarkdown(summary, mode = 'both') {
             const cell = s => String(s || '').trim().replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
             const hm = ms => localTimeStr(new Date(ms));
-            const lines = ['| 任務 | 產出和下一步 |', '| --- | --- |'];
-            if (summary.rows.length) summary.rows.forEach(r => lines.push(`| ${cell(r.task)} | ${cell(r.text)} |`));
-            else lines.push('| （今天沒有 block 產出紀錄） |  |');
-            if (summary.reasons.length) {
+            const v = summaryView(summary, mode);
+            const line = cells => `| ${cells.join(' | ')} |`;
+            const lines = [line(['任務', ...v.cols]), line(['---', ...v.cols.map(() => '---')])];
+            if (v.rows.length) v.rows.forEach(o => lines.push(line([cell(o.task), ...(v.proc ? [o.procSame ? '（同上）' : cell(o.proc)] : []), ...(v.out ? [cell(o.text)] : [])])));
+            else lines.push(line([`（${v.empty}）`, ...v.cols.map(() => '')]));
+            if (summary.reasons.length && v.out) {
                 lines.push('', '**昨晚緊急解鎖理由**');
                 summary.reasons.forEach(u => lines.push(`- ${hm(u.at)}–${hm(u.until)}：${String(u.reason || '').trim().replace(/\r?\n/g, ' ')}`));
             }
             return lines.join('\n');
+        }
+        // 週檢討 → Markdown（v8.12.0）。partial＝這週還沒過完
+        function weekReviewMarkdown(r, partial = false) {
+            const st = r.stats, one = s => String(s || '').replace(/\s*\r?\n\s*/g, ' ').trim();
+            const L = [`## 週檢討 ${r.start}（日）～${r.end}（六）${partial ? '（到目前為止）' : ''}`, '',
+                '| 項目 | 結果 |', '| --- | --- |',
+                `| 完成任務 | ${st.count} 個${st.nonContinuous ? `，另有 ${st.nonContinuous} 個非連續` : ''} |`,
+                `| 預估 → 實際 | ${st.planned} → ${st.actual} 分 |`,
+                `| 浪費／節省 | ${st.task.waste}／${st.task.save} 分（任務型） |`,
+                `| 多累積／少做 | ${st.acc.more}／${st.acc.less} 分（累積型） |`,
+                `| 計畫安排 | 超前部署 ${st.plan.ahead}、準時 ${st.plan.ontime}、補做 ${st.plan.late} |`];
+            if (st.task.wasteList.length) L.push('', '**超時的任務**', ...st.task.wasteList.slice(0, 6).map(i => `- ${one(i.title)}：預估 ${i.planned} → 實際 ${i.actual} 分`));
+            if (st.plan.lateList.length) L.push('', '**補做的任務**', ...st.plan.lateList.slice(0, 8).map(i => `- ${one(i.title)}`));
+            if (r.ai) L.push('', '### AI 洞察與建議', '', String(r.ai).trim());
+            return L.join('\n');
         }
         // ===== 摘要輸出到 Obsidian（v8.4.0）=====
         // 把計畫與實際整理成一份 Markdown，POST 到使用者自己的 Google Apps Script，由它覆寫雲端硬碟裡的
@@ -1971,7 +2063,9 @@ function reply(obj) {
         // ===== 門檻設定（v8.11.0）=====
         // 存在 catalog.prefs.cur（隨 GitHub 雲端同步），也是設定同步（Google 帳號）的一項；兩邊都以 at 較晚者為準。
         // compressDays／purgeDays：完成超過幾天壓縮／清除；overdue／ahead：超過、早於預定時刻幾小時，或 'day'＝換日
-        const THRESHOLD_DEFAULTS = { compressDays: 7, purgeDays: 28, overdue: 6, ahead: 6 };
+        const THRESHOLD_DEFAULTS = { compressDays: 7, purgeDays: 28, overdue: 6, ahead: 6, keepDays: 3, keepWeeks: 3 };
+        // keepDays／keepWeeks（v8.12.0，0–7）：過程與產出可往回看幾天（今天另計）、週檢討保留幾份（上週＝第 1 份）
+        const KEEP_MAX = 7;
         const THRESHOLD_HOURS = [1, 2, 3, 4, 6, 8, 12, 24, 48];
         const PURGE_MIN_DAYS = 14;   // 「上週」統計與 AI 週報最遠看到 13 天前
         let thresholds = { ...THRESHOLD_DEFAULTS };   // 目前套用的設定（App 載入／同步時更新）
@@ -1982,6 +2076,7 @@ function reply(obj) {
             if (!Number.isInteger(p) || p < PURGE_MIN_DAYS || p > 365) return `清除天數要在 ${PURGE_MIN_DAYS}–365 之間（少於 ${PURGE_MIN_DAYS} 天，上週統計會不完整）`;
             if (p <= c) return '清除天數要比壓縮天數多';
             for (const k of ['overdue', 'ahead']) if (v[k] !== 'day' && !THRESHOLD_HOURS.includes(v[k])) return '逾期／超前門檻不對';
+            for (const k of ['keepDays', 'keepWeeks']) if (v[k] !== undefined && !(Number.isInteger(v[k]) && v[k] >= 0 && v[k] <= KEEP_MAX)) return `保留數量要是 0–${KEEP_MAX} 的整數`;
             return '';
         }
         function normalizeThresholds(v) {
@@ -2629,11 +2724,8 @@ function reply(obj) {
                 <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px;" id="cloudSyncNowBtn" title="一次完成：Google 日曆、GitHub 雲端資料（.json）、設定同步、寫入 Obsidian 摘要">
                     🔄 立即同步
                 </button>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px;" id="settingsSyncSetupBtn" title="用 Google 帳號把金鑰與設定帶到每台裝置">
-                    🔑 設定同步（Google 帳號）
-                </button>
-                <button class="btn btn-secondary" style="width: 100%; justify-content: center;" id="keysHubBtn" title="雲端同步、Google 日曆、Obsidian 摘要、AI 金鑰、備份檔">
-                    ⚙️ 變更金鑰
+                <button class="btn btn-secondary" style="width: 100%; justify-content: center;" id="keysHubBtn" title="帳號與同步、作息與課表、任務與紀錄、備份">
+                    ⚙️ 設定
                 </button>
                 <input type="file" id="importFileInput" accept=".json,application/json" style="display: none;">
             </div>
@@ -2672,6 +2764,12 @@ function reply(obj) {
                     <div class="running-box">
                         <div class="running-label">▶ 現在執行中：</div>
                         <ul class="running-slot" id="runningSlot"></ul>
+                        <div class="proc-panel" id="procPanel" hidden>
+                            <button type="button" class="proc-toggle" id="procToggle" aria-expanded="false" aria-controls="procBody" title="寫下過程思考，完成時會和產出合併成表格">💭 過程 ▾</button>
+                            <div id="procBody" hidden>
+                                <textarea id="procText" class="proc-text" aria-label="過程思考" placeholder="做的時候想到什麼、卡在哪裡…（自動儲存）"></textarea>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="reward-bar" id="rewardBar" hidden></div>
@@ -2949,173 +3047,181 @@ function reply(obj) {
         </div>
     </div>
 
-    <!-- ⚙️ 變更金鑰（v8.5.1）：原本側欄的各項設定、單項同步與備份檔集中在這裡 -->
+    <!-- ⚙️ 設定（v8.5.1「變更金鑰」；v8.12.0 改成一個視窗四個分頁，欄位直接在裡面填，不再另開視窗） -->
     <div class="modal" id="keysModal">
-        <div class="modal-content" style="max-width: 540px;">
-            <div class="modal-header">⚙️ 變更金鑰</div>
-            <div class="sync-help">各項金鑰與設定都在這裡。開啟「🔑 設定同步」後，在任何一台裝置改的設定會自動帶到其他裝置（備份檔除外）。平常只要按側欄「🔄 立即同步」。</div>
-            <div class="keys-list" id="keysList">
-                <div class="keys-row">
-                    <h4>☁️ 雲端同步（GitHub）</h4>
-                    <div class="cloud-status" id="keysCloudStatus"></div>
-                    <div class="keys-desc">任務資料存成 GitHub 私人 repo 裡的 state.json。填入帳號、repo 名稱與 Token；Token 怎麼產生寫在設定視窗裡。新裝置設定連結也在那裡。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="cloudSyncSetupBtn">設定雲端同步</button></div>
-                </div>
-                <div class="keys-row">
-                    <h4>📅 Google 日曆</h4>
-                    <div class="cloud-status" id="keysGcalStatus"></div>
-                    <div class="keys-desc">填入 Google Cloud 的 OAuth 用戶端 ID 並授權（只讀日曆）；「🔑 設定同步」也用同一個用戶端 ID。授權約 1 小時有效，過期按「🔄 立即同步」重新授權。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="gcalSetupBtn">設定日曆</button><button type="button" class="btn btn-secondary btn-small" id="gcalSyncNowBtn" style="display: none;">只同步日曆</button></div>
-                </div>
-                <div class="keys-row">
-                    <h4>📚 課表（Notion）</h4>
-                    <div class="cloud-status" id="keysCourseStatus"></div>
-                    <div class="keys-desc">把 Notion 課程資料庫的課表貼進來（JSON 或文字），每堂課變成時間固定的卡片，時鐘上畫紫色扇形、其他任務不能排進上課時間。停課、期中／期末考會跳過。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="courseSetupBtn">匯入課表</button></div>
-                </div>
-                <div class="keys-row">
-                    <h4>🍽️ 用餐與盥洗</h4>
-                    <div class="cloud-status" id="keysMealStatus"></div>
-                    <div class="keys-desc">每天固定的早餐、午餐、晚餐、盥洗時段，時鐘上用「生活」分類顏色畫成扇形，其他任務不能排進去。只有名稱帶 🍽️ 或「餐」的日曆活動可以和三餐重疊；其他日曆活動、課表撞到時當天自動順延。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="mealSetupBtn">調整</button></div>
-                </div>
-                <div class="keys-row">
-                    <h4>⏱️ 壓縮與逾期門檻</h4>
-                    <div class="cloud-status" id="keysThresholdStatus"></div>
-                    <div class="keys-desc">完成的任務過幾天壓縮、過幾天清除；超過預定時刻多久算逾期、提早多久算超前部署（可選「換日」）。跟著「🔑 設定同步」和雲端同步帶到其他裝置。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="thresholdSetupBtn">調整</button></div>
-                </div>
-                <div class="keys-row">
-                    <h4>📝 Obsidian 摘要</h4>
-                    <div class="cloud-status" id="keysDigestStatus"></div>
-                    <div class="keys-desc">把今天、明天的計畫與統計寫進雲端硬碟的 Obsidian 資料夾。貼上自己 Apps Script 的網址與金鑰（程式碼可在設定視窗複製）；之後每次同步後自動寫入。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="digestSetupBtn">設定摘要</button></div>
-                </div>
-                <div class="keys-row">
-                    <h4>✨ AI 金鑰（Gemini）</h4>
-                    <div class="cloud-status" id="keysAiStatus"></div>
-                    <div class="keys-desc">「✨ AI」新增任務用的 Gemini API Key，到 Google AI Studio 申請。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="keysAiBtn">設定 AI 金鑰</button></div>
-                </div>
-                <div class="keys-row">
-                    <h4>🔑 設定同步</h4>
-                    <div class="cloud-status" id="keysSettingsStatus"></div>
-                    <div class="keys-desc">開啟或關閉、複製新裝置設定連結：按側欄「🔑 設定同步（Google 帳號）」。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="settingsSyncNowBtn" style="display: none;">只同步設定</button></div>
-                </div>
-                <div class="keys-row">
-                    <h4>💾 備份檔</h4>
-                    <div class="keys-desc">把全部任務存成 .json 檔，或從備份檔合併回來（不會刪除現有任務）。匯出、匯入前都會先詢問要使用哪個資料夾，不會自動下載。備份檔不含任何金鑰。</div>
-                    <div class="keys-actions"><button type="button" class="btn btn-secondary btn-small" id="exportFileBtn">💾 匯出備份檔…</button><button type="button" class="btn btn-secondary btn-small" id="importFileBtn">📂 匯入備份檔（合併）…</button></div>
-                </div>
+        <div class="modal-content set-modal">
+            <div class="set-top">
+                <div class="modal-header">⚙️ 設定</div>
+                <button type="button" class="btn btn-secondary btn-small" onclick="closeModal('keysModal')">關閉</button>
             </div>
-            <div class="modal-footer" style="margin-top: 14px;">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('keysModal')">關閉</button>
+            <div class="set-tabs" id="setTabs" role="tablist" aria-label="設定分類">
+                <button type="button" role="tab" data-tab="account" aria-controls="setAccount"><span class="set-ico">🔄</span> 帳號與同步</button>
+                <button type="button" role="tab" data-tab="routine" aria-controls="setRoutine"><span class="set-ico">🕐</span> 作息與課表</button>
+                <button type="button" role="tab" data-tab="records" aria-controls="setRecords"><span class="set-ico">⏱️</span> 任務與紀錄</button>
+                <button type="button" role="tab" data-tab="backup" aria-controls="setBackup"><span class="set-ico">💾</span> 備份</button>
             </div>
-        </div>
-    </div>
 
-    <!-- 雲端同步設定模態框 -->
-    <div class="modal" id="syncModal">
-        <div class="modal-content" style="max-width: 480px;">
-            <div class="modal-header">☁️ 雲端同步設定</div>
-            <div class="sync-help">
-                資料會同步到你自己的 <strong>GitHub 私有 repo</strong>（一個 <code>state.json</code>），各裝置自動合併，不必再手動搬檔。
-                Token 請使用 Fine-grained token，只授權該 repo 的 <strong>Contents：Read and write</strong>。
-                <br>首次使用請<strong>先在資料最新、最完整的那台裝置連線</strong>，其他裝置再連線，資料會自動合併。
-            </div>
-            <form id="syncForm" autocomplete="off">
-                <div class="form-group">
-                    <label for="syncOwner">GitHub 帳號（擁有者）</label>
-                    <input type="text" id="syncOwner" placeholder="例如 gjpswhaod" autocomplete="off" required>
-                </div>
-                <div class="form-group">
-                    <label for="syncRepo">私有 Repository 名稱</label>
-                    <input type="text" id="syncRepo" placeholder="例如 todomaster-data" autocomplete="off" required>
-                </div>
-                <div class="form-group">
-                    <label for="syncToken">Token（Fine-grained）</label>
-                    <input type="password" id="syncToken" placeholder="github_pat_…" autocomplete="off">
-                    <div class="sync-msg" id="syncFormMsg"></div>
-                </div>
-                <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
-                    <button type="button" class="btn btn-secondary" id="syncDisconnectBtn" style="display: none; margin-right: auto;">
-                        中斷連線
-                    </button>
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('syncModal')">
-                        關閉
-                    </button>
-                    <button type="submit" class="btn btn-primary" id="syncSaveBtn">
-                        測試並儲存
-                    </button>
-                </div>
-            </form>
-            <div class="sync-link-box" id="syncLinkBox" style="display: none;">
-                <div class="sync-help" style="margin-bottom: 8px;" id="syncLinkHelp">
-                    <strong>新裝置設定連結</strong>：在另一台裝置（例如手機）開啟此連結，就會自動帶入上面的設定。
-                    連結<strong>含有 Token</strong>，請只傳給自己，用完就刪除。
-                </div>
-                <textarea id="syncLinkText" readonly></textarea>
-                <button type="button" class="btn btn-secondary" id="syncCopyLinkBtn" style="margin-top: 8px;">
-                    📋 複製連結
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- 📅 連動 Google 日曆（v8.0.0，單向：日曆 → TDM） -->
-    <div class="modal" id="gcalModal">
-        <div class="modal-content" style="max-width: 520px;">
-            <div class="modal-header">📅 連動 Google 日曆</div>
-            <div class="sync-help">
-                把 Google 日曆的活動同步成任務（<strong>單向</strong>）：日曆新增／修改／刪除活動會反映到 TodoMaster；在 TodoMaster 裡的修改<strong>不會</strong>改到日曆。
-                只要求<strong>唯讀</strong>權限；設定存在這台裝置（開啟「🔑 設定同步」後會自動帶到其他裝置），授權每台裝置各自一次；匯入的任務會照常隨雲端同步到其他裝置。
-            </div>
-            <details class="sync-help" style="margin-top: 8px;">
-                <summary style="cursor: pointer;"><strong>第一次使用：建立 OAuth 用戶端 ID（約 5 分鐘）</strong></summary>
-                <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
+            <div class="set-page" id="setAccount" role="tabpanel">
+                <section class="set-sec" id="setGoogle">
+                    <h4>🔑 Google 帳號</h4>
+                    <div class="set-grid"><label for="gcalClientId">OAuth 用戶端 ID</label><input type="text" id="gcalClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off"></div>
+                    <details class="set-help"><summary>第一次使用：怎麼取得用戶端 ID</summary>
+                        <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
                     <li>到 console.cloud.google.com 建立（或選擇）一個專案</li>
                     <li>「API 和服務 → 程式庫」搜尋並<strong>啟用 Google Calendar API</strong></li>
                     <li>「OAuth 同意畫面」：User Type 選「外部」，填 App 名稱與自己的信箱；在「測試使用者」加入自己的 Google 帳號</li>
                     <li>「憑證 → 建立憑證 → OAuth 用戶端 ID」，類型選<strong>網頁應用程式</strong>，「已授權的 JavaScript 來源」填：<code id="gcalOrigin"></code></li>
                     <li>複製產生的「用戶端 ID」（xxxx.apps.googleusercontent.com）貼到下方</li>
                 </ol>
-            </details>
-            <form id="gcalForm" autocomplete="off" style="margin-top: 12px;">
-                <div class="form-group">
-                    <label for="gcalClientId">OAuth 用戶端 ID</label>
-                    <input type="text" id="gcalClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off" required>
-                </div>
-                <div class="form-group">
-                    <label for="gcalCalendars">日曆 ID（多個用逗號分隔；primary＝主要日曆）</label>
-                    <input type="text" id="gcalCalendars" placeholder="primary" autocomplete="off">
-                </div>
-                <div class="form-group">
-                    <label for="gcalCategory">匯入後的分類</label>
-                    <select id="gcalCategory" class="form-select"></select>
-                </div>
-                <div class="form-group">
-                    <div class="recurring-end-row">
-                        <div class="recurring-end-col">
-                            <label for="gcalPastDays">同步過去（天）</label>
-                            <input type="number" id="gcalPastDays" min="0" max="365" value="7">
+                    </details>
+                    <form id="settingsSyncForm" class="set-sub" autocomplete="off">
+                        <div class="set-line"><div class="cloud-status" id="keysSettingsStatus"></div>
+                            <button type="button" class="btn btn-secondary btn-small" id="settingsSyncOffBtn" style="display: none;">關閉</button>
+                            <button type="button" class="btn btn-secondary btn-small" id="settingsSyncNowBtn" style="display: none;">只同步設定</button>
+                            <button type="submit" class="btn btn-primary btn-small" id="settingsSyncSaveBtn">登入並同步設定</button></div>
+                        <div class="set-note">把這一頁的金鑰、日曆設定，以及「任務與紀錄」帶到你的每台裝置。</div>
+                        <div class="sync-msg" id="settingsSyncMsg"></div>
+                        <div class="set-line" id="settingsLinkBox" style="display: none;"><input type="text" id="settingsLinkText" readonly aria-label="新裝置設定連結">
+                            <button type="button" class="btn btn-secondary btn-small" id="settingsCopyLinkBtn">📋 複製新裝置連結</button></div>
+                        <details class="set-help"><summary>設定同步的說明與第一次開權限</summary>
+                            <p>設定存在你 Google 雲端硬碟的「應用程式資料夾」：只有 TodoMaster 讀得到，也不會放進 GitHub。新裝置連結只含用戶端 ID，沒有任何 Token 或金鑰。同一項設定兩台都改過時，以較晚同步的那台為準；關閉或中斷只影響這台。授權約 1 小時有效，過期後按「🔄 立即同步」再上傳。</p>
+                            <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
+                    <li>先完成上面的 OAuth 用戶端 ID（設定同步和日曆用同一個）</li>
+                    <li>到 console.cloud.google.com，選日曆用的<strong>同一個專案</strong></li>
+                    <li>「API 和服務 → 程式庫」搜尋並<strong>啟用 Google Drive API</strong></li>
+                    <li>「OAuth 同意畫面 → 資料存取（或「範圍」）→ 新增或移除範圍」，在「手動新增範圍」貼上 <code>https://www.googleapis.com/auth/drive.appdata</code>，加入後儲存（App 維持「測試中」、自己在測試使用者裡即可，不用送審）</li>
+                    <li>回到這裡按「用 Google 登入並同步」，授權畫面若有勾選框，記得勾選允許 TodoMaster 存取自己的設定資料</li>
+                </ol>
+                        </details>
+                    </form>
+                    <form id="gcalForm" class="set-sub" autocomplete="off">
+                        <div class="set-line"><div class="cloud-status" id="keysGcalStatus"></div>
+                            <button type="button" class="btn btn-secondary btn-small" id="gcalDisconnectBtn" style="display: none;">中斷</button>
+                            <button type="button" class="btn btn-secondary btn-small" id="gcalSyncNowBtn" style="display: none;">只同步日曆</button>
+                            <button type="submit" class="btn btn-primary btn-small" id="gcalSaveBtn">儲存並同步日曆</button></div>
+                        <div class="set-grid">
+                            <label for="gcalCalendars">日曆 ID（逗號分隔）</label><input type="text" id="gcalCalendars" placeholder="primary" autocomplete="off">
+                            <label for="gcalCategory">匯入後的分類</label><select id="gcalCategory"></select>
+                            <label for="gcalPastDays">同步範圍</label><span class="set-inline">過去 <input type="number" id="gcalPastDays" min="0" max="365" value="7"> 天、未來 <input type="number" id="gcalFutureDays" min="1" max="365" value="60" aria-label="同步未來（天）"> 天</span>
                         </div>
-                        <div class="recurring-end-col">
-                            <label for="gcalFutureDays">同步未來（天）</label>
-                            <input type="number" id="gcalFutureDays" min="1" max="365" value="60">
-                        </div>
+                        <div class="set-note">只讀日曆，在 TodoMaster 的修改不會改到日曆。授權約 1 小時有效，過期按「🔄 立即同步」。</div>
+                        <div class="sync-msg" id="gcalFormMsg"></div>
+                    </form>
+                </section>
+
+                <form class="set-sec" id="syncForm" autocomplete="off">
+                    <h4>☁️ 任務資料（GitHub）</h4>
+                    <div class="set-line"><div class="cloud-status" id="keysCloudStatus"></div>
+                        <button type="button" class="btn btn-secondary btn-small" id="syncDisconnectBtn" style="display: none;">中斷</button>
+                        <button type="submit" class="btn btn-primary btn-small" id="syncSaveBtn">測試並儲存</button></div>
+                    <div class="set-grid">
+                        <label for="syncOwner">GitHub 帳號</label><input type="text" id="syncOwner" placeholder="例如 gjpswhaod" autocomplete="off" required>
+                        <label for="syncRepo">私有 repo 名稱</label><input type="text" id="syncRepo" placeholder="例如 todomaster-data" autocomplete="off" required>
+                        <label for="syncToken">Token</label><input type="password" id="syncToken" placeholder="github_pat_…" autocomplete="off">
                     </div>
-                    <div class="sync-msg" id="gcalFormMsg"></div>
-                </div>
-                <div class="sync-help" style="font-size: 0.78rem;">
-                    有時刻的活動依起訖時間換算預計時間；全天活動設為「非連續」不計時。授權約 1 小時有效，期間每 15 分鐘與回到 App 時自動同步；過期後按側欄「🔄 立即同步」重新授權即可。
-                </div>
-                <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
-                    <button type="button" class="btn btn-secondary" id="gcalDisconnectBtn" style="display: none; margin-right: auto;">中斷連動</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('gcalModal')">關閉</button>
-                    <button type="submit" class="btn btn-primary" id="gcalSaveBtn">授權並同步</button>
-                </div>
-            </form>
+                    <div class="sync-msg" id="syncFormMsg"></div>
+                    <details class="set-help"><summary>說明與新裝置連結</summary>
+                        <p>任務存成你自己私有 repo 的 <code>state.json</code>，各裝置自動合併。Token 請用 Fine-grained token，只授權該 repo 的 <strong>Contents：Read and write</strong>。首次請先在資料最完整的那台連線。</p>
+                        <div id="syncLinkBox" style="display: none;">
+                            <p id="syncLinkHelp"></p>
+                            <div class="set-line"><input type="text" id="syncLinkText" readonly aria-label="新裝置設定連結"><button type="button" class="btn btn-secondary btn-small" id="syncCopyLinkBtn">📋 複製連結</button></div>
+                        </div>
+                    </details>
+                </form>
+
+                <form class="set-sec" id="digestForm" autocomplete="off">
+                    <h4>📝 Obsidian 摘要</h4>
+                    <div class="set-line"><div class="cloud-status" id="keysDigestStatus"></div>
+                        <button type="button" class="btn btn-secondary btn-small" id="digestDisconnectBtn" style="display: none;">停止</button>
+                        <button type="submit" class="btn btn-primary btn-small" id="digestSaveBtn">儲存並寫入</button></div>
+                    <div class="set-grid">
+                        <label for="digestUrl">Apps Script 網址</label><input type="url" id="digestUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" required>
+                        <label for="digestKey">金鑰（DIGEST_KEY）</label><input type="password" id="digestKey" autocomplete="off" required>
+                    </div>
+                    <div class="sync-msg" id="digestFormMsg"></div>
+                    <details class="set-help"><summary>說明與第一次建立 Apps Script</summary>
+                        <p>把排程、統計與產出寫進雲端硬碟的 <code>Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md</code>（每次覆寫，只寫出、不讀回；不含過程思考）。同步成功後自動更新，最多每 20 分鐘一次。</p>
+                        <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
+                    <li>用<strong>擁有 Obsidian 資料夾的 Google 帳號</strong>開 script.google.com →「新專案」</li>
+                    <li><strong>全選刪掉</strong>預設的 <code>function myFunction() { }</code>（不要把程式碼貼在它的大括號裡），貼上下方程式碼並儲存</li>
+                    <li>左側「專案設定 → 指令碼屬性」新增屬性 <code>DIGEST_KEY</code>，值自己取一串不容易猜的字（等一下貼到這裡的「金鑰」）</li>
+                    <li>右上「部署 → 新增部署作業」，類型選「網頁應用程式」：執行身分＝<strong>我</strong>、存取權＝<strong>所有人</strong>；按部署並授權</li>
+                    <li>複製「網頁應用程式網址」（https://script.google.com/macros/s/…/exec）貼到下方</li>
+                    <li>之後改了程式碼：「部署 → 管理部署作業 → ✏️ 編輯 → 版本選『新版本』→ 部署」，網址不變；只按儲存不會生效</li>
+                </ol>
+                <button type="button" class="btn btn-secondary" id="digestCopyScriptBtn" style="margin-top: 8px;">📋 複製程式碼</button>
+                <pre id="digestScriptCode" style="max-height: 180px; overflow: auto; font-size: 0.72rem; white-space: pre; margin-top: 8px; padding: 8px; border-radius: 6px; background: rgba(127,127,127,0.12);"></pre>
+                    </details>
+                </form>
+
+                <form class="set-sec" id="aiKeyForm" autocomplete="off">
+                    <h4>✨ AI 金鑰（Gemini）</h4>
+                    <div class="set-line"><div class="cloud-status" id="keysAiStatus"></div>
+                        <button type="button" class="btn btn-secondary btn-small" id="aiKeyClearBtn" style="display: none;">清除</button>
+                        <button type="submit" class="btn btn-primary btn-small">儲存</button></div>
+                    <div class="set-grid"><label for="aiKeyInput">API Key</label><input type="password" id="aiKeyInput" placeholder="AIza…" autocomplete="off"></div>
+                    <div class="sync-msg" id="aiKeyMsg"></div>
+                    <div class="set-note">用於「✨ AI」新增任務和 AI 週報。到 aistudio.google.com → Get API key 免費建立。⚠️ 免費版輸入的內容可能被 Google 用於改善產品，請勿輸入敏感資料。</div>
+                </form>
+            </div>
+
+            <div class="set-page" id="setRoutine" role="tabpanel" hidden>
+                <section class="set-sec" id="setMeal">
+                    <h4>🍽️ 用餐與盥洗</h4>
+                <div class="meal-row" style="font-size: 0.8rem; color: var(--text-secondary);"><span></span><span>開始</span><span>長度（分鐘）</span></div>
+                <div class="meal-row"><label for="mealStart_breakfast">🍳 早餐</label><input type="time" id="mealStart_breakfast" step="300"><input type="number" id="mealMin_breakfast" min="5" max="240" step="5"></div>
+                <div class="meal-row"><label for="mealStart_lunch">🍱 午餐</label><input type="time" id="mealStart_lunch" step="300"><input type="number" id="mealMin_lunch" min="5" max="240" step="5"></div>
+                <div class="meal-row"><label for="mealStart_dinner">🍽️ 晚餐</label><input type="time" id="mealStart_dinner" step="300"><input type="number" id="mealMin_dinner" min="5" max="240" step="5"></div>
+                <div class="meal-row"><label for="mealStart_wash">🚿 盥洗</label><input type="time" id="mealStart_wash" step="300"><input type="number" id="mealMin_wash" min="5" max="240" step="5"></div>
+                    <div class="sync-msg" id="mealMsg"></div>
+                    <div class="set-line end"><button type="button" class="btn btn-secondary btn-small" id="mealResetBtn">恢復預設</button><button type="button" class="btn btn-primary btn-small" id="mealSaveBtn">儲存</button></div>
+                    <div class="set-note">任務不能排進這些時段。都要在 06:00–23:00 之間、彼此不重疊。名稱帶 🍽️ 或「餐」的日曆活動可以和三餐重疊；其他日曆活動、課表撞到時當天自動順延。</div>
+                </section>
+                <section class="set-sec" id="setCourse">
+                    <h4>📚 課表（Notion）</h4>
+                    <div class="cloud-status" id="keysCourseStatus"></div>
+                    <textarea id="courseInput" rows="4" placeholder='{"courses":[{"name":"生物統計學","time":"二 15:20-17:10","location":"經緯廳","sessions":[{"date":"2026-12-22","topic":"Data Visualization"},{"date":"2026-12-29","topic":"期末考"}]}]}' style="font-family: monospace; font-size: 0.8rem;"></textarea>
+                    <div class="sync-msg" id="courseMsg"></div>
+                    <div id="coursePreview" class="course-preview"></div>
+                    <input type="file" id="courseFileInput" accept=".json,.txt,.md,application/json,text/plain" style="display: none;">
+                    <div class="set-line end"><button type="button" class="btn btn-secondary btn-small" id="courseClearBtn">清除課表</button><button type="button" class="btn btn-secondary btn-small" id="courseFileBtn">📂 選擇檔案</button><button type="button" class="btn btn-primary btn-small" id="courseImportBtn" disabled>匯入</button></div>
+                    <details class="set-help"><summary>貼上的格式</summary>
+                        <p>JSON（可請 Claude 從 Notion 匯出），或文字：每門課一段，第一行 <code># 課名 | 一 9:10-11:00, 三 10:10-12:00 | 地點</code>，下面貼「每週課程進度」表格（要含「日期」表頭）。</p>
+                        <p>日期落在上課星期的列＝一堂課；停課、放假、補假、期中考、期末考、考試、非同步會跳過；不是上課星期的列不建立。今天以前的堂次只計數。</p>
+                    </details>
+                </section>
+            </div>
+
+            <div class="set-page" id="setRecords" role="tabpanel" hidden>
+                <section class="set-sec" id="setKeep">
+                    <h4>🗂️ 保留紀錄（0–7）</h4>
+                    <div class="th-row"><label for="thKeepDays">💭 過程和產出：今天以外再留</label><span><input type="number" id="thKeepDays" min="0" max="7" step="1"> 天</span></div>
+                    <div class="th-row"><label for="thKeepWeeks">🧠 週檢討：保留最近</label><span><input type="number" id="thKeepWeeks" min="0" max="7" step="1"> 週</span></div>
+                    <div class="set-note">0＝不留歷史：過程和產出只看得到今天，週檢討只看得到上週。</div>
+                </section>
+                <section class="set-sec">
+                    <h4>📦 完成的任務</h4>
+                    <div class="th-row"><label for="thCompress">壓縮：完成超過</label><span><input type="number" id="thCompress" min="1" max="364" step="1"> 天</span></div>
+                    <div class="th-row"><label for="thPurge">清除：完成超過</label><span><input type="number" id="thPurge" min="14" max="365" step="1"> 天</span></div>
+                    <div class="set-note">壓縮後只留名稱、時間與統計。清除後從任務和統計中消失，無法復原；「本月」統計要完整請設 30 天以上。</div>
+                </section>
+                <section class="set-sec">
+                    <h4>⚠️ 逾期與超前</h4>
+                    <div class="th-row"><label for="thOverdue">逾期：超過預定時刻</label><select id="thOverdue"></select></div>
+                    <div class="th-row"><label for="thAhead">超前：早於預定時刻</label><select id="thAhead"></select></div>
+                    <div class="set-note">「換日」＝以預定日的午夜為界。沒有時刻的任務、日曆活動與課程一律看換日。</div>
+                </section>
+                <div class="sync-msg" id="thMsg"></div>
+                <div class="set-line end"><button type="button" class="btn btn-secondary btn-small" id="thResetBtn">恢復預設</button><button type="button" class="btn btn-primary btn-small" id="thSaveBtn">儲存這一頁</button></div>
+            </div>
+
+            <div class="set-page" id="setBackup" role="tabpanel" hidden>
+                <section class="set-sec">
+                    <h4>💾 備份檔</h4>
+                    <div class="set-note">把全部任務存成 .json 檔，或從備份檔合併回來（不會刪除現有任務）。會先詢問要用哪個資料夾。備份檔不含任何金鑰。</div>
+                    <div class="set-line"><button type="button" class="btn btn-secondary btn-small" id="exportFileBtn">💾 匯出備份檔…</button><button type="button" class="btn btn-secondary btn-small" id="importFileBtn">📂 匯入備份檔（合併）…</button></div>
+                </section>
+            </div>
         </div>
     </div>
 
@@ -3124,6 +3230,10 @@ function reply(obj) {
         <div class="modal-content" style="max-width: 420px;">
             <div class="modal-header" id="fixedDoneTitle">完成</div>
             <div class="sync-help" id="fixedDoneHint"></div>
+            <div class="form-group">
+                <label for="fixedDoneProc">💭 過程思考（選填，自動儲存）</label>
+                <textarea id="fixedDoneProc" class="proc-text" placeholder="做的時候想到什麼、卡在哪裡…"></textarea>
+            </div>
             <div class="form-group" style="margin-top: 10px;">
                 <label for="fixedDoneOutput">產出</label>
                 <textarea id="fixedDoneOutput" placeholder="這堂課學到什麼？有什麼想法或下一步？" style="min-height: 90px;"></textarea>
@@ -3136,182 +3246,14 @@ function reply(obj) {
         </div>
     </div>
 
-    <!-- 📚 匯入課表（v8.8.1）：Notion 課程資料庫 → 固定行程 -->
-    <div class="modal" id="courseModal">
-        <div class="modal-content" style="max-width: 600px;">
-            <div class="modal-header">📚 匯入課表</div>
-            <div class="sync-help">
-                貼上 Notion 課程資料庫整理出的課表：<strong>JSON</strong>（可請 Claude 從 Notion 匯出），或<strong>文字</strong>——每門課一段，第一行
-                <code># 課名 | 一 9:10-11:00, 三 10:10-12:00 | 地點</code>，下面貼「每週課程進度」表格（從 Notion 複製即可，要含「日期」表頭）。<br>
-                日期落在上課星期的列＝一堂課；主題或備註寫停課、放假、補假、期中考、期末考、考試、非同步＝跳過；不是上課星期的列（如週六考試）不建立。今天以前的堂次只計數，不建卡片。
-            </div>
-            <div class="form-group" style="margin-top: 10px;">
-                <textarea id="courseInput" rows="8" placeholder='{"courses":[{"name":"生物統計學","time":"二 15:20-17:10","location":"經緯廳","sessions":[{"date":"2026-12-22","topic":"Data Visualization"},{"date":"2026-12-29","topic":"期末考"}]}]}' style="font-family: monospace; font-size: 0.8rem;"></textarea>
-            </div>
-            <div class="sync-msg" id="courseMsg"></div>
-            <div id="coursePreview" class="course-preview"></div>
-            <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
-                <button type="button" class="btn btn-secondary" id="courseClearBtn" style="margin-right: auto;">清除課表</button>
-                <button type="button" class="btn btn-secondary" id="courseFileBtn">📂 選擇檔案</button>
-                <input type="file" id="courseFileInput" accept=".json,.txt,.md,application/json,text/plain" style="display: none;">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('courseModal')">關閉</button>
-                <button type="button" class="btn btn-primary" id="courseImportBtn" disabled>匯入</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ⏱️ 壓縮與逾期門檻（v8.11.0） -->
-    <div class="modal" id="thresholdModal">
-        <div class="modal-content" style="max-width: 420px;">
-            <div class="modal-header">⏱️ 壓縮與逾期門檻</div>
-            <div class="th-row"><label for="thCompress">📦 壓縮：完成超過</label><span><input type="number" id="thCompress" min="1" max="364" step="1"> 天</span></div>
-            <div class="sync-help">壓縮後只留名稱、時間與統計，不能再編輯。</div>
-            <div class="th-row"><label for="thPurge">🧹 清除：完成超過</label><span><input type="number" id="thPurge" min="14" max="365" step="1"> 天</span></div>
-            <div class="sync-help">清除後從任務和統計中消失，無法復原。統計的「本月」看最近 30 天，要完整請設 30 天以上。</div>
-            <div class="th-row"><label for="thOverdue">⚠️ 逾期：超過預定時刻</label><select id="thOverdue" class="form-select"></select></div>
-            <div class="th-row"><label for="thAhead">🚀 超前：早於預定時刻</label><select id="thAhead" class="form-select"></select></div>
-            <div class="sync-help">「換日」＝過了預定日的午夜才算逾期、在預定日的前一天以前完成才算超前。沒有時刻的任務、日曆活動與課程一律看換日。</div>
-            <div class="sync-msg" id="thMsg"></div>
-            <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
-                <button type="button" class="btn btn-secondary" id="thResetBtn" style="margin-right: auto;">恢復預設</button>
-                <button type="button" class="btn btn-secondary" onclick="closeModal('thresholdModal')">取消</button>
-                <button type="button" class="btn btn-primary" id="thSaveBtn">儲存</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- 🍽️ 固定用餐時段（v8.9.0） -->
-    <div class="modal" id="mealModal">
-        <div class="modal-content" style="max-width: 420px;">
-            <div class="modal-header">🍽️ 用餐與盥洗</div>
-            <div class="sync-help">每天固定的三餐與盥洗時間：時鐘上用「生活」分類顏色畫成扇形，任務不能排進去。四段都要在 06:00–23:00 之間、彼此不能重疊。只有名稱帶 🍽️ 或「餐」的日曆活動（例如聚餐）可以和三餐重疊、時間不變；其他日曆活動或課表撞到，那天這一段自動順延到活動結束後。設定會跟著雲端同步。</div>
-            <div style="margin-top: 12px;">
-                <div class="meal-row" style="font-size: 0.8rem; color: var(--text-secondary);"><span></span><span>開始</span><span>長度（分鐘）</span></div>
-                <div class="meal-row"><label for="mealStart_breakfast">🍳 早餐</label><input type="time" id="mealStart_breakfast" step="300"><input type="number" id="mealMin_breakfast" min="5" max="240" step="5"></div>
-                <div class="meal-row"><label for="mealStart_lunch">🍱 午餐</label><input type="time" id="mealStart_lunch" step="300"><input type="number" id="mealMin_lunch" min="5" max="240" step="5"></div>
-                <div class="meal-row"><label for="mealStart_dinner">🍽️ 晚餐</label><input type="time" id="mealStart_dinner" step="300"><input type="number" id="mealMin_dinner" min="5" max="240" step="5"></div>
-                <div class="meal-row"><label for="mealStart_wash">🚿 盥洗</label><input type="time" id="mealStart_wash" step="300"><input type="number" id="mealMin_wash" min="5" max="240" step="5"></div>
-            </div>
-            <div class="sync-msg" id="mealMsg"></div>
-            <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
-                <button type="button" class="btn btn-secondary" id="mealResetBtn" style="margin-right: auto;">恢復預設</button>
-                <button type="button" class="btn btn-secondary" onclick="closeModal('mealModal')">取消</button>
-                <button type="button" class="btn btn-primary" id="mealSaveBtn">儲存</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- 🔑 設定同步（v8.5.0）：用 Google 帳號把各項設定帶到每台裝置 -->
-    <div class="modal" id="settingsSyncModal">
-        <div class="modal-content" style="max-width: 540px;">
-            <div class="modal-header">🔑 設定同步（Google 帳號）</div>
-            <div class="sync-help">
-                把<strong>雲端同步（GitHub Token）、AI 金鑰、Google 日曆設定、Obsidian 摘要網址與金鑰</strong>存到你 Google 雲端硬碟的「應用程式資料夾」：只有 TodoMaster 讀得到，雲端硬碟畫面上看不到，也<strong>不會放進 GitHub</strong>。
-                新裝置只要開「新裝置設定連結」、用 Google 登入一次，全部設定自動套用。
-            </div>
-            <details class="sync-help" style="margin-top: 8px;">
-                <summary style="cursor: pointer;"><strong>第一次使用：在 Google Cloud 開權限（約 3 分鐘，只做一次）</strong></summary>
-                <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
-                    <li>先在「⚙️ 變更金鑰 → 📅 Google 日曆」完成 OAuth 用戶端 ID（設定同步用同一個）</li>
-                    <li>到 console.cloud.google.com，選日曆用的<strong>同一個專案</strong></li>
-                    <li>「API 和服務 → 程式庫」搜尋並<strong>啟用 Google Drive API</strong></li>
-                    <li>「OAuth 同意畫面 → 資料存取（或「範圍」）→ 新增或移除範圍」，在「手動新增範圍」貼上 <code>https://www.googleapis.com/auth/drive.appdata</code>，加入後儲存（App 維持「測試中」、自己在測試使用者裡即可，不用送審）</li>
-                    <li>回到這裡按「用 Google 登入並同步」，授權畫面若有勾選框，記得勾選允許 TodoMaster 存取自己的設定資料</li>
-                </ol>
-            </details>
-            <form id="settingsSyncForm" autocomplete="off" style="margin-top: 12px;">
-                <div class="form-group">
-                    <label for="settingsClientId">OAuth 用戶端 ID（和 Google 日曆同一個）</label>
-                    <input type="text" id="settingsClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off" required>
-                    <div class="sync-msg" id="settingsSyncMsg"></div>
-                </div>
-                <div class="sync-help" style="font-size: 0.78rem;">
-                    同一項設定兩台都改過時，以較晚同步的那台為準。在某台裝置「清除／中斷／停止」只影響那台，不會刪掉雲端的設定。
-                    Google 授權約 1 小時有效；過期後改了設定，會等你按「🔄 立即同步」（或下次授權日曆）時再上傳。
-                </div>
-                <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
-                    <button type="button" class="btn btn-secondary" id="settingsSyncOffBtn" style="display: none; margin-right: auto;">關閉設定同步</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('settingsSyncModal')">關閉</button>
-                    <button type="submit" class="btn btn-primary" id="settingsSyncSaveBtn">用 Google 登入並同步</button>
-                </div>
-            </form>
-            <div class="sync-link-box" id="settingsLinkBox" style="display: none;">
-                <div class="sync-help" style="margin-bottom: 8px;">
-                    <strong>新裝置設定連結</strong>：只含 OAuth 用戶端 ID，<strong>沒有任何 Token 或金鑰</strong>。在新裝置開啟後按「用 Google 登入並同步」，雲端同步、AI、日曆、摘要設定全部自動帶入。
-                </div>
-                <textarea id="settingsLinkText" readonly></textarea>
-                <button type="button" class="btn btn-secondary" id="settingsCopyLinkBtn" style="margin-top: 8px;">📋 複製連結</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- 📝 摘要輸出到 Obsidian（v8.4.0，單向：TDM → 雲端硬碟 .md） -->
-    <div class="modal" id="digestModal">
-        <div class="modal-content" style="max-width: 560px;">
-            <div class="modal-header">📝 摘要輸出到 Obsidian</div>
-            <div class="sync-help">
-                把今天／明天排程、逾期、計畫 vs 實際、近七天統計與產出整理成 Markdown，寫進雲端硬碟的 <code>Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md</code>（每次覆寫同一個檔）。
-                同步成功後自動更新，同一天最多每 20 分鐘一次；只寫出、不讀回。網址與金鑰存在這台裝置；開啟「🔑 設定同步」後其他裝置會自動帶入，否則<strong>每台裝置要各自設定一次</strong>（不設定的裝置不會寫）。
-            </div>
-            <details class="sync-help" style="margin-top: 8px;">
-                <summary style="cursor: pointer;"><strong>第一次使用：建立 Google Apps Script（約 5 分鐘）</strong></summary>
-                <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
-                    <li>用<strong>擁有 Obsidian 資料夾的 Google 帳號</strong>開 script.google.com →「新專案」</li>
-                    <li><strong>全選刪掉</strong>預設的 <code>function myFunction() { }</code>（不要把程式碼貼在它的大括號裡），貼上下方程式碼並儲存</li>
-                    <li>左側「專案設定 → 指令碼屬性」新增屬性 <code>DIGEST_KEY</code>，值自己取一串不容易猜的字（等一下貼到這裡的「金鑰」）</li>
-                    <li>右上「部署 → 新增部署作業」，類型選「網頁應用程式」：執行身分＝<strong>我</strong>、存取權＝<strong>所有人</strong>；按部署並授權</li>
-                    <li>複製「網頁應用程式網址」（https://script.google.com/macros/s/…/exec）貼到下方</li>
-                    <li>之後改了程式碼：「部署 → 管理部署作業 → ✏️ 編輯 → 版本選『新版本』→ 部署」，網址不變；只按儲存不會生效</li>
-                </ol>
-                <button type="button" class="btn btn-secondary" id="digestCopyScriptBtn" style="margin-top: 8px;">📋 複製程式碼</button>
-                <pre id="digestScriptCode" style="max-height: 180px; overflow: auto; font-size: 0.72rem; white-space: pre; margin-top: 8px; padding: 8px; border-radius: 6px; background: rgba(127,127,127,0.12);"></pre>
-            </details>
-            <form id="digestForm" autocomplete="off" style="margin-top: 12px;">
-                <div class="form-group">
-                    <label for="digestUrl">Apps Script 網頁應用程式網址</label>
-                    <input type="url" id="digestUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" required>
-                </div>
-                <div class="form-group">
-                    <label for="digestKey">金鑰（和指令碼屬性 DIGEST_KEY 相同）</label>
-                    <input type="password" id="digestKey" autocomplete="off" required>
-                    <div class="sync-msg" id="digestFormMsg"></div>
-                </div>
-                <div class="modal-footer" style="margin-top: 8px; padding-top: 16px;">
-                    <button type="button" class="btn btn-secondary" id="digestDisconnectBtn" style="display: none; margin-right: auto;">停止輸出</button>
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('digestModal')">關閉</button>
-                    <button type="submit" class="btn btn-primary" id="digestSaveBtn">儲存並寫入一次</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <!-- ✨ AI 新增任務：口語輸入 → Gemini 解析 → 預覽確認後才加入（只新增，不修改／刪除既有任務） -->
     <div class="modal" id="aiModal">
         <div class="modal-content" style="max-width: 560px;">
             <div class="modal-header">✨ AI 新增任務（Gemini）</div>
-            <div id="aiKeySetup">
-                <div class="sync-help">
-                    使用 <strong>Google Gemini API（免費版）</strong> 解析你的描述。請到 <strong>aistudio.google.com</strong> → Get API key 免費建立，不用綁信用卡。
-                    Key 存在<strong>這台裝置</strong>，不會進雲端同步（GitHub）與備份檔；開啟「🔑 設定同步」後會經你的 Google 帳號帶到其他裝置。
-                    <br>⚠️ 免費版輸入的內容<strong>可能被 Google 用於改善產品</strong>，請勿輸入敏感資料。
-                </div>
-                <form id="aiKeyForm" autocomplete="off">
-                    <div class="form-group">
-                        <label for="aiKeyInput">Gemini API Key</label>
-                        <input type="password" id="aiKeyInput" placeholder="AIza…" autocomplete="off">
-                        <div class="sync-msg" id="aiKeyMsg"></div>
-                    </div>
-                    <div style="display: flex; gap: 8px; justify-content: flex-end;">
-                        <button type="button" class="btn btn-secondary" id="aiKeyCancelBtn" style="display: none;">取消</button>
-                        <button type="submit" class="btn btn-primary">儲存 Key</button>
-                    </div>
-                </form>
-            </div>
             <div id="aiMain">
                 <div class="ai-key-status">
                     🔑 已設定 API Key ·
-                    <button type="button" class="ai-link-btn" id="aiKeyChangeBtn">更換</button> ·
-                    <button type="button" class="ai-link-btn" id="aiKeyClearBtn">清除</button>
+                    <button type="button" class="ai-link-btn" id="aiKeyChangeBtn">更換或清除</button>
                 </div>
                 <div class="form-group">
                     <label for="aiInput">想新增什麼任務？用平常說話的方式描述即可，可一次寫好幾件</label>
@@ -3398,6 +3340,10 @@ function reply(obj) {
             </div>
 
             <div class="form-group">
+                <label for="completeProc">💭 過程思考（選填，自動儲存）</label>
+                <textarea id="completeProc" class="proc-text" placeholder="做的時候想到什麼、卡在哪裡…"></textarea>
+            </div>
+            <div class="form-group">
                 <label id="nextStepLabel">本次產出和下一步建議</label>
                 <textarea id="nextStepNotes" placeholder="這個 block 產出了什麼？下一步要做什麼？" style="min-height: 80px;"></textarea>
                 <div class="output-required-hint" id="nextStepHint" hidden>必填：寫下本次產出和下一步，才能領取獎勵</div>
@@ -3430,6 +3376,10 @@ function reply(obj) {
                 </div>
             </div>
             <div class="form-group">
+                <label for="blockProc">💭 過程思考（選填，自動儲存）</label>
+                <textarea id="blockProc" class="proc-text" placeholder="做的時候想到什麼、卡在哪裡…"></textarea>
+            </div>
+            <div class="form-group">
                 <label id="blockOutputLabel">本次產出和下一步建議</label>
                 <textarea id="blockOutput" placeholder="這個 block 產出了什麼？下一步要做什麼？" style="min-height: 80px;"></textarea>
                 <div class="output-required-hint" id="blockOutputHint" hidden>必填：寫下本次產出和下一步，才能領取獎勵</div>
@@ -3446,6 +3396,10 @@ function reply(obj) {
         <div class="modal-content" style="max-width: 420px;">
             <div class="modal-header" id="rewardTitle">🎉 完成一個 block！</div>
             <div class="form-group" id="rewardOutputWrap" hidden>
+                <div class="form-group">
+                    <label for="rewardProc">💭 過程思考（選填，自動儲存）</label>
+                    <textarea id="rewardProc" class="proc-text" placeholder="做的時候想到什麼、卡在哪裡…"></textarea>
+                </div>
                 <label id="rewardOutputLabel">本次產出和下一步建議 *</label>
                 <textarea id="rewardOutput" placeholder="這個 block 產出了什麼？下一步要做什麼？" style="min-height: 70px;"></textarea>
                 <div class="output-required-hint">必填：寫下本次產出和下一步，才能領取獎勵</div>
@@ -3509,7 +3463,7 @@ function reply(obj) {
             <div class="modal-header">⏱️ 時間統計對比</div>
 
             <div style="display: flex; gap: 12px; margin-bottom: 20px;">
-                <button class="btn btn-primary" id="todayStatsBtn" style="flex: 1;">
+                <button class="btn btn-secondary" id="todayStatsBtn" style="flex: 1;">
                     今天
                 </button>
                 <button class="btn btn-secondary" id="weekStatsBtn" style="flex: 1;" title="最近 7 天">
@@ -3524,6 +3478,7 @@ function reply(obj) {
             </div>
 
             <div style="overflow-y: auto; max-height: 500px;">
+                <div id="statsWeekNav"></div>
                 <div id="statsDefs"></div>
                 <div id="statsTable"></div>
                 <div id="nonContinuousCount" style="margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary);"></div>
@@ -3673,8 +3628,8 @@ function reply(obj) {
         // 新增的分類 key = c_xxx、新增的群組 id = grp_xxx（尚無任務時只存在 catalog）
         // 各鍵以 at 較晚者為準；tagRenames 讓另一台裝置帶著舊標籤名合併時也會被改名（to=null 代表已刪除），
         // to 等於自己代表「此名稱目前有效」（改回舊名或重新新增被刪過的標籤時寫入，用來蓋掉較早的改名/刪除紀錄）
-        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep', 'run', 'weekly', 'meals', 'prefs'];   // prefs（v8.11.0）：壓縮／清除、逾期／超前門檻（cur 一筆）   // meals（v8.9.0）：固定用餐時段（cur 一筆，跨裝置共用）；reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）；run（v8.2.7）：現在執行中（cur 一筆，跨裝置共用）；weekly（v8.3.5）：AI 週報（cur 一筆，跨裝置共用）
-        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {}, run: {}, weekly: {}, meals: {}, prefs: {} }; }
+        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep', 'run', 'weekly', 'meals', 'prefs', 'process'];   // prefs（v8.11.0）：壓縮／清除、逾期／超前門檻（cur 一筆）   // meals（v8.9.0）：固定用餐時段（cur 一筆，跨裝置共用）；reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）；run（v8.2.7）：現在執行中（cur 一筆，跨裝置共用）；weekly（v8.3.5）：AI 週報（cur 一筆，跨裝置共用）
+        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {}, run: {}, weekly: {}, meals: {}, prefs: {}, process: {} }; }
         function normalizeCatalog(c) {
             const out = emptyCatalog();
             if (!c || typeof c !== 'object') return out;
@@ -4685,6 +4640,7 @@ function reply(obj) {
 
             // 3) 名稱目錄與標籤（聯集後套用改名/刪除紀錄，避免另一台裝置用舊名把標籤帶回來）
             const catalog = mergeCatalog(local.catalog, remote.catalog, now);
+            pruneHistory(catalog, now);   // v8.12.0：過期的過程思考、週檢討
             let tags = [...L.tags];
             for (const g of R.tags) if (!tags.includes(g)) tags.push(g);
             tags = applyTagRenames(tags, catalog.tagRenames);
@@ -4781,7 +4737,7 @@ function reply(obj) {
         const SETTINGS_SYNC_KEY = 'todoSettingsSync';   // 本機狀態 { enabled, base: {各項指紋}, fileId, lastSync, lastError }
         const SETTINGS_FILE_NAME = 'tdm-settings.json';
         const SETTINGS_SECTIONS = ['sync', 'ai', 'gcal', 'digest', 'prefs'];
-        const SETTINGS_SECTION_LABELS = { sync: '雲端同步', ai: 'AI 金鑰', gcal: 'Google 日曆', digest: 'Obsidian 摘要', prefs: '門檻設定' };
+        const SETTINGS_SECTION_LABELS = { sync: '雲端同步', ai: 'AI 金鑰', gcal: 'Google 日曆', digest: 'Obsidian 摘要', prefs: '任務與紀錄' };
         const GCAL_CLIENT_ID_RE = /^[\w.-]+\.apps\.googleusercontent\.com$/;
 
         // 讀出這台裝置目前的設定（只取要跨裝置的欄位；沒設定的項目為 null）
@@ -4944,7 +4900,7 @@ function reply(obj) {
                 } catch (e) {
                     throw new SyncError('網路連線失敗', 'network');
                 }
-                if (res.status === 401) throw new SyncError('Token 無效或已過期，請到「⚙️ 變更金鑰 → 雲端同步」重新設定', 'auth');
+                if (res.status === 401) throw new SyncError('Token 無效或已過期，請到「⚙️ 設定 → 帳號與同步」重新設定', 'auth');
                 if (res.status === 429 || (res.status === 403 && res.headers.get('x-ratelimit-remaining') === '0')) {
                     throw new SyncError('已達 GitHub API 速率上限，稍後會自動重試', 'rate');
                 }
@@ -5117,7 +5073,7 @@ function reply(obj) {
                 let cls = '';
                 let text;
                 if (!this.configured) {
-                    text = '☁️ 雲端同步：未設定（請點「⚙️ 變更金鑰」）';
+                    text = '☁️ 雲端同步：未設定（請點「⚙️ 設定」）';
                 } else if (this.state === 'syncing') {
                     cls = 'busy';
                     text = '🔄 同步中…';
@@ -5526,10 +5482,11 @@ function reply(obj) {
                     this.setupCourseListeners();
                     this.setupMealListeners();
                     this.setupThresholdListeners();
+                    this.setupProcessListeners();
                     enhanceTimeInputs(document);
                     try { this.setupDigestListeners(); } catch (e) { console.error('摘要輸出初始化失敗', e); }
                     try { this.setupSettingsSyncListeners(); } catch (e) { console.error('設定同步初始化失敗', e); }
-                    try { this.setupKeysHubListeners(); } catch (e) { console.error('變更金鑰視窗初始化失敗', e); }
+                    try { this.setupKeysHubListeners(); } catch (e) { console.error('設定視窗初始化失敗', e); }
                     this.setupSleepListeners();
                     this.updateDate();
                     setInterval(() => this.updateDate(), 60000);
@@ -5920,6 +5877,7 @@ function reply(obj) {
                 const subParent = this.getTaskById(sub.parentId);
                 const needOut = needsOutput(sub) && !isFixedTask(subParent);
                 this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, subParent && subParent.nextStepNotes);
+                this._bindProcess($('blockProc'), sub);
                 const finish = minutes => {
                     const out = this._takeOutput('blockOutput', 'blockOutputHint', needOut);
                     if (out === null) return;
@@ -6182,6 +6140,7 @@ function reply(obj) {
                 $('rewardOutputWrap').hidden = !needOutput;
                 if (needOutput) {
                     $('rewardOutput').value = '';
+                    if (task) this._bindProcess($('rewardProc'), task);
                     $('rewardOutputLabel').textContent = `本次產出和下一步建議 *（${task ? task.title : ''}）`;
                 }
                 $('rewardProgress').innerHTML = this.rewardProgressHtml(st);
@@ -6256,7 +6215,7 @@ function reply(obj) {
                 const target = isSubtask(task) ? (this.getTaskById(task.parentId) || task) : task;
                 const entry = (isSubtask(task) && !prefix ? `【${task.title}】` : prefix) + text;
                 this.updateTask(target.id, { nextStepNotes: appendNote(target.nextStepNotes, entry) });
-                this.logSleepOutput(cell || (target !== task ? `${target.title}／${task.title}` : task.title), text);
+                this.logSleepOutput(cell || (target !== task ? `${target.title}／${task.title}` : task.title), text, task);
             }
 
             _rewardSave() {
@@ -6402,12 +6361,84 @@ function reply(obj) {
                 this.saveToStorage();
             }
             // block 產出 → 睡前彙整（cell＝「任務」欄，text＝該 block 寫的文字原文）
-            logSleepOutput(cell, text) {
+            // task（v8.12.0）：產出的任務，用來對應過程思考
+            logSleepOutput(cell, text, task = null) {
                 if (!text) return;
+                this._procFlush();
                 const dev = this._sleepDev();
                 const now = Math.max(this._now(), ...dev.outputs.map(o => o.at + 1));   // at 不重複（事後編輯用 at 認產出）
-                dev.outputs.push({ at: now, day: sleepDayOf(now), task: String(cell || ''), text: String(text) });
+                dev.outputs.push({ at: now, day: sleepDayOf(now), task: String(cell || ''), text: String(text),
+                    ...(task ? { tid: task.id, ...(isSubtask(task) ? { pid: task.parentId } : {}) } : {}) });
                 this._saveSleepDev(dev);
+            }
+            // ===== 過程思考（v8.12.0；資料格式見 processKey）=====
+            // 這個任務今天的過程寫在哪個任務底下：子任務自己還沒寫、主任務有寫（或正在執行主任務）→ 主任務
+            _procTask(task) {
+                if (!task || !isSubtask(task)) return task;
+                const day = sleepDayOf(this._now());
+                const has = id => !!((this.catalog.process[processKey(day, id)] || {}).text || '').trim();
+                const parent = this.getTaskById(task.parentId);
+                return parent && !has(task.id) && this.runningTaskId !== task.id && (has(parent.id) || this.runningTaskId === parent.id) ? parent : task;
+            }
+            _saveProcess(key, text, info = {}) {
+                const prev = this.catalog.process[key];
+                text = String(text || '');
+                if ((prev ? prev.text : '') === text) return false;
+                this.catalog.process = { ...this.catalog.process, [key]: { ...prev, ...info, text, at: Math.max(this._now(), ((prev && prev.at) || 0) + 1) } };
+                this.saveToStorage();
+                return true;
+            }
+            // 打字中：停 0.8 秒、離開欄位或切到背景時存檔
+            _procInput(key, info, text) {
+                if (this._procPending && this._procPending.key !== key) this._procFlush();
+                this._procPending = { key, info, text };
+                clearTimeout(this._procTimer);
+                this._procTimer = setTimeout(() => this._procFlush(), 800);
+            }
+            _procFlush() {
+                clearTimeout(this._procTimer);
+                const p = this._procPending;
+                this._procPending = null;
+                if (p) this._saveProcess(p.key, p.text, p.info);
+            }
+            // 把文字框接到某任務今天的過程
+            _bindProcess(el, task) {
+                this._procFlush();
+                const t = this._procTask(task);
+                const day = sleepDayOf(this._now());
+                const key = processKey(day, t.id);
+                const parent = isSubtask(t) ? this.getTaskById(t.parentId) : null;
+                const info = { day, taskId: t.id, title: parent ? `${parent.title}／${t.title}` : t.title };
+                el.value = (this.catalog.process[key] || {}).text || '';
+                el.oninput = () => this._procInput(key, info, el.value);
+                el.onblur = () => this._procFlush();
+                return key;
+            }
+            // 「現在執行中」下方的過程區。這塊不隨卡片重畫，正在打字時不動它
+            renderProcessPanel() {
+                const panel = $('procPanel'), el = $('procText');
+                if (!panel || !panel.classList) return;
+                const task = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
+                const live = !!task && !task.completed;
+                panel.hidden = !live;
+                if (!live) { this._procFlush(); this._procKey = null; return; }
+                const own = processKey(sleepDayOf(this._now()), this._procTask(task).id);
+                const pending = !!(this._procPending && this._procPending.key === own);
+                if (own !== this._procKey || (document.activeElement !== el && !pending)) this._procKey = this._bindProcess(el, task);
+                $('procBody').hidden = !this._procOpen;
+                const btn = $('procToggle');
+                btn.setAttribute('aria-expanded', String(!!this._procOpen));
+                const n = el.value.trim().length;
+                btn.textContent = `💭 過程${n ? `（${n} 字）` : ''} ${this._procOpen ? '▴' : '▾'}`;
+            }
+            setupProcessListeners() {
+                $('procToggle').addEventListener('click', () => {
+                    this._procOpen = !this._procOpen;
+                    this.renderProcessPanel();
+                    if (this._procOpen) $('procText').focus();
+                });
+                window.addEventListener('pagehide', () => this._procFlush());
+                document.addEventListener('visibilitychange', () => { if (document.hidden) this._procFlush(); });
             }
             // 事後編輯某一則產出（v8.6.0）：記在這台裝置的 edits；空白＝刪除
             editSleepOutput(ref, text) {
@@ -6567,7 +6598,7 @@ function reply(obj) {
                 el.querySelector('.sleep-open-btn').onclick = () => this.openSleepModal();
             }
             openSleepModal(st = this.sleepStatus()) {
-                const sum = buildSleepSummary(this.catalog.sleep, st.day);
+                const sum = buildSleepSummary(this.catalog.sleep, st.day, this.catalog.process);
                 $('sleepDayLabel').textContent = st.day;
                 $('sleepLead').textContent = st.quiet
                     ? '已經 23:00 了，今天到這裡就好，去睡覺吧！沒做完的明天再補。23:00–06:00 只能編輯任務（規劃明天），不能開始或完成任務。'
@@ -6604,81 +6635,138 @@ function reply(obj) {
                 $('sleepPlanBtn').textContent = st.locked ? '📝 規劃明天（只能編輯任務）' : '關閉';
                 this.openModal('sleepModal');
             }
-            // 睡前視窗的彙整表格 HTML
-            _summaryTableHtml(sum) {
+            // 彙整表格 HTML（睡前視窗、統計共用）。edit：每格附 ✏️
+            _summaryTableHtml(sum, mode = 'both', edit = false) {
                 const hm = ms => localTimeStr(new Date(ms));
-                return `<table class="sleep-table"><thead><tr><th>任務</th><th>產出和下一步</th></tr></thead><tbody>${
-                    sum.rows.length ? sum.rows.map(r => `<tr><td>${escapeHtml(r.task)}</td><td>${escapeHtml(r.text).replace(/\n/g, '<br>')}</td></tr>`).join('')
-                        : '<tr><td colspan="2" class="sleep-empty">今天沒有 block 產出紀錄</td></tr>'}</tbody></table>` +
-                    (sum.reasons.length ? `<div class="sleep-reasons"><strong>昨晚緊急解鎖理由</strong><ul>${sum.reasons.map(u =>
+                const v = summaryView(sum, mode);
+                const nl = s => escapeHtml(s).replace(/\n/g, '<br>');
+                const pen = (kind, id, label) => (edit && id ? `<button type="button" class="so-edit" data-kind="${kind}" data-ref="${escapeHtml(id)}" title="編輯${label}" aria-label="編輯${label}">✏️</button>` : '');
+                const row = o => `<tr><td>${escapeHtml(o.task)}${edit ? `<div class="so-time">${hm(o.at)}${o.edited ? ' · 已編輯' : ''}</div>` : ''}</td>
+                    ${v.proc ? `<td class="so-text">${o.procSame ? '<span class="so-time">（同上）</span>' : pen('process', o.procKey, '過程') + nl(o.proc || '')}</td>` : ''}
+                    ${v.out ? `<td class="so-text">${pen('output', o.ref, '產出')}${nl(o.text)}</td>` : ''}</tr>`;
+                return `<table class="sleep-table so-table${v.cols.length > 1 ? ' both' : ''}"><thead><tr><th>任務</th>${v.cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${
+                    v.rows.length ? v.rows.map(row).join('') : `<tr><td colspan="${v.cols.length + 1}" class="sleep-empty">${v.empty}</td></tr>`}</tbody></table>` +
+                    (sum.reasons.length && v.out ? `<div class="sleep-reasons"><strong>昨晚緊急解鎖理由</strong><ul>${sum.reasons.map(u =>
                         `<li>${hm(u.at)}–${hm(u.until)}：${escapeHtml(u.reason)}</li>`).join('')}</ul></div>` : '');
             }
-            // 統計「今天」：本日產出（v8.6.0，原「今日產出」分頁，v8.2.4）＝睡前彙整的 block 產出和下一步；每則可事後編輯，可複製成 Markdown
+            // 過程與產出可以往回看到哪一天（保留設定；今天另計）
+            _logFirstDay() { return addDaysToDate(this.sleepStatus().day, -thresholds.keepDays); }
+            _daySummary(day) { return buildSleepSummary(this.catalog.sleep, day, this.catalog.process); }
+            // 統計「今天」：過程與產出（v8.6.0 本日產出；v8.12.0 加過程、往前幾天、分開檢視與複製）；每格可事後編輯，清空＝刪除
             _renderStatsOutputs(period) {
                 const el = $('statsOutputs');
                 if (!el) return;
                 if (period !== 'today') { el.innerHTML = ''; return; }
-                const day = this.sleepStatus().day;
-                const sum = buildSleepSummary(this.catalog.sleep, day);
-                const hm = ms => localTimeStr(new Date(ms));
-                const rows = sum.rows.length ? sum.rows.map(r => `<tr data-ref="${escapeHtml(r.ref)}">
-                        <td>${escapeHtml(r.task)}<div class="so-time">${hm(r.at)}${r.edited ? ' · 已編輯' : ''}</div></td>
-                        <td class="so-text">${escapeHtml(r.text).replace(/\n/g, '<br>')}</td>
-                        <td class="so-act"><button type="button" class="so-edit" title="編輯這則產出" aria-label="編輯這則產出">✏️</button></td></tr>`).join('')
-                    : '<tr><td colspan="3" class="sleep-empty">今天沒有 block 產出紀錄</td></tr>';
+                this._procFlush();
+                const today = this.sleepStatus().day, first = this._logFirstDay();
+                const day = this._logDay && this._logDay >= first && this._logDay < today ? this._logDay : today;
+                const mode = LOG_MODES[this._logMode] ? this._logMode : 'both';
+                const sum = this._daySummary(day);
+                const redraw = () => this._renderStatsOutputs('today');
                 el.innerHTML = `
                     <div class="so-box">
                         <div class="out-head">
-                            <div class="sd-head" style="margin:0;">📝 本日產出 <span class="sleep-day">${escapeHtml(day)}</span></div>
-                            <button type="button" class="btn btn-secondary" id="soCopyBtn">📋 複製為 .md</button>
+                            <div class="sd-head hist-nav">${thresholds.keepDays ? `<button type="button" data-log-day="-1" ${day <= first ? 'disabled' : ''} aria-label="前一天">‹</button>` : ''}
+                                <span>📝 過程與產出 <span class="sleep-day">${escapeHtml(day)}${day === today ? '（今天）' : ''}</span></span>
+                                ${thresholds.keepDays ? `<button type="button" data-log-day="1" ${day >= today ? 'disabled' : ''} aria-label="後一天">›</button>` : ''}</div>
+                            <button type="button" class="btn btn-secondary" id="soCopyBtn">📋 複製${LOG_MODES[mode]}表格</button>
                         </div>
-                        <div class="sleep-hint">每完成一個 block 填的「產出和下一步」，內容與 23:00 睡前彙整相同。按 ✏️ 可以事後修改；清空內容＝刪除這則。</div>
-                        <table class="sleep-table so-table"><thead><tr><th>任務</th><th>產出和下一步</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-                        ${sum.reasons.length ? `<div class="sleep-reasons"><strong>昨晚緊急解鎖理由</strong><ul>${sum.reasons.map(u =>
-                            `<li>${hm(u.at)}–${hm(u.until)}：${escapeHtml(u.reason)}</li>`).join('')}</ul></div>` : ''}
+                        <div class="log-modes" role="group" aria-label="檢視內容">${Object.entries(LOG_MODES).map(([k, n]) => `<button type="button" data-log-mode="${k}" class="${k === mode ? 'active' : ''}" aria-pressed="${k === mode}">${n}</button>`).join('')}</div>
+                        ${this._summaryTableHtml(sum, mode, true)}
                         <details class="sleep-md-wrap">
                             <summary>Markdown 原文（複製失敗時可手動選取）</summary>
                             <textarea id="soMarkdown" class="sleep-md" readonly></textarea>
                         </details>
                     </div>`;
-                $('soMarkdown').value = sleepSummaryMarkdown(sum);
+                $('soMarkdown').value = sleepSummaryMarkdown(sum, mode);
                 $('soCopyBtn').addEventListener('click', () => this.copySleepSummary($('soMarkdown')));
+                el.querySelectorAll('[data-log-day]').forEach(b => b.addEventListener('click', () => { this._logDay = addDaysToDate(day, Number(b.dataset.logDay)); redraw(); }));
+                el.querySelectorAll('[data-log-mode]').forEach(b => b.addEventListener('click', () => { this._logMode = b.dataset.logMode; redraw(); }));
                 el.querySelectorAll('.so-edit').forEach(btn => btn.addEventListener('click', () => {
-                    const tr = btn.closest('tr');
-                    const row = sum.rows.find(r => r.ref === tr.dataset.ref);
+                    const { kind, ref } = btn.dataset;
+                    const isProc = kind === 'process';
+                    const row = sum.rows.find(o => (isProc ? o.procKey : o.ref) === ref);
                     if (!row) return;
-                    const cell = tr.querySelector('.so-text');
+                    const old = isProc ? row.proc : row.text, name = isProc ? '過程' : '產出';
+                    const cell = btn.closest('td');
                     cell.innerHTML = `<textarea class="so-input" rows="3"></textarea>
                         <div class="so-btns"><button type="button" class="btn btn-secondary so-cancel">取消</button><button type="button" class="btn btn-primary so-save">儲存</button></div>`;
                     const ta = cell.querySelector('.so-input');
-                    ta.value = row.text;
+                    ta.value = old;
                     ta.focus();
-                    btn.hidden = true;
-                    cell.querySelector('.so-cancel').addEventListener('click', () => this._renderStatsOutputs('today'));
+                    cell.querySelector('.so-cancel').addEventListener('click', redraw);
                     cell.querySelector('.so-save').addEventListener('click', () => {
                         const text = ta.value.trim();
-                        if (text === row.text.trim()) { this._renderStatsOutputs('today'); return; }
-                        if (!text && !confirm('內容清空會刪除這則產出，確定嗎？')) return;
-                        if (this.editSleepOutput(row.ref, text)) this.showNotification(text ? '✏️ 已更新產出' : '🗑️ 已刪除這則產出');
-                        this._renderStatsOutputs('today');
+                        if (text === old.trim()) { redraw(); return; }
+                        if (!text && !confirm(`內容清空會刪除這則${name}，確定嗎？`)) return;
+                        if (isProc ? this._saveProcess(ref, text) : this.editSleepOutput(ref, text)) this.showNotification(text ? `✏️ 已更新${name}` : `🗑️ 已刪除這則${name}`);
+                        this.renderProcessPanel();
+                        redraw();
                     });
                 }));
             }
-            // 統計「上週」：上週日～週六的 AI 週報（v8.6.0，原放在「今日產出」分頁底部，v8.3.4）
+            // 日視圖的「複製產出」（v8.12.0）：畫面上那一天的合併表格
+            copyDayLog(day) {
+                this._procFlush();
+                const today = this.sleepStatus().day;
+                if (day > today) { this.showNotification('這一天還沒到，沒有產出可以複製'); return; }
+                if (day < this._logFirstDay()) { this.showNotification(`過程和產出只保留 ${thresholds.keepDays} 天（可在「⚙️ 設定 → 任務與紀錄」調整）`); return; }
+                const sum = this._daySummary(day);
+                if (!sum.rows.length) { this.showNotification('這天沒有過程或產出可以複製'); return; }
+                this._copyText(sleepSummaryMarkdown(sum), `📋 已複製 ${day} 的過程與產出`);
+            }
+            // 週視圖的「複製產出」（v8.12.0）：週檢討一律是週日～週六，取和畫面上那週（週一起）重疊最多的一份
+            copyWeekReview(monday) {
+                const start = addDaysToDate(monday, -1), end = addDaysToDate(start, 6), today = localDateStr();
+                if (start > today) { this.showNotification('這一週還沒開始，沒有檢討可以複製'); return; }
+                const last = weekRangeFor(today).start;
+                let r = this._wrLoad(start);
+                if (!r) {
+                    if (start < this._reviewFirstWeek()) { this.showNotification(`週檢討只保留 ${reviewWeeks(thresholds)} 週（可在「⚙️ 設定 → 任務與紀錄」調整）`); return; }
+                    r = { start, end, stats: buildWeeklyStats(this.tasks, this.overdueLossLog, start, end), ai: null };
+                    if (!r.stats.count && !r.stats.nonContinuous) { this.showNotification('這週沒有完成的任務可以整理'); return; }
+                }
+                this._copyText(weekReviewMarkdown(r, start > last), `📋 已複製 ${start.slice(5)}～${end.slice(5)} 的週檢討${r.ai || start > last ? '' : '（沒有 AI 分析，可到「統計 → 上週」產生）'}`);
+            }
+            _copyText(text, okMsg) {
+                const fallback = () => {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    let ok = false;
+                    try { ok = document.execCommand('copy'); } catch (e) { /* 下面提示 */ }
+                    ta.remove();
+                    this.showNotification(ok ? okMsg : '⚠️ 無法複製，請到「統計」展開 Markdown 原文手動選取');
+                };
+                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => this.showNotification(okMsg)).catch(fallback);
+                else fallback();
+            }
+            _reviewFirstWeek() { return addDaysToDate(weekRangeFor(localDateStr()).start, -7 * (reviewWeeks(thresholds) - 1)); }
+            // 統計「上週」：上週日～週六的 AI 週報（v8.6.0，原放在「今日產出」分頁底部，v8.3.4）；v8.12.0 可往前看保留的幾週
             _renderStatsWeekly(period) {
-                const el = $('statsWeekly');
+                const el = $('statsWeekly'), nav = $('statsWeekNav');
                 if (!el) return;
+                if (nav) nav.innerHTML = '';
                 if (period !== 'lastweek') { el.innerHTML = ''; return; }
-                const { start, end } = weekRangeFor(localDateStr());
-                const r = this._wrLoad();
+                const { startDateStr: start, endDateStr: end } = this._statsRange('lastweek');
+                const r = this._wrLoad(start), n = this._weekBack || 0;
                 const range = `${start.slice(5)}（日）～${end.slice(5)}（六）`;
-                const have = r && r.start === start;
+                if (nav && reviewWeeks(thresholds) > 1) {
+                    nav.innerHTML = `<div class="hist-nav center"><button type="button" data-week-back="1" ${start <= this._reviewFirstWeek() ? 'disabled' : ''} aria-label="前一週">‹</button>
+                        <span>${n ? `${n + 1} 週前` : '上週'} <span class="sleep-day">${range}</span></span>
+                        <button type="button" data-week-back="-1" ${n ? '' : 'disabled'} aria-label="後一週">›</button></div>`;
+                    nav.querySelectorAll('[data-week-back]').forEach(b => b.addEventListener('click', () => { this._weekBack = n + Number(b.dataset.weekBack); this.renderStats('lastweek'); }));
+                }
+                const canGen = start >= this._purgeCutoffStr();   // 任務已清除的週不能再算
                 el.innerHTML = `<div class="so-box">
-                        <div class="out-head"><div class="sd-head" style="margin:0;">🧠 上週 AI 週報 <span class="sleep-day">${range}</span></div>
-                            <button type="button" class="btn btn-secondary" id="swGenBtn">${have ? '🔄 重新產生' : '🧠 產生上週週報'}</button></div>
-                        ${have ? this._wrHtml(r) : '<div class="sleep-hint">上週的週報還沒產生（週日第一次開 App 會自動產生）。</div>'}
+                        <div class="out-head"><div class="sd-head" style="margin:0;">🧠 AI 週報 <span class="sleep-day">${range}</span></div>
+                            <span class="so-btns" style="margin:0;">${r ? '<button type="button" class="btn btn-secondary" id="swCopyBtn">📋 複製</button>' : ''}
+                            ${canGen ? `<button type="button" class="btn btn-secondary" id="swGenBtn">${r ? '🔄 重新產生' : '🧠 產生這週週報'}</button>` : ''}</span></div>
+                        ${r ? this._wrHtml(r) : `<div class="sleep-hint">${canGen ? '這週的週報還沒產生（上週的會在週日第一次開 App 時自動產生）。' : '這週沒有保存週報，任務也已清除，無法再產生。'}</div>`}
                     </div>`;
-                $('swGenBtn').addEventListener('click', async () => {
+                $('swCopyBtn')?.addEventListener('click', () => this._copyText(weekReviewMarkdown(r), '📋 已複製這週的檢討'));
+                $('swGenBtn')?.addEventListener('click', async () => {
                     if (this._wrBusy) return;
                     const b = $('swGenBtn');
                     b.disabled = true; b.textContent = '⏳ 產生中…';
@@ -8308,6 +8396,7 @@ function reply(obj) {
                 const slot = $('runningSlot');
                 if (!slot) return;
                 slot.innerHTML = '';
+                this.renderProcessPanel();
                 const task = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
                 if (!task || task.completed) {
                     slot.innerHTML = '<li class="running-empty">（無）點任務卡上的 ▶️ 或按右鍵即可開始</li>';
@@ -8507,7 +8596,7 @@ function reply(obj) {
                 if (now) now.style.display = cfg.enabled && cfg.clientId ? '' : 'none';
             }
 
-            openGcalModal() {
+            _fillGcalForm() {
                 const cfg = this.gcalConfig();
                 $('gcalClientId').value = cfg.clientId || '';
                 $('gcalCalendars').value = cfg.calendars || 'primary';
@@ -8520,7 +8609,6 @@ function reply(obj) {
                 $('gcalDisconnectBtn').style.display = cfg.enabled ? '' : 'none';
                 $('gcalFormMsg').textContent = '';
                 $('gcalFormMsg').className = 'sync-msg';
-                this.openModal('gcalModal');
             }
 
             // ===== 匯入課表（v8.8.1）=====
@@ -8567,11 +8655,9 @@ function reply(obj) {
                 return `📚 課表：${names.size} 門課、接下來 ${list.length} 堂（到 ${last}）`;
             }
             openCourseModal(text) {
+                this.openKeysModal('routine', 'setCourse');
                 if (typeof text === 'string') $('courseInput').value = text;
-                $('courseMsg').textContent = this._courseStatusText();
-                $('courseMsg').className = 'sync-msg';
                 this._renderCoursePreview();
-                this.openModal('courseModal');
             }
             _renderCoursePreview() {
                 const box = $('coursePreview');
@@ -8621,19 +8707,18 @@ function reply(obj) {
                 this.settingsChanged();
                 return '';
             }
-            _thresholdStatusText() {
-                const t = thresholds;
-                return `⏱️ 壓縮 ${t.compressDays} 天、清除 ${t.purgeDays} 天；逾期 ${thresholdText(t.overdue)}、超前 ${thresholdText(t.ahead)}`;
-            }
             _thresholdFormValue() {
                 const h = id => ($(id).value === 'day' ? 'day' : Number($(id).value));
-                return { compressDays: Number($('thCompress').value), purgeDays: Number($('thPurge').value), overdue: h('thOverdue'), ahead: h('thAhead') };
+                return { compressDays: Number($('thCompress').value), purgeDays: Number($('thPurge').value), overdue: h('thOverdue'), ahead: h('thAhead'),
+                    keepDays: $('thKeepDays').value === '' ? NaN : Number($('thKeepDays').value), keepWeeks: $('thKeepWeeks').value === '' ? NaN : Number($('thKeepWeeks').value) };
             }
             _fillThresholdForm(v) {
                 $('thCompress').value = v.compressDays;
                 $('thPurge').value = v.purgeDays;
                 $('thOverdue').value = String(v.overdue);
                 $('thAhead').value = String(v.ahead);
+                $('thKeepDays').value = v.keepDays;
+                $('thKeepWeeks').value = v.keepWeeks;
                 this._checkThresholdForm();
             }
             _checkThresholdForm() {
@@ -8646,27 +8731,24 @@ function reply(obj) {
                 const opts = [...THRESHOLD_HOURS.map(h => [h, `${h} 小時`]), ['day', '換日']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
                 $('thOverdue').innerHTML = opts;
                 $('thAhead').innerHTML = opts;
-                $('thresholdSetupBtn').addEventListener('click', () => { this._fillThresholdForm(thresholds); this.openModal('thresholdModal'); });
-                for (const id of ['thCompress', 'thPurge', 'thOverdue', 'thAhead']) $(id).addEventListener('input', () => this._checkThresholdForm());
+                for (const id of ['thCompress', 'thPurge', 'thOverdue', 'thAhead', 'thKeepDays', 'thKeepWeeks']) $(id).addEventListener('input', () => this._checkThresholdForm());
                 $('thResetBtn').addEventListener('click', () => this._fillThresholdForm(THRESHOLD_DEFAULTS));
                 $('thSaveBtn').addEventListener('click', () => {
                     const v = this._thresholdFormValue();
                     if (thresholdError(v)) return;
                     const cutoff = addDaysToDate(localDateStr(), -v.purgeDays);
                     const n = this.tasks.filter(t => isPurgeableTask(t, cutoff)).length;
-                    if (n && !confirm(`儲存後會立刻清除 ${n} 個完成超過 ${v.purgeDays} 天的任務，無法復原。要繼續嗎？`)) return;
+                    this._procFlush();
+                    const old = expiredHistory(this.catalog, this._now(), v);
+                    const count = k => old.filter(([kind]) => kind === k).length;
+                    const lose = [n ? `${n} 個完成超過 ${v.purgeDays} 天的任務` : '', count('process') ? `${count('process')} 則${v.keepDays ? `超過 ${v.keepDays} 天` : '今天以前'}的過程思考` : '',
+                        count('weekly') ? `${count('weekly')} 份較早的週檢討` : ''].filter(Boolean);
+                    if (lose.length && !confirm(`儲存後會立刻清除 ${lose.join('、')}，無法復原。要繼續嗎？`)) return;
                     this.saveThresholds(v);
-                    closeModal('thresholdModal');
-                    this.showNotification('⏱️ 門檻已更新');
+                    this.showNotification('⏱️ 設定已儲存');
                 });
             }
             // ===== 固定用餐時段（v8.9.0）：catalog.meals.cur 一筆，隨雲端同步（at 較晚者為準）=====
-            _mealStatusText() {
-                return '🍽️ ' + MEAL_KEYS.map(k => {
-                    const m = mealSettings[k], s = timeToMinutes(m.start);
-                    return `${MEAL_META[k].name} ${m.start}–${minutesToTime(s + m.min)}`;
-                }).join('、');
-            }
             _mealFormValue() {
                 const out = {};
                 for (const k of MEAL_KEYS) out[k] = { start: $('mealStart_' + k).value, min: parseInt($('mealMin_' + k).value, 10) };
@@ -8684,8 +8766,7 @@ function reply(obj) {
                 return err;
             }
             openMealModal() {
-                this._fillMealForm(mealSettings);
-                this.openModal('mealModal');
+                this.openKeysModal('routine', 'setMeal');
             }
             saveMealSettings(meals) {
                 meals = { ...mealSettings, ...meals };   // 沒給的時段沿用目前設定
@@ -8700,21 +8781,16 @@ function reply(obj) {
                 return '';
             }
             setupMealListeners() {
-                $('mealSetupBtn').addEventListener('click', () => this.openMealModal());
                 for (const k of MEAL_KEYS) for (const p of ['mealStart_', 'mealMin_']) $(p + k).addEventListener('input', () => this._checkMealForm());
                 $('mealResetBtn').addEventListener('click', () => this._fillMealForm(MEAL_DEFAULTS));
                 $('mealSaveBtn').addEventListener('click', () => {
                     const err = this.saveMealSettings(this._mealFormValue());
                     if (err) { this._checkMealForm(); return; }
-                    closeModal('mealModal');
-                    const st = $('keysMealStatus');
-                    if (st) st.textContent = this._mealStatusText();
                     this.updateUI();
                     this.showNotification('🍽️ 用餐與盥洗時段已更新');
                 });
             }
             setupCourseListeners() {
-                $('courseSetupBtn').addEventListener('click', () => this.openCourseModal());
                 $('courseFileBtn').addEventListener('click', () => $('courseFileInput').click());
                 $('courseFileInput').addEventListener('change', async e => {
                     const f = e.target.files && e.target.files[0];
@@ -8761,7 +8837,6 @@ function reply(obj) {
                         return false;
                     }
                 };
-                $('gcalSetupBtn').addEventListener('click', () => this.openGcalModal());
                 $('gcalSyncNowBtn').addEventListener('click', syncAndReport);
                 $('gcalForm').addEventListener('submit', async e => {
                     e.preventDefault();
@@ -8784,7 +8859,7 @@ function reply(obj) {
                     this.settingsChanged();
                     msg.textContent = '授權與同步中…';
                     msg.className = 'sync-msg';
-                    if (await syncAndReport()) closeModal('gcalModal');
+                    if (await syncAndReport()) this._fillGcalForm();
                     else { msg.textContent = this._gcalMsg || '同步失敗'; msg.className = 'sync-msg err'; }
                 });
                 $('gcalDisconnectBtn').addEventListener('click', () => {
@@ -8793,7 +8868,7 @@ function reply(obj) {
                     try { if (tok && window.google && google.accounts && google.accounts.oauth2) google.accounts.oauth2.revoke(tok, () => {}); } catch (_) {}
                     localStorage.removeItem('todoGcalToken');
                     this.gcalSaveConfig({ ...this.gcalConfig(), enabled: false, userDisabled: true });   // 只停這台；設定同步不會再自動打開
-                    closeModal('gcalModal');
+                    this._fillGcalForm();
                     this.renderGcalStatus();
                     this.showNotification('已中斷 Google 日曆連動');
                 });
@@ -8859,43 +8934,64 @@ function reply(obj) {
                 return { done, errs, conflict };
             }
 
-            // ===== ⚙️ 變更金鑰（v8.5.1）=====
-            openKeysModal() {
-                const copy = (to, from) => {
-                    const a = $(to), b = $(from);
-                    if (!a || !b) return;
-                    a.textContent = b.textContent;
-                    a.className = b.className;
-                };
+            // ===== ⚙️ 設定（v8.5.1「變更金鑰」；v8.12.0 四個分頁）=====
+            // tab：account／routine／records／backup；secId：捲到哪一段
+            openKeysModal(tab = 'account', secId = '') {
+                this._aiReturn = false;
+                this._fillSettings();
+                this.openModal('keysModal');
+                this._showSettingsTab(tab);
+                if (secId) $(secId).scrollIntoView({ block: 'start' });
+            }
+            _showSettingsTab(tab) {
+                document.querySelectorAll('#setTabs [data-tab]').forEach(b => {
+                    const on = b.dataset.tab === tab;
+                    b.classList.toggle('active', on);
+                    b.setAttribute('aria-selected', String(on));
+                    $(b.getAttribute('aria-controls')).hidden = !on;
+                });
+            }
+            _fillSettings() {
+                this._fillGcalForm();
+                this._fillSettingsSyncForm();
+                this._fillSyncForm();
+                this._fillDigestForm();
+                this._fillAiKeyForm();
+                this._fillMealForm(mealSettings);
+                this._fillThresholdForm(thresholds);
+                this.renderCourseStatus();
+                $('courseMsg').textContent = '';
                 this.renderGcalStatus();
                 this.renderDigestStatus();
                 this.renderSettingsSyncStatus();
-                copy('keysCloudStatus', 'cloudSyncStatus');
-                copy('keysGcalStatus', 'gcalStatus');
-                this.renderCourseStatus();
-                if ($('keysThresholdStatus')) $('keysThresholdStatus').textContent = this._thresholdStatusText();
-                if ($('keysMealStatus')) $('keysMealStatus').textContent = this._mealStatusText();
-                copy('keysDigestStatus', 'digestStatus');
-                copy('keysSettingsStatus', 'settingsSyncStatus');
-                const ai = $('keysAiStatus');
-                if (ai) {
-                    const has = !!this._aiKey();
-                    ai.textContent = has ? '✨ AI 金鑰：已設定' : '✨ AI 金鑰：未設定';
-                    ai.className = 'cloud-status' + (has ? ' ok' : '');
+                this._copySettingsStatus();
+            }
+            // 設定視窗裡的狀態文字和側欄相同
+            _copySettingsStatus() {
+                for (const [to, from] of [['keysCloudStatus', 'cloudSyncStatus'], ['keysGcalStatus', 'gcalStatus'], ['keysDigestStatus', 'digestStatus'], ['keysSettingsStatus', 'settingsSyncStatus']]) {
+                    $(to).textContent = $(from).textContent;
+                    $(to).className = $(from).className;
                 }
-                this.openModal('keysModal');
+            }
+            _fillAiKeyForm() {
+                const has = !!this._aiKey();
+                $('keysAiStatus').textContent = has ? '✨ AI 金鑰：已設定' : '✨ AI 金鑰：未設定';
+                $('keysAiStatus').className = 'cloud-status' + (has ? ' ok' : '');
+                $('aiKeyInput').value = '';
+                $('aiKeyInput').placeholder = has ? '（已儲存；要更換再填）' : 'AIza…';
+                $('aiKeyClearBtn').style.display = has ? '' : 'none';
+                $('aiKeyMsg').textContent = '';
+                $('aiKeyMsg').className = 'sync-msg';
             }
 
             setupKeysHubListeners() {
                 $('keysHubBtn').addEventListener('click', () => this.openKeysModal());
-                $('keysAiBtn').addEventListener('click', () => {
-                    this.openAiModal();
-                    this._aiShowKeySetup(true);
+                $('setTabs').addEventListener('click', e => {
+                    const b = e.target.closest('[data-tab]');
+                    if (b) this._showSettingsTab(b.dataset.tab);
                 });
-                // 按了視窗裡任一個按鈕（各自的動作先執行）就收起這個視窗，讓下一個視窗不被擋住
-                $('keysList').addEventListener('click', e => {
-                    if (e.target.closest('button')) closeModal('keysModal');
-                });
+                const mo = new MutationObserver(() => this._copySettingsStatus());
+                ['cloudSyncStatus', 'gcalStatus', 'digestStatus', 'settingsSyncStatus'].forEach(id => mo.observe($(id), { childList: true, attributes: true, attributeFilter: ['class'] }));
             }
 
             settingsSyncMeta() {
@@ -9003,7 +9099,7 @@ function reply(obj) {
                         } else if (k === 'prefs') {
                             // 雲端同步可能已帶來更新的一筆：較舊的不套用（下次設定同步會把本機較新的上傳）
                             const cur = this.catalog.prefs.cur;
-                            if (Number.isFinite(v.at) && !(cur && cur.at >= v.at)) this._storeThresholds(v, v.at);
+                            if (Number.isFinite(v.at) && !(cur && cur.at >= v.at)) this._storeThresholds({ ...cur, ...v }, v.at);   // 舊版裝置上傳的沒有保留數量 → 沿用本機
                         } else if (k === 'sync') {
                             const c = this.cloud;
                             if (!c) throw new Error('雲端同步尚未初始化');
@@ -9052,9 +9148,8 @@ function reply(obj) {
                 if (now) now.style.display = m.enabled ? '' : 'none';
             }
 
-            openSettingsSyncModal(notice = '') {
+            _fillSettingsSyncForm(notice = '') {
                 const m = this.settingsSyncMeta();
-                $('settingsClientId').value = this.gcalConfig().clientId || '';
                 const msg = $('settingsSyncMsg');
                 msg.textContent = notice || (m.enabled && m.lastError ? '上次同步：' + m.lastError : '');
                 msg.className = 'sync-msg' + (!notice && m.lastError ? ' err' : '');
@@ -9062,7 +9157,6 @@ function reply(obj) {
                 const link = this.buildSettingsSetupLink();
                 $('settingsLinkBox').style.display = link ? '' : 'none';
                 $('settingsLinkText').value = link;
-                this.openModal('settingsSyncModal');
             }
 
             _settingsSyncReport(r) {
@@ -9075,7 +9169,6 @@ function reply(obj) {
             }
 
             setupSettingsSyncListeners() {
-                $('settingsSyncSetupBtn').addEventListener('click', () => this.openSettingsSyncModal());
                 $('settingsSyncNowBtn').addEventListener('click', async () => {
                     try { this._settingsSyncReport(await this.settingsSync({ interactive: true })); }
                     catch (e) { this.showNotification('⚠️ ' + (e && e.message ? e.message : e)); }
@@ -9083,7 +9176,7 @@ function reply(obj) {
                 $('settingsSyncForm').addEventListener('submit', async e => {
                     e.preventDefault();
                     const msg = $('settingsSyncMsg');
-                    const clientId = $('settingsClientId').value.trim();
+                    const clientId = $('gcalClientId').value.trim();
                     if (!GCAL_CLIENT_ID_RE.test(clientId)) {
                         msg.textContent = '用戶端 ID 格式應為 xxxx.apps.googleusercontent.com';
                         msg.className = 'sync-msg err';
@@ -9101,7 +9194,7 @@ function reply(obj) {
                     msg.className = 'sync-msg';
                     try {
                         const r = await this.settingsSync({ interactive: true });
-                        closeModal('settingsSyncModal');
+                        this._fillSettings();   // 帶入的設定直接顯示在各欄位
                         this._settingsSyncReport(r);
                     } catch (err) {
                         msg.textContent = '同步失敗：' + (err && err.message ? err.message : err);
@@ -9114,7 +9207,7 @@ function reply(obj) {
                 $('settingsSyncOffBtn').addEventListener('click', () => {
                     if (!confirm('要關閉這台裝置的設定同步嗎？\n這台的設定會保留，雲端的設定也不會刪除。')) return;
                     this.settingsSyncSaveMeta({ ...this.settingsSyncMeta(), enabled: false });
-                    closeModal('settingsSyncModal');
+                    this._fillSettingsSyncForm();
                     this.renderSettingsSyncStatus();
                     this.showNotification('已關閉設定同步');
                 });
@@ -9209,7 +9302,7 @@ function reply(obj) {
                 el.textContent = text;
                 el.className = cls;
             }
-            openDigestModal() {
+            _fillDigestForm() {
                 const cfg = this.digestConfig();
                 $('digestUrl').value = cfg.url;
                 $('digestKey').value = cfg.key;
@@ -9217,10 +9310,8 @@ function reply(obj) {
                 $('digestDisconnectBtn').style.display = cfg.enabled ? '' : 'none';
                 $('digestFormMsg').textContent = cfg.lastError ? '上次寫入失敗：' + cfg.lastError : '';
                 $('digestFormMsg').className = cfg.lastError ? 'sync-msg err' : 'sync-msg';
-                this.openModal('digestModal');
             }
             setupDigestListeners() {
-                $('digestSetupBtn').addEventListener('click', () => this.openDigestModal());
                 $('digestCopyScriptBtn').addEventListener('click', async () => {
                     try { await navigator.clipboard.writeText(DIGEST_APPS_SCRIPT); this.showNotification('📋 已複製 Apps Script 程式碼'); }
                     catch (_) { this.showNotification('⚠️ 無法自動複製，請手動選取程式碼'); }
@@ -9242,7 +9333,7 @@ function reply(obj) {
                     msg.className = 'sync-msg';
                     try {
                         await this.digestSend({ force: true });
-                        closeModal('digestModal');
+                        this._fillDigestForm();
                         this.showNotification('📝 摘要已寫入雲端硬碟');
                     } catch (err) {
                         msg.textContent = '寫入失敗：' + (err && err.message ? err.message : err);
@@ -9252,7 +9343,7 @@ function reply(obj) {
                 $('digestDisconnectBtn').addEventListener('click', () => {
                     if (!confirm('要停止這台裝置的摘要輸出嗎？\n雲端硬碟裡已寫入的檔案會保留。')) return;
                     this.digestSaveConfig({ ...this.digestConfig(), enabled: false, userDisabled: true });   // 只停這台
-                    closeModal('digestModal');
+                    this._fillDigestForm();
                     this.renderDigestStatus();
                     this.showNotification('已停止摘要輸出');
                 });
@@ -9443,7 +9534,7 @@ function reply(obj) {
                                 <span class="cv-date">${Number(dayStr.slice(5, 7))}/${Number(dayStr.slice(8))}（${WEEKDAY_LABELS[dayOfWeek(dayStr)]}）<small>${isToday ? '今天' : `${dayStr > realToday ? `${daysBetween(realToday, dayStr)} 天後` : `${daysBetween(dayStr, realToday)} 天前`} · <a href="#" class="cv-today-btn" data-clock-nav="0" title="回到今天">回今天</a>`}</small></span>
                                 <button type="button" data-clock-nav="1" title="後一天" aria-label="後一天">›</button>
                             </div>
-                            ${isToday ? `<div class="cv-now">🕐 現在 ${minutesToTime(nowMin)}</div>` : ''}
+                            <div class="cv-now">${isToday ? `<span>🕐 現在 ${minutesToTime(nowMin)}</span>` : ''}${dayStr <= realToday ? '<button type="button" class="cv-meal-btn cv-copy-btn" title="複製這一天的「任務｜過程｜產出」表格（Markdown）">📋 複製產出</button>' : ''}</div>
                             <div class="cv-stats">
                                 <span>${isToday ? '今天' : '當天'}預定 <strong>${hm(plannedAll)}</strong>${estMin ? `（含預估 ${hm(estMin)}）` : ''}</span>
                                 <span>待完成 <strong>${hm(remainTask)}</strong></span>
@@ -9458,7 +9549,8 @@ function reply(obj) {
                     </div>`;
                 box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => this.openEditModal(el.dataset.id)));
                 box.querySelector('.cv-reflow-btn')?.addEventListener('click', () => this.reflowOverlaps(dayStr));
-                box.querySelectorAll('[data-meal], .cv-meal-btn').forEach(el => el.addEventListener('click', () => this.openMealModal()));
+                box.querySelectorAll('[data-meal], .cv-meals .cv-meal-btn').forEach(el => el.addEventListener('click', () => this.openMealModal()));
+                box.querySelector('.cv-copy-btn')?.addEventListener('click', () => this.copyDayLog(isToday ? this.sleepStatus().day : dayStr));
                 box.querySelectorAll('[data-clock-nav]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); this.shiftClockDate(Number(el.dataset.clockNav)); }));
             }
 
@@ -9525,10 +9617,12 @@ function reply(obj) {
                             <div class="cal-month">${start.slice(0, 4)} 年 ${md(start)}–${md(end)}</div>
                             <button type="button" class="btn btn-secondary btn-small" data-week="1" title="下一週（→）" aria-label="下一週">›</button>
                             <button type="button" class="btn btn-secondary btn-small" data-week="0">本週</button>
+                            <button type="button" class="btn btn-secondary btn-small" id="weekCopyBtn" title="複製這一週的檢討（Markdown；週日～週六）">📋 複製產出</button>
                         </div>
                         <div class="week-row week-heads"><div></div>${heads}</div>
                         <div class="week-row"><div class="week-hours">${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter(h => h % 2 === 0 || h === lo || h === hi).map(h => `<span style="top:calc(var(--wh) * ${h - lo})">${h}</span>`).join('')}</div>${cols}</div>
                     </div>`;
+                $('weekCopyBtn').addEventListener('click', () => this.copyWeekReview(start));
                 box.querySelectorAll('[data-week]').forEach(b => b.addEventListener('click', () => this.shiftWeek(Number(b.dataset.week))));
                 box.querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => { if (!this._weekDragged) this.openEditModal(el.dataset.id); }));
                 box.querySelectorAll('[data-meal]').forEach(el => el.addEventListener('click', () => this.openMealModal()));
@@ -10691,6 +10785,7 @@ function reply(obj) {
                 link.hidden = !url0;
                 link.href = url0 || '#';
                 $('fixedDoneOutput').value = '';
+                this._bindProcess($('fixedDoneProc'), task);
                 const modal = $('fixedDoneModal');
                 modal.onclick = e => { if (e.target === modal) this.cancelFixedDone(); };   // 點背景＝取消
                 $('fixedDoneConfirm').onclick = () => {
@@ -10754,6 +10849,7 @@ function reply(obj) {
                 // 本次產出和下一步建議（v8.1.0）：block 與 10 分鐘任務（v8.9.15）必填（日曆活動除外），填完才進入獎勵
                 const needOut = needsOutput(task);
                 this._setupOutputField('nextStepNotes', 'nextStepLabel', 'nextStepHint', needOut, task.nextStepNotes);
+                this._bindProcess($('completeProc'), task);
                 $('completeTimeInput').focus();
 
                 // 設置按鈕事件
@@ -10807,7 +10903,7 @@ function reply(obj) {
 
                 if (nextStepNotes) {
                     updates.nextStepNotes = appendNote(task && task.nextStepNotes, nextStepNotes);
-                    if (task) this.logSleepOutput(task.title, nextStepNotes);
+                    if (task) this.logSleepOutput(task.title, nextStepNotes, task);
                 }
 
                 this.updateTask(taskId, updates);
@@ -10837,6 +10933,7 @@ function reply(obj) {
                 $('blockTimeModal').onclick = null;
                 const needOut = !isFixedTask(task);
                 this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, task.nextStepNotes);
+                this._bindProcess($('blockProc'), task);
 
                 const confirmBlock = (minutes) => {
                     const out = this._takeOutput('blockOutput', 'blockOutputHint', needOut);
@@ -11114,12 +11211,13 @@ function reply(obj) {
                 this.overdueLossLog = this.overdueLossLog.filter(rec => rec.date >= cutoffStr);
                 const removedLoss = beforeLoss - this.overdueLossLog.length;
 
-                if (removedTasks > 0 || removedLoss > 0) this.saveToStorage();
+                const removedLog = pruneHistory(this.catalog, this._now());   // v8.12.0：過程思考、週檢討
+                if (removedTasks > 0 || removedLoss > 0 || removedLog > 0) this.saveToStorage();
                 return removedTasks;
             }
 
             _autoCompressQuiet() {
-                try { this.autoCompress(); } catch (e) { console.error('自動壓縮失敗:', e); }
+                try { this.autoCompress(); if (pruneHistory(this.catalog, this._now())) this.saveToStorage(); } catch (e) { console.error('自動壓縮失敗:', e); }
             }
 
             // v8.0.1：取消手動壓縮鈕，改為自動壓縮完成超過 thresholds.compressDays 天（預設 7）的任務（開 App、回到前景、每小時檢查）
@@ -11174,10 +11272,13 @@ function reply(obj) {
 
             // ===== AI 週報（v8.2.0）=====
             // v8.3.5：週報存在 catalog.weekly.cur 隨雲端同步（以 at 較晚者為準）；舊版存在這台裝置的 localStorage，還沒有同步版時讀它
-            _wrLoad() {
-                const cur = this.catalog.weekly && this.catalog.weekly.cur;
-                if (cur && cur.start) { const { at, ...r } = cur; return r; }
-                return lsReadJson(WR_STORAGE, null);
+            // v8.12.0：cur＝最新一份；更早的存成 'w_<週日日期>'，依保留設定清除。start：指定哪一週（沒有回傳 null）；省略＝最新一份
+            _wrLoad(start = null) {
+                const weekly = this.catalog.weekly || {}, cur = weekly.cur;
+                const pick = !start || (cur && cur.start === start) ? cur : weekly['w_' + start];
+                if (pick && pick.start) { const { at, ...r } = pick; return r; }
+                const old = cur ? null : lsReadJson(WR_STORAGE, null);
+                return old && (!start || old.start === start) ? old : null;
             }
             // 舊版留在 localStorage 的週報搬進同步資料（at＝產生時間，別台較晚產生的版本仍優先）
             _wrMigrate() {
@@ -11191,9 +11292,13 @@ function reply(obj) {
             }
             _wrSave(r) {
                 const weekly = this.catalog.weekly || {};
-                const prevAt = (weekly.cur && weekly.cur.at) || 0;
+                const cur = weekly.cur;
+                const key = cur && cur.start > r.start ? 'w_' + r.start : 'cur';
+                const prevAt = (weekly[key] && weekly[key].at) || 0;
                 const { items, ...stats } = r.stats || {};   // 任務明細只給 AI 用，不進同步檔（重新產生時會重算）
-                this.catalog.weekly = { ...weekly, cur: { ...r, stats, at: Math.max(this._now(), prevAt + 1) } };
+                this.catalog.weekly = { ...weekly, ...(cur && cur.start < r.start ? { ['w_' + cur.start]: cur } : {}),
+                    [key]: { ...r, stats, at: Math.max(this._now(), prevAt + 1) } };
+                pruneHistory(this.catalog, this._now());
                 this.saveToStorage();
                 try { localStorage.removeItem(WR_STORAGE); } catch (e) { /* 略過 */ }
             }
@@ -11219,8 +11324,8 @@ function reply(obj) {
                 try {
                     const stats = buildWeeklyStats(this.tasks, this.overdueLossLog, start, end);
                     const report = { start, end, generatedAt: Date.now(), stats, ai: null, aiError: null, aiTriedAt: 0 };
-                    if (!stats.count) report.aiError = '上週沒有完成的計時任務，沒有可分析的資料';
-                    else if (!this._aiKey()) report.aiError = '尚未設定 Gemini API Key：到頂欄「✨ AI」視窗設定後，回來按「🔄 重新產生」';
+                    if (!stats.count) report.aiError = '這週沒有完成的計時任務，沒有可分析的資料';
+                    else if (!this._aiKey()) report.aiError = '尚未設定 Gemini API Key：到「⚙️ 設定 → 帳號與同步」設定後，回來按「🔄 重新產生」';
                     else if (navigator.onLine === false) report.aiError = '目前離線：下次開啟 App 時會自動補上 AI 分析';
                     else {
                         report.aiTriedAt = Date.now();
@@ -11279,7 +11384,7 @@ function reply(obj) {
                     if (to) { timedOut = true; continue; }
                     if (res.status === 429 || res.status >= 500 || res.status === 404 || (res.status === 400 && !isKeyErr(data))) { lastStatus = res.status; continue; }
                     if (!res.ok) {
-                        if (res.status === 401 || isKeyErr(data)) throw new Error('API Key 無效，請到「✨ AI」視窗重新設定');
+                        if (res.status === 401 || isKeyErr(data)) throw new Error('API Key 無效，請到「⚙️ 設定 → 帳號與同步」重新設定');
                         throw new Error(`請求失敗（${res.status}）`);
                     }
                     const cand = (data && data.candidates || [])[0];
@@ -11352,6 +11457,8 @@ function reply(obj) {
                     btn.onclick = () => this.setStatsPeriod(period, statsPeriodBtns);
                 });
 
+                this._logDay = null;
+                this._weekBack = 0;
                 // 默認顯示今天的統計（切換 active class 與渲染都交給 setStatsPeriod）
                 this.setStatsPeriod('today', statsPeriodBtns);
             }
@@ -11654,7 +11761,8 @@ function reply(obj) {
                     }
                     this.settingsSyncSaveMeta({ ...this.settingsSyncMeta(), enabled: true });
                     this.renderSettingsSyncStatus();
-                    this.openSettingsSyncModal('已帶入用戶端 ID。按「用 Google 登入並同步」，雲端同步、AI、日曆、摘要設定會自動套用。');
+                    this.openKeysModal('account');
+                    this._fillSettingsSyncForm('已帶入用戶端 ID。按「登入並同步設定」，雲端同步、AI、日曆、摘要設定會自動套用。');
                     return;
                 }
                 const m = /^#sync=([A-Za-z0-9_-]+)$/.exec(location.hash || '');
@@ -11676,7 +11784,7 @@ function reply(obj) {
                     .catch(e => alert('雲端同步設定失敗：' + (e && e.message ? e.message : e)));
             }
 
-            openSyncModal() {
+            _fillSyncForm() {
                 const c = this.cloud;
                 $('syncOwner').value = (c.cfg && c.cfg.owner) || '';
                 $('syncRepo').value = (c.cfg && c.cfg.repo) || '';
@@ -11695,7 +11803,6 @@ function reply(obj) {
                     : '<strong>新裝置設定連結</strong>：在另一台裝置（例如手機）開啟此連結，就會自動帶入上面的設定。連結<strong>含有 Token</strong>，請只傳給自己，用完就刪除。';
                 $('syncLinkBox').style.display = link ? '' : 'none';
                 $('syncLinkText').value = link;
-                this.openModal('syncModal');
             }
 
             // ===== ✨ AI 新增／編輯任務（v6.5.1 Gemini 版；v6.5.7 起可編輯既有任務）=====
@@ -11705,20 +11812,18 @@ function reply(obj) {
                 try { return localStorage.getItem(AI_KEY_STORAGE) || ''; } catch (_) { return ''; }
             }
 
-            _aiShowKeySetup(show) {
-                $('aiKeySetup').style.display = show ? '' : 'none';
-                $('aiMain').style.display = show ? 'none' : '';
-                $('aiKeyCancelBtn').style.display = (show && this._aiKey()) ? '' : 'none';
-                $('aiKeyInput').value = '';
-                $('aiKeyMsg').textContent = '';
-                $('aiKeyMsg').className = 'sync-msg';
-                if (show) $('aiKeyInput').focus();
-            }
-
             openAiModal() {
+                if (!this._aiKey()) { this._openAiKeySettings('設定 Key 之後就能使用「✨ AI」，儲存後會自動打開'); return; }
                 this.openModal('aiModal');
-                this._aiShowKeySetup(!this._aiKey());
-                if (this._aiKey()) $('aiInput').focus();
+                $('aiInput').focus();
+            }
+            // 還沒有 Key（或要更換）→ 開設定；存好後回到 AI 視窗
+            _openAiKeySettings(msg = '') {
+                closeModal('aiModal');
+                this.openKeysModal('account', 'aiKeyForm');
+                this._aiReturn = true;
+                $('aiKeyMsg').textContent = msg;
+                $('aiKeyInput').focus();
             }
 
             _aiSetMsg(text, cls = '') {
@@ -12078,7 +12183,7 @@ function reply(obj) {
                 const btn = $('aiParseBtn');
                 const text = input.value.trim();
                 if (!text) { this._aiSetMsg('請先描述想新增的任務', 'err'); return; }
-                if (!this._aiKey()) { this._aiShowKeySetup(true); return; }
+                if (!this._aiKey()) { this._openAiKeySettings(); return; }
                 btn.disabled = true;
                 btn.textContent = '解析中…';
                 this._aiSetMsg('');
@@ -12313,12 +12418,11 @@ function reply(obj) {
                     }
                 });
                 $('aiAddSelectedBtn').addEventListener('click', () => this.addAiSelectedTasks());
-                $('aiKeyChangeBtn').addEventListener('click', () => this._aiShowKeySetup(true));
-                $('aiKeyCancelBtn').addEventListener('click', () => this._aiShowKeySetup(false));
+                $('aiKeyChangeBtn').addEventListener('click', () => this._openAiKeySettings());
                 $('aiKeyClearBtn').addEventListener('click', () => {
                     if (!confirm('要清除這台裝置上儲存的 Gemini API Key 嗎？')) return;
                     try { localStorage.removeItem(AI_KEY_STORAGE); } catch (_) { /* ignore */ }
-                    this._aiShowKeySetup(true);
+                    this._fillAiKeyForm();
                 });
                 $('aiKeyForm').addEventListener('submit', e => {
                     e.preventDefault();
@@ -12337,8 +12441,9 @@ function reply(obj) {
                         return;
                     }
                     this.settingsChanged();
-                    this._aiShowKeySetup(false);
-                    $('aiInput').focus();
+                    this._fillAiKeyForm();
+                    this.showNotification('✅ 已儲存 AI 金鑰');
+                    if (this._aiReturn) { closeModal('keysModal'); this.openAiModal(); }
                 });
             }
 
@@ -12347,7 +12452,6 @@ function reply(obj) {
 
                 // v8.5.1：「🔄 立即同步」一次完成日曆、雲端資料、設定同步與 Obsidian 摘要
                 $('cloudSyncNowBtn').addEventListener('click', () => this.syncEverything());
-                $('cloudSyncSetupBtn').addEventListener('click', () => this.openSyncModal());
 
                 $('syncForm').addEventListener('submit', async e => {
                     e.preventDefault();
@@ -12369,7 +12473,7 @@ function reply(obj) {
                         await cloud.connect({ owner, repo, token });
                         this.settingsChanged();
                         $('syncToken').value = '';
-                        closeModal('syncModal');
+                        this._fillSyncForm();
                         this.showNotification('✅ 雲端同步已啟用');
                     } catch (err) {
                         fail(err && err.message ? err.message : '連線失敗');
@@ -12381,7 +12485,7 @@ function reply(obj) {
                 $('syncDisconnectBtn').addEventListener('click', () => {
                     if (!confirm('要中斷雲端同步嗎？\n本機資料會保留，之後可隨時重新連線。')) return;
                     cloud.disconnect();
-                    closeModal('syncModal');
+                    this._fillSyncForm();
                     this.showNotification('已中斷雲端同步');
                 });
 
@@ -12436,7 +12540,10 @@ function reply(obj) {
             // 統計期間（含頭尾的日期字串）：今天／最近 7 天／上週日～週六／最近 30 天
             _statsRange(period) {
                 const today = localDateStr();
-                if (period === 'lastweek') { const { start, end } = weekRangeFor(today); return { startDateStr: start, endDateStr: end }; }
+                if (period === 'lastweek') {   // _weekBack（v8.12.0）：再往前幾週
+                    const { start, end } = weekRangeFor(addDaysToDate(today, -7 * (this._weekBack || 0)));
+                    return { startDateStr: start, endDateStr: end };
+                }
                 return { startDateStr: addDaysToDate(today, -({ today: 0, week: 6, month: 29 }[period] || 0)), endDateStr: today };
             }
 
