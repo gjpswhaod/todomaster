@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.12.0 -任務管理工具</title>
+    <title>TodoMaster v8.12.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -136,11 +136,11 @@
 
         /* ===== 日視圖（時鐘）／月視圖（v8.0.0）===== */
         .special-view[hidden] { display: none; }
-        .clock-view, .cal-view { max-width: 900px; margin: 0 auto; }
+        .cal-view { max-width: 900px; margin: 0 auto; }
         /* v8.2.4：兩個鐘面＋摘要卡水平並排，摘要一行一項 */
-        .clock-view { display: flex; gap: 16px; align-items: stretch; max-width: 1100px; margin-bottom: 14px; }
-        .clock-view .clock-faces { flex: 2 1 0; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; margin-bottom: 0; }
-        .clock-view .cv-summary { flex: 0 0 230px; margin-bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+        /* v8.12.1：三個方塊填滿整個寬度；鐘面高度不超過視窗，太寬時圓鐘在方塊裡置中 */
+        .clock-view { display: flex; gap: 16px; align-items: stretch; margin-bottom: 14px; }
+        .clock-view .cv-summary { flex: 0.75 1 0; min-width: 230px; display: flex; flex-direction: column; justify-content: center; }
         .out-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
         /* 統計視窗：本日產出／上週 AI 週報（v8.6.0） */
         .so-box { margin-top: 16px; }
@@ -164,12 +164,11 @@
         .proc-toggle { background: none; border: none; color: var(--accent-primary); font: inherit; font-size: 0.85rem; padding: 4px 0; cursor: pointer; }
         .proc-panel .proc-text { width: 100%; box-sizing: border-box; min-height: 90px; margin-top: 4px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 0.9rem; resize: vertical; }
         .form-group .proc-text { min-height: 60px; }
-        .cv-now .cv-copy-btn { margin-left: 8px; }
         .so-time { font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; }
         .so-input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); resize: vertical; }
         .so-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
         .home-clock { margin-bottom: 20px; }
-        .cv-summary { background: var(--bg-secondary); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
+        .cv-summary { background: var(--bg-secondary); border-radius: 10px; padding: 12px 16px; }
         /* v8.11.0：時刻欄位（enhanceTimeInputs）：上午／下午、時、分三格，直接打數字；原生欄位只留著存值與開時間選單 */
         input.tf-native { position: absolute !important; width: 1px !important; min-width: 0 !important; height: 36px; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
         input.tf-native[hidden] + .tf-box, input.tf-native[style*="display: none"] + .tf-box { display: none; }
@@ -180,7 +179,6 @@
         .tf-seg.empty:not(:focus) { color: var(--text-secondary); }
         .tf-pick { background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 0.95rem; padding: 0 2px; margin-left: auto; }
         .ai-card .tf-box { padding: 5px 6px 5px 8px; font-size: 0.85rem; }
-        .cv-now { font-size: 1.3rem; font-weight: 700; margin-bottom: 6px; }
         /* v8.9.3 鐘面日期切換：‹ 日期 › */
         .cv-datenav { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
         .cv-datenav button { background: var(--bg-tertiary, #333); border: none; color: var(--text-primary); border-radius: 8px; width: 32px; height: 30px; font-size: 1.1rem; cursor: pointer; }
@@ -193,12 +191,11 @@
         .cv-stats strong { color: var(--text-primary); }
         .cv-stats .cv-pos strong { color: #34d399; }
         .cv-stats .cv-neg strong { color: #ff6b6b; }
-        .cv-next { margin-top: 8px; font-size: 0.9rem; }
-        .clock-faces { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; margin-bottom: 14px; }
-        .clock-face { flex: 1 1 260px; max-width: 380px; background: var(--bg-secondary); border-radius: 12px; padding: 10px; border: 2px solid transparent; }
+        .clock-faces { flex: 2 1 0; min-width: 0; display: flex; gap: 16px; }
+        .clock-face { flex: 1 1 0; min-width: 0; background: var(--bg-secondary); border-radius: 12px; padding: 10px; border: 2px solid transparent; }
         .clock-face.current { border-color: var(--accent-primary); }
         .clock-face-title { text-align: center; font-weight: 600; margin-bottom: 4px; font-size: 0.95rem; }
-        .clock-svg { width: 100%; height: auto; display: block; }
+        .clock-svg { width: 100%; height: auto; max-height: calc(100vh - 220px); display: block; }
         .clock-bg { fill: var(--bg-tertiary); }
         .clock-past { fill: #000; opacity: 0.35; }
         .clock-sleep { fill: #0d0f12; opacity: 0.85; }
@@ -212,8 +209,13 @@
         .cv-meals { margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
         .cv-meals .cv-allday { cursor: pointer; overflow-wrap: anywhere; }
         .cv-meals button { background: none; border: 1px solid var(--border-color, #444); color: var(--text-secondary); border-radius: 6px; padding: 1px 8px; font-size: 0.8rem; cursor: pointer; }
-        .cv-reflow-btn { margin-top: 8px; width: 100%; padding: 6px 10px; border-radius: 6px; border: 1px solid #ff9d3d; background: rgba(255, 157, 61, 0.12); color: #ff9d3d; font-size: 0.85rem; cursor: pointer; }
-        .cv-reflow-btn:hover { background: rgba(255, 157, 61, 0.25); }
+        /* 重排｜複製產出：平行兩欄（v8.12.1） */
+        .cv-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; }
+        .cv-actions button { padding: 7px 4px; border-radius: 6px; border: 1px solid var(--border-color, #444); background: none; color: var(--text-secondary); font: inherit; font-size: 0.85rem; white-space: nowrap; cursor: pointer; }
+        .cv-actions button:not(:disabled):hover { background: var(--bg-tertiary); }
+        .cv-actions .cv-reflow-btn:not(:disabled) { border-color: #ff9d3d; background: rgba(255, 157, 61, 0.12); color: #ff9d3d; }
+        .cv-actions .cv-reflow-btn:not(:disabled):hover { background: rgba(255, 157, 61, 0.25); }
+        .cv-actions button:disabled { opacity: 0.45; cursor: default; }
         .meal-row { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
         .meal-row input { width: 100%; }
         .th-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
@@ -309,9 +311,9 @@
         }
         @media (max-width: 768px) {
             .clock-view { flex-direction: column; gap: 10px; }
-            .clock-faces { flex-wrap: nowrap; gap: 8px; }
+            .clock-faces { flex: none; gap: 8px; }
             .clock-view .cv-summary { flex: none; }
-            .clock-face { flex: 1 1 0; min-width: 0; padding: 4px; }
+            .clock-face { padding: 4px; }
             .clock-face-title { font-size: 0.8rem; }
             .cal-cell { min-height: 54px; padding: 3px; }
             .cal-titles, .cal-mins { display: none; }
@@ -531,6 +533,12 @@
         .reward-task-desc { margin-top: 6px; font-size: 0.85rem; color: var(--text-secondary); max-height: 30vh; overflow: auto; }
         .reward-cheer { font-size: 0.9rem; margin: 6px 0 4px; }
         .reward-progress { display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem; }
+        .reward-spend { margin-top: 12px; font-size: 0.9rem; }
+        .reward-spend[hidden] { display: none; }
+        .reward-spend-row { display: flex; align-items: center; gap: 8px; margin: 6px 0 4px; }
+        .reward-spend-row input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent-primary); }
+        .reward-spend-row input[type=number] { width: 64px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); font: inherit; text-align: center; }
+        .reward-spend-left { font-size: 0.8rem; color: var(--text-secondary); }
         .reward-timer { font-size: 2rem; font-weight: 700; text-align: center; margin: 8px 0; font-variant-numeric: tabular-nums; }
         .reward-timer.over { color: var(--accent-secondary); }
         .reward-full-msg { color: var(--accent-secondary); font-size: 0.85rem; margin-top: 6px; }
@@ -1557,7 +1565,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.12.0';
+        const APP_VERSION = 'v8.12.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1631,13 +1639,14 @@
         // v8.2.1：各裝置分開記錄（catalog.reward['d_<裝置id>']，只有該裝置會寫），顯示時再加總 → 兩台同時使用不會互相覆蓋。
         // 舊的整包 catalog.reward.state 保留為「起點」（v8.2.1 起不再寫入）。
         // 裝置紀錄：blocks＝完成 block 數、day/dayCount＝該裝置今天的 block、minis＝完成的 10 分鐘任務數、miniLog＝最近 4 個 10 分鐘任務、
-        //           in5/in10＝存入存摺的 5／10 分鐘獎勵數、out5/out10＝從存摺用掉的數量
+        //           in5/in10＝存入存摺的 5／10 分鐘獎勵數、out5/out10＝從存摺用掉的數量（v8.12.1 前），
+        //           outMin＝從存摺用掉的分鐘數（v8.12.1 起可自訂用掉多久）
         const REWARD_DEV_PREFIX = 'd_';
         function normalizeRewardDev(d) {
             const src = d && typeof d === 'object' ? d : {};
             const int = v => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
             const out = { day: typeof src.day === 'string' ? src.day : '' };
-            for (const k of ['blocks', 'dayCount', 'minis', 'in5', 'in10', 'out5', 'out10']) out[k] = int(src[k]);
+            for (const k of ['blocks', 'dayCount', 'minis', 'in5', 'in10', 'out5', 'out10', 'outMin']) out[k] = int(src[k]);
             out.miniLog = Array.isArray(src.miniLog) ? src.miniLog.filter(m => m && typeof m.id === 'string')
                 .map(m => ({ id: m.id, title: String(m.title || ''), t: Number(m.t) || 0 })).slice(-MINI_PER_REWARD) : [];
             return out;
@@ -1650,12 +1659,16 @@
             const dayCount = (base.day === today ? base.dayCount : 0) + devs.reduce((a, d) => a + (d.day === today ? d.dayCount : 0), 0);
             const n5 = Math.max(0, base.bank.filter(m => m === REWARD_SMALL_MIN).length + sum('in5') - sum('out5'));
             const n10 = Math.max(0, base.bank.filter(m => m === REWARD_BIG_MIN).length + sum('in10') - sum('out10'));
+            // 自訂分鐘數（outMin）從小筆的開始扣，扣到一半的那筆留下剩餘分鐘
+            let used = sum('outMin');
+            const bank = [...Array(n5).fill(REWARD_SMALL_MIN), ...Array(n10).fill(REWARD_BIG_MIN)]
+                .map(m => { const cut = Math.min(m, used); used -= cut; return m - cut; }).filter(m => m > 0);
             const miniCount = base.mini.length + sum('minis');
             const pending = miniCount % MINI_PER_REWARD;
             const log = [...base.mini.map((m, i) => ({ ...m, t: i })), ...devs.flatMap(d => d.miniLog)].sort((a, b) => a.t - b.t);
             return {
                 progress: blocks % REWARD_BIG_EVERY, total: base.total + sum('blocks'), day: today, dayCount,
-                bank: [...Array(n5).fill(REWARD_SMALL_MIN), ...Array(n10).fill(REWARD_BIG_MIN)],
+                bank,
                 mini: pending ? log.slice(-pending).map(({ id, title }) => ({ id, title })) : []
             };
         }
@@ -3405,6 +3418,15 @@ function reply(obj) {
                 <div class="output-required-hint">必填：寫下本次產出和下一步，才能領取獎勵</div>
             </div>
             <div class="reward-progress" id="rewardProgress"></div>
+            <div class="reward-spend" id="rewardSpend" hidden>
+                <label for="rewardSpendMin">要用掉多久？</label>
+                <div class="reward-spend-row">
+                    <input type="range" id="rewardSpendRange" min="1" step="1" aria-label="要用掉幾分鐘">
+                    <input type="number" id="rewardSpendMin" min="1" step="1" inputmode="numeric"><span>分鐘</span>
+                    <button type="button" class="btn btn-secondary btn-small" id="rewardSpendAll">全部</button>
+                </div>
+                <div class="reward-spend-left" id="rewardSpendLeft"></div>
+            </div>
             <div class="reward-card" id="rewardCard">
                 <div class="reward-amount" id="rewardAmount"></div>
                 <div class="reward-task-title" id="rewardTaskTitle"></div>
@@ -4161,7 +4183,7 @@ function reply(obj) {
             return { to: to === null ? null : minutesToTime(to) };
         }
 
-        // ===== 一鍵重排重疊任務（v8.9.9）=====
+        // ===== 重排重疊任務（v8.9.9；v8.12.1 前叫「一鍵重排」）=====
         const ceil5 = m => Math.ceil(m / 5) * 5, floor5 = m => Math.floor(m / 5) * 5;
         // date 當天有時刻、還沒完成、能在 TDM 改時間的任務（不含固定行程、子任務、獎勵、已壓縮、預計 0 分鐘）：
         // 1) 依開始時刻（同時刻依清單順序）逐一檢查：和不可排時段（睡眠、課表、日曆活動、用餐盥洗）或前面已保留的任務重疊 → 要移動，
@@ -6120,17 +6142,16 @@ function reply(obj) {
                 const bank = rewardBankTotal(st);
                 bar.innerHTML = `<div class="rb-item"><span class="rb-label">🍅 今日 block</span><strong>${todayCount}</strong></div>
                     ${this.rewardProgressHtml(st)}
-                    <button type="button" class="btn btn-secondary btn-small rb-use" ${bank ? '' : 'disabled'} title="${bank ? '從存摺拿一個獎勵來用' : '存摺是空的'}">🎁 使用存摺獎勵</button>`;
+                    <button type="button" class="btn btn-secondary btn-small rb-use" ${bank ? '' : 'disabled'} title="${bank ? '從存摺拿幾分鐘來用，用多久自己選' : '存摺是空的'}">🎁 使用存摺獎勵</button>`;
                 bar.querySelector('.rb-use').addEventListener('click', () => { if (!this.sleepBlocks()) this.openRewardModal({ mode: 'spend' }); });
             }
 
-            // 獎勵視窗：mode 'earn'＝剛完成 block（minutes/big/taskId/needOutput）；'spend'＝從存摺拿一筆來用
+            // 獎勵視窗：mode 'earn'＝剛完成 block（minutes/big/taskId/needOutput）；'spend'＝從存摺拿幾分鐘來用（用多久自己選，v8.12.1）
             openRewardModal({ mode, minutes = 0, big = false, taskId = null, needOutput = false, mini = false }) {
                 const st = this.rewardState();
                 if (mode === 'spend') {
                     if (!st.bank.length) { this.showNotification('存摺是空的'); return; }
-                    minutes = st.bank[0];
-                    big = minutes >= REWARD_BIG_MIN;
+                    minutes = Math.min(REWARD_SMALL_MIN, rewardBankTotal(st));
                 }
                 const reward = this.drawReward();
                 this._rewardCtx = { mode, minutes, big, taskId, needOutput, rewardId: reward ? reward.id : null };
@@ -6145,7 +6166,8 @@ function reply(obj) {
                 }
                 $('rewardProgress').innerHTML = this.rewardProgressHtml(st);
                 $('rewardCard').classList.toggle('big', big);
-                $('rewardAmount').textContent = `${big ? '🏆 大獎勵' : '🎁 小獎勵'} ${minutes} 分鐘`;
+                $('rewardSpend').hidden = mode !== 'spend';
+                $('rewardAmount').textContent = mode === 'spend' ? '🎁 抽到的獎勵' : `${big ? '🏆 大獎勵' : '🎁 小獎勵'} ${minutes} 分鐘`;
                 if (reward) {
                     const v = getActiveVariant(reward);
                     $('rewardTaskTitle').textContent = v.title;
@@ -6164,6 +6186,8 @@ function reply(obj) {
                 const full = mode === 'earn' && rewardBankTotal(st) + minutes > REWARD_BANK_MAX;
                 $('rewardFullMsg').hidden = !full;
                 $('rewardFullMsg').textContent = REWARD_FULL_MSG;
+                $('rewardUseBtn').textContent = '▶ 現在使用';
+                if (mode === 'spend') this._bindRewardSpend(rewardBankTotal(st), minutes);
                 const refreshButtons = () => {
                     const missing = needOutput && !$('rewardOutput').value.trim();
                     $('rewardSaveBtn').disabled = full || missing;
@@ -6194,6 +6218,26 @@ function reply(obj) {
                     }
                 }
                 this.openModal('rewardModal');
+            }
+
+            // 存摺用掉多久（v8.12.1）：拉桿與數字欄同步，1 分鐘～存摺全部
+            _bindRewardSpend(total, minutes) {
+                const range = $('rewardSpendRange'), input = $('rewardSpendMin'), btn = $('rewardUseBtn');
+                range.max = input.max = total;
+                const set = (raw, from) => {
+                    const n = Number(raw);
+                    const ok = Number.isInteger(n) && n >= 1 && n <= total;
+                    this._rewardCtx.minutes = ok ? n : 0;
+                    if (from !== range && ok) range.value = n;
+                    if (from !== input) input.value = n;
+                    $('rewardSpendLeft').textContent = ok ? `用完存摺還剩 ${total - n} 分鐘` : `請輸入 1–${total} 的整數`;
+                    btn.disabled = !ok;
+                    btn.textContent = ok ? `▶ 使用 ${n} 分鐘` : '▶ 現在使用';
+                };
+                range.oninput = () => set(range.value, range);
+                input.oninput = () => set(input.value, input);
+                $('rewardSpendAll').onclick = () => set(total);
+                set(minutes);
             }
 
             // 寫入 earn 模式必填的產出（獎勵視窗內填的那種）；缺少時回傳 false
@@ -6238,10 +6282,20 @@ function reply(obj) {
                 if (!ctx) return;
                 if (!this._rewardCommitOutput()) return;
                 if (ctx.mode === 'spend') {
+                    // 視窗開著時別台裝置可能已用掉一些，以現在的餘額為準
+                    const total = rewardBankTotal(this.rewardState());
+                    if (!(ctx.minutes >= 1)) return;
+                    if (ctx.minutes > total) {
+                        this.showNotification(`存摺只剩 ${total} 分鐘`);
+                        if (total) this._bindRewardSpend(total, total);
+                        else { closeModal('rewardModal'); this._rewardCtx = null; }
+                        return;
+                    }
                     const dev = this._rewardDev();
-                    dev['out' + ctx.minutes]++;
+                    dev.outMin += ctx.minutes;
                     this._saveRewardDev(dev);
                 }
+                $('rewardSpend').hidden = true;
                 $('rewardOutputWrap').hidden = true;
                 $('rewardUseBtn').hidden = true;
                 $('rewardSaveBtn').hidden = true;
@@ -6428,8 +6482,7 @@ function reply(obj) {
                 $('procBody').hidden = !this._procOpen;
                 const btn = $('procToggle');
                 btn.setAttribute('aria-expanded', String(!!this._procOpen));
-                const n = el.value.trim().length;
-                btn.textContent = `💭 過程${n ? `（${n} 字）` : ''} ${this._procOpen ? '▴' : '▾'}`;
+                btn.textContent = `💭 過程 ${this._procOpen ? '▴' : '▾'}`;
             }
             setupProcessListeners() {
                 $('procToggle').addEventListener('click', () => {
@@ -8299,7 +8352,7 @@ function reply(obj) {
                 return { newTime, shifted, clamped };
             }
 
-            // v8.9.9：一鍵重排——把 date 當天重疊的任務分散到可用時間（規則見 planOverlapReflow），先確認再套用
+            // v8.9.9：重排——把 date 當天重疊的任務分散到可用時間（規則見 planOverlapReflow），先確認再套用
             _overlapPlan(date) {
                 const { today, nowMin } = this._nowSlot();
                 if (!date || date < today) return { moves: [], unplaced: [] };
@@ -9459,9 +9512,8 @@ function reply(obj) {
                 const leftDay = Math.max(0, SLEEP_START_MIN - Math.max(nowMin, SLEEP_END_MIN));   // v8.2.3：一天到 23:00 為止（v8.9.3：別天從 06:00 算）
                 const free = leftDay - remainTask - mealLeft;
                 const hm = m => { const a = Math.abs(Math.round(m)); const h = Math.floor(a / 60), mm = a % 60; return (m < 0 ? '-' : '') + (h ? `${h}h` : '') + (mm || !h ? `${mm}m` : ''); };   // 1h1m、2h、45m
-                const overlap = this._overlapPlan(dayStr);   // v8.9.9：有重疊才顯示「一鍵重排」
-                const nextUp = !isToday ? null : [...timed.filter(s => !s.est), ...fixed.map(b => ({ t: b.task, start: b.start, end: b.end }))]
-                    .sort((a, b) => a.start - b.start).find(s => !s.t.completed && s.start > nowMin);
+                const reflow = this._overlapPlan(dayStr);   // v8.9.9：有要移動的任務「重排」才能按
+                const reflowCount = reflow.moves.filter(m => !m.shifted).length + reflow.unplaced.length;
 
                 const face = (half) => {
                     const off = half * 720;
@@ -9534,16 +9586,16 @@ function reply(obj) {
                                 <span class="cv-date">${Number(dayStr.slice(5, 7))}/${Number(dayStr.slice(8))}（${WEEKDAY_LABELS[dayOfWeek(dayStr)]}）<small>${isToday ? '今天' : `${dayStr > realToday ? `${daysBetween(realToday, dayStr)} 天後` : `${daysBetween(dayStr, realToday)} 天前`} · <a href="#" class="cv-today-btn" data-clock-nav="0" title="回到今天">回今天</a>`}</small></span>
                                 <button type="button" data-clock-nav="1" title="後一天" aria-label="後一天">›</button>
                             </div>
-                            <div class="cv-now">${isToday ? `<span>🕐 現在 ${minutesToTime(nowMin)}</span>` : ''}${dayStr <= realToday ? '<button type="button" class="cv-meal-btn cv-copy-btn" title="複製這一天的「任務｜過程｜產出」表格（Markdown）">📋 複製產出</button>' : ''}</div>
                             <div class="cv-stats">
                                 <span>${isToday ? '今天' : '當天'}預定 <strong>${hm(plannedAll)}</strong>${estMin ? `（含預估 ${hm(estMin)}）` : ''}</span>
                                 <span>待完成 <strong>${hm(remainTask)}</strong></span>
                                 ${nowMin < 24 * 60 ? `
-                                ${mealLeft ? `<span>${isToday ? '還要吃飯、盥洗' : '吃飯、盥洗'} <strong>${hm(mealLeft)}</strong></span>` : ''}
-                                <span class="${free < 0 ? 'cv-neg' : 'cv-pos'}">${free < 0 ? '超出' : '扣掉待完成，還空'} <strong>${hm(Math.abs(free))}</strong></span>` : ''}
+                                <span class="${free < 0 ? 'cv-neg' : 'cv-pos'}" title="到 23:00 為止，已扣掉待完成任務與還沒過的用餐、盥洗時間">${free < 0 ? '超出' : '扣掉待完成，還空'} <strong>${hm(Math.abs(free))}</strong></span>` : ''}
                             </div>
-                            ${nextUp ? `<div class="cv-next">⏭ 下一個：${escapeHtml(nextUp.t.title)}（${nextUp.t.time}，${hm(nextUp.start - nowMin)}後）</div>` : ''}
-                            ${overlap.moves.length || overlap.unplaced.length ? `<button type="button" class="cv-reflow-btn" title="把重疊的任務、今天已過時段還沒做的任務、和固定活動重疊的非連續任務移到當天剩下的空檔；空檔太零碎時會挪動其他任務騰出時間（會先列出變更讓你確認）">🔀 一鍵重排（${overlap.moves.filter(m => !m.shifted).length + overlap.unplaced.length}）</button>` : ''}
+                            <div class="cv-actions">
+                                ${dayStr >= realToday ? `<button type="button" class="cv-reflow-btn" ${reflowCount ? '' : 'disabled'} title="${reflowCount ? '把重疊的任務、今天已過時段還沒做的任務、和固定活動重疊的非連續任務移到當天剩下的空檔；空檔太零碎時會挪動其他任務騰出時間（會先列出變更讓你確認）' : '沒有需要重排的任務'}">🔀 重排${reflowCount ? `（${reflowCount}）` : ''}</button>` : ''}
+                                ${dayStr <= realToday ? '<button type="button" class="cv-copy-btn" title="複製這一天的「任務｜過程｜產出」表格（Markdown）">📋 複製產出</button>' : ''}
+                            </div>
                             <div class="cv-meals">${meals.map(b => `<span${b.end <= nowMin ? ' class="done"' : ''}>${MEAL_META[b.meal].emoji} ${minutesToTime(b.start)}${b.shifted ? '*' : ''}</span>`).join('')}<button type="button" class="cv-meal-btn" title="調整用餐與盥洗時段">調整</button>${all.filter(isAllDayEvent).map(t => `<span class="cv-allday" data-id="${escapeHtml(t.id)}" title="整天活動，點一下看內容">📅 ${escapeHtml(t.title)}</span>`).join('')}</div>
                         </div>
                     </div>`;
