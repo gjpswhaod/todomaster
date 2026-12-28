@@ -1545,6 +1545,16 @@
             animation: slideIn 0.3s ease-out;
         }
 
+        .notion-notice {
+            position: fixed; right: 20px; bottom: 84px; z-index: 900; width: min(360px, calc(100vw - 40px));
+            max-height: 50vh; overflow-y: auto; background: var(--bg-secondary); color: var(--text-primary);
+            border: 1px solid var(--accent-secondary); border-radius: 8px; padding: 12px 14px; font-size: 0.85rem; line-height: 1.6;
+            box-shadow: 0 6px 24px rgba(0,0,0,0.3);
+        }
+        .notion-notice[hidden] { display: none; }
+        .notion-notice .nn-item + .nn-item { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bg-tertiary); }
+        .notion-notice .nn-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
         @keyframes slideIn {
             from {
                 transform: translateX(400px);
@@ -1865,34 +1875,220 @@
         // Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md，讓早安匯報／check-in／週復盤（讀得到雲端硬碟、讀不到 GitHub）直接讀。
         // 網址與金鑰只存在這台裝置的 localStorage，不進同步資料。
         const DIGEST_CFG_KEY = 'todoDigestConfig';
+        // 上課心得寫入 Notion：走同一支 Apps Script。只存在這台裝置：
+        // todoNotionCfg { off, url, ok, at }（ok＝這個網址的 Apps Script 支援且設好 NOTION_TOKEN）、todoNotionQueue 待送清單
+        const NOTION_CFG_KEY = 'todoNotionCfg';
+        const NOTION_QUEUE_KEY = 'todoNotionQueue';
+        const NOTION_MAX_TRIES = 12;
+        const NOTION_PING_MS = 24 * 3600000;      // 每天確認一次 Apps Script 是否支援
+        const NOTION_TIMEOUT_MS = 60000;
+        function notionRetryDelay(tries) { return Math.min(3600000, 30000 * 2 ** Math.max(0, tries - 1)); }   // 30 秒起加倍，最長 1 小時
         const DIGEST_MIN_GAP_MS = 20 * 60000;     // 同一天兩次寫入至少間隔 20 分鐘（換日或手動測試不受限）
         const DIGEST_OVERDUE_MAX = 15;
         const DIGEST_OUTPUT_MAX = 20;
         const DIGEST_AHEAD_DAYS = 7;          // v8.7.0：摘要列出明天起算的天數
         const DIGEST_NO_REPLY_MSG = '讀不到 Apps Script 的回應，無法確認有寫入。請檢查：程式碼沒有包在 myFunction 裡、部署存取權是「所有人」，改完要部署「新版本」';
         // 使用者自己貼到 script.google.com 的中繼程式（設定視窗裡可一鍵複製；不含任何金鑰）
-        const DIGEST_APPS_SCRIPT = `// TodoMaster 摘要中繼：把摘要寫進雲端硬碟 Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md
+        const DIGEST_APPS_SCRIPT = `// TodoMaster 中繼程式：
+// 1. 把摘要寫進雲端硬碟 Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md
+// 2. 把課程心得填進 Notion 課程頁「上課心得」的空白格（不覆寫已有的文字）
+// 金鑰放在「專案設定 → 指令碼屬性」：DIGEST_KEY、NOTION_TOKEN。不要寫在程式碼裡。
 const FOLDER_PATH = ['Obsidian', 'B-Multimedia', 'TodoMaster_Sync'];
 const FILE_NAME = 'TDM-摘要.md';
+const NOTION_VERSION = '2026-03-11';
+const COL_DATE = '日期';
+const COL_NOTE = '上課心得';
+
+// 部署前先在編輯器執行這個函式：完成授權並檢查 Notion 設定（只讀取，不寫入）
+function setupCheck() {
+  DriveApp.getRootFolder();
+  console.log(prop('DIGEST_KEY') ? '✅ 已設定 DIGEST_KEY' : '❌ 指令碼屬性沒有 DIGEST_KEY');
+  if (!prop('NOTION_TOKEN')) { console.log('❌ 指令碼屬性沒有 NOTION_TOKEN'); return; }
+  try {
+    notion('get', '/users/me');
+    console.log('✅ Notion 金鑰可用');
+    const found = notion('post', '/search', { filter: { property: 'object', value: 'page' }, page_size: 50 }).results || [];
+    let ok = 0;
+    for (let i = 0; i < found.length && i < 20 && ok < 3; i++) if (findTables(found[i].id).length === 1) ok++;
+    console.log(ok ? '✅ 讀得到有「上課心得」表格的課程頁' : '❌ 找不到課程頁：確認連線已加入「課程清單」；剛加入的話等幾分鐘再執行');
+  } catch (err) {
+    console.log('❌ ' + (err.code ? err.message : '檢查失敗：' + err));
+  }
+}
 
 function doPost(e) {
   try {
     const data = JSON.parse(e.postData.contents);
-    const key = PropertiesService.getScriptProperties().getProperty('DIGEST_KEY');
-    if (!key || data.key !== key) return reply({ ok: false, error: '金鑰不符' });
-    if (typeof data.markdown !== 'string' || data.markdown.length > 500000) return reply({ ok: false, error: '內容格式不對' });
-    let folder = DriveApp.getRootFolder();
-    FOLDER_PATH.forEach(function (name) {
-      const it = folder.getFoldersByName(name);
-      folder = it.hasNext() ? it.next() : folder.createFolder(name);
-    });
-    const files = folder.getFilesByName(FILE_NAME);
-    if (files.hasNext()) files.next().setContent(data.markdown);
-    else folder.createFile(FILE_NAME, data.markdown, MimeType.PLAIN_TEXT);
-    return reply({ ok: true, at: new Date().toISOString() });
+    const key = prop('DIGEST_KEY');
+    if (!key || data.key !== key) return reply({ ok: false, code: 'bad_key', error: '金鑰不符' });
+    if (data.action === 'ping') return reply({ ok: true, notion: !!prop('NOTION_TOKEN') });
+    if (data.action === 'courseCheck' || data.action === 'courseNote') return reply(courseAction(data));
+    if (data.action) return reply({ ok: false, code: 'bad_request', error: '不支援的動作' });
+    return reply(writeDigest(data));
   } catch (err) {
     return reply({ ok: false, error: String(err) });
   }
+}
+
+function writeDigest(data) {
+  if (typeof data.markdown !== 'string' || data.markdown.length > 500000) return { ok: false, error: '內容格式不對' };
+  let folder = DriveApp.getRootFolder();
+  FOLDER_PATH.forEach(function (name) {
+    const it = folder.getFoldersByName(name);
+    folder = it.hasNext() ? it.next() : folder.createFolder(name);
+  });
+  const files = folder.getFilesByName(FILE_NAME);
+  if (files.hasNext()) files.next().setContent(data.markdown);
+  else folder.createFile(FILE_NAME, data.markdown, MimeType.PLAIN_TEXT);
+  return { ok: true, at: new Date().toISOString() };
+}
+
+// ===== Notion 上課心得 =====
+// 回傳 { ok, status: 'written'|'same'|'found' } 或 { ok: false, code, error, retry }；不回傳頁面內容
+function courseAction(data) {
+  const lock = LockService.getScriptLock();
+  let locked = false;
+  try {
+    if (!prop('NOTION_TOKEN')) fail('no_token', '還沒設定 NOTION_TOKEN');
+    const pageId = pageIdOf(data.pageUrl);
+    const date = dateOf(data.date);
+    if (!pageId || !date) fail('bad_request', '課程網址或日期不對');
+    if (data.action === 'courseCheck') { findRow(pageId, date); return { ok: true, status: 'found' }; }
+    const text = String(data.text || '').trim();
+    if (!text || text.length > 20000) fail('bad_request', '心得是空白或太長');
+    locked = lock.tryLock(20000);
+    if (!locked) fail('busy', '另一則心得正在寫入', true);
+    return writeNote(findRow(pageId, date), text);
+  } catch (err) {
+    if (err.code) return { ok: false, code: err.code, error: err.message, retry: !!err.retry };
+    return { ok: false, code: 'script_error', error: 'Apps Script 執行錯誤', retry: false };
+  } finally {
+    if (locked) lock.releaseLock();
+  }
+}
+
+function writeNote(at, text) {
+  // Notion 會整列取代，所以寫入前再讀一次這一列，其他格原樣送回
+  const cells = notion('get', '/blocks/' + at.rowId).table_row.cells;
+  const old = plain(cells[at.col]).trim();
+  if (old) {
+    if (squash(old) === squash(text)) return { ok: true, status: 'same' };
+    fail('conflict', '這一格已經有其他文字');
+  }
+  const next = cells.map(function (cell, i) { return i === at.col ? textItems(text) : cell.map(writable); });
+  const saved = notion('patch', '/blocks/' + at.rowId, { table_row: { cells: next } });
+  if (squash(plain(saved.table_row.cells[at.col])) !== squash(text)) fail('unverified', '寫入後內容不一致，請到 Notion 確認');
+  return { ok: true, status: 'written' };
+}
+
+function findRow(pageId, date) {
+  const tables = findTables(pageId);
+  if (!tables.length) fail('no_table', '找不到有「日期」和「上課心得」的表格');
+  if (tables.length > 1) fail('many_tables', '有多張「上課心得」表格，無法判斷');
+  const t = tables[0];
+  const rows = t.rows.filter(function (r) { return dateOf(plain(r.table_row.cells[t.dateCol])) === date; });
+  if (!rows.length) fail('no_row', '表格裡沒有 ' + date + ' 這一列');
+  if (rows.length > 1) fail('many_rows', '表格裡有多列 ' + date);
+  return { rowId: rows[0].id, col: t.noteCol };
+}
+
+// 依表頭找欄位，不依欄位順序
+function findTables(pageId) {
+  const out = [];
+  children(pageId).forEach(function (b) {
+    if (b.type !== 'table') return;
+    const rows = children(b.id).filter(function (r) { return r.type === 'table_row'; });
+    if (!rows.length) return;
+    const head = rows[0].table_row.cells.map(function (c) { return plain(c).trim(); });
+    const dateCol = head.indexOf(COL_DATE), noteCol = head.indexOf(COL_NOTE);
+    if (dateCol >= 0 && noteCol >= 0) out.push({ rows: rows.slice(1), dateCol: dateCol, noteCol: noteCol });
+  });
+  return out;
+}
+
+function children(id) {
+  let out = [], cursor = '';
+  do {
+    const r = notion('get', '/blocks/' + id + '/children?page_size=100' + (cursor ? '&start_cursor=' + encodeURIComponent(cursor) : ''));
+    out = out.concat(r.results || []);
+    cursor = r.has_more ? r.next_cursor : '';
+  } while (cursor);
+  return out;
+}
+
+function notion(method, path, body) {
+  const opt = {
+    method: method, muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + prop('NOTION_TOKEN'), 'Notion-Version': NOTION_VERSION }
+  };
+  if (body) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(body); }
+  for (let n = 0; ; n++) {
+    let res;
+    try { res = UrlFetchApp.fetch('https://api.notion.com/v1' + path, opt); }
+    catch (err) { fail('network', '連不到 Notion', true); }
+    const code = res.getResponseCode();
+    if (code === 200) return JSON.parse(res.getContentText());
+    if (code === 429 || code === 529) {
+      const h = res.getHeaders();
+      const wait = Number(h['Retry-After'] || h['retry-after']) || 2;
+      if (n < 2 && wait <= 10) { Utilities.sleep(wait * 1000 * (n + 1)); continue; }
+      fail('busy', 'Notion 忙碌中', true);
+    }
+    if (code === 401) fail('bad_token', 'Notion 金鑰無效');
+    if (code === 403) fail('forbidden', 'Notion 連線的權限不足，需要讀取和更新內容');
+    if (code === 404) fail('not_shared', '讀不到課程頁，請把連線加入「課程清單」');
+    if (code >= 500 || code === 409) fail('busy', 'Notion 暫時無法使用', true);
+    fail('rejected', 'Notion 不接受這次請求（' + code + '）');
+  }
+}
+
+// 讀到的文字 → 可以原樣送回的格式；沒把握的類型就停止，不寫入
+function writable(x) {
+  if (x.type === 'text') {
+    const link = x.text.link ? x.text.link.url : '';
+    if (link && !/^(https?:|mailto:)/.test(link)) fail('unsupported', '同一列有無法原樣保留的連結');
+    return { type: 'text', text: { content: x.text.content, link: link ? { url: link } : null }, annotations: x.annotations };
+  }
+  if (x.type === 'equation') return { type: 'equation', equation: { expression: x.equation.expression }, annotations: x.annotations };
+  if (x.type === 'mention') {
+    const m = x.mention;
+    if (m.type === 'date') return { type: 'mention', mention: { type: 'date', date: m.date }, annotations: x.annotations };
+    if (m.type === 'page' || m.type === 'database' || m.type === 'user') {
+      const out = { type: m.type };
+      out[m.type] = { id: m[m.type].id };
+      return { type: 'mention', mention: out, annotations: x.annotations };
+    }
+  }
+  fail('unsupported', '同一列有無法原樣保留的內容');
+}
+
+// 單一文字物件上限 2000 字；不從表情符號中間切開
+function textItems(text) {
+  const out = [];
+  for (let i = 0; i < text.length;) {
+    let end = Math.min(i + 2000, text.length);
+    const c = text.charCodeAt(end - 1);
+    if (end < text.length && c >= 0xD800 && c <= 0xDBFF) end--;
+    out.push({ type: 'text', text: { content: text.slice(i, end) } });
+    i = end;
+  }
+  return out;
+}
+
+function plain(cell) { return (cell || []).map(function (x) { return x.plain_text || ''; }).join(''); }
+function squash(s) { return String(s).split(/\\s+/).join(' ').trim(); }
+function prop(name) { return PropertiesService.getScriptProperties().getProperty(name); }
+function fail(code, message, retry) { const err = new Error(message); err.code = code; err.retry = !!retry; throw err; }
+
+function pageIdOf(url) {
+  const last = String(url || '').split(/[?#]/)[0].split('/').pop().replace(/-/g, '');
+  const m = last.match(/[0-9a-f]{32}$/i);
+  return m ? m[0] : '';
+}
+
+function dateOf(s) {
+  const m = String(s || '').match(/([0-9]{4})[-/.]([0-9]{1,2})[-/.]([0-9]{1,2})/);
+  return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
 }
 
 function reply(obj) {
@@ -2779,6 +2975,7 @@ function reply(obj) {
                 <div class="cloud-status" id="cloudSyncStatus">☁️ 未設定</div>
                 <div class="cloud-status" id="gcalStatus">📅 Google 日曆：未連動</div>
                 <div class="cloud-status" id="digestStatus">📝 Obsidian 摘要：未設定</div>
+                <div class="cloud-status" id="notionStatus" hidden></div>
                 <div class="cloud-status" id="settingsSyncStatus">🔑 設定同步：未開啟</div>
                 <button class="btn btn-secondary" style="width: 100%; justify-content: center; margin-bottom: 6px;" id="cloudSyncNowBtn" title="一次完成：Google 日曆、GitHub 雲端資料（.json）、設定同步、寫入 Obsidian 摘要">
                     🔄 立即同步
@@ -3198,15 +3395,21 @@ function reply(obj) {
                         <label for="digestKey">金鑰（DIGEST_KEY）</label><input type="password" id="digestKey" autocomplete="off" required>
                     </div>
                     <div class="sync-msg" id="digestFormMsg"></div>
+                    <div class="set-line"><div class="cloud-status" id="notionCfgStatus"></div>
+                        <button type="button" class="btn btn-secondary btn-small" id="notionOffBtn" hidden></button>
+                        <button type="button" class="btn btn-secondary btn-small" id="notionTestBtn">測試</button></div>
+                    <div class="sync-msg" id="notionCfgMsg"></div>
                     <details class="set-help"><summary>說明與第一次建立 Apps Script</summary>
                         <p>把排程、統計與產出寫進雲端硬碟的 <code>Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md</code>（每次覆寫，只寫出、不讀回；不含過程思考）。同步成功後自動更新，最多每 20 分鐘一次。</p>
                         <ol style="margin: 8px 0 0 18px; padding: 0; line-height: 1.7;">
                     <li>用<strong>擁有 Obsidian 資料夾的 Google 帳號</strong>開 script.google.com →「新專案」</li>
                     <li><strong>全選刪掉</strong>預設的 <code>function myFunction() { }</code>（不要把程式碼貼在它的大括號裡），貼上下方程式碼並儲存</li>
                     <li>左側「專案設定 → 指令碼屬性」新增屬性 <code>DIGEST_KEY</code>，值自己取一串不容易猜的字（等一下貼到這裡的「金鑰」）</li>
-                    <li>右上「部署 → 新增部署作業」，類型選「網頁應用程式」：執行身分＝<strong>我</strong>、存取權＝<strong>所有人</strong>；按部署並授權</li>
-                    <li>複製「網頁應用程式網址」（https://script.google.com/macros/s/…/exec）貼到下方</li>
-                    <li>之後改了程式碼：「部署 → 管理部署作業 → ✏️ 編輯 → 版本選『新版本』→ 部署」，網址不變；只按儲存不會生效</li>
+                    <li>要把上課心得寫入 Notion（選用）：在 Notion 建立內部連線，權限開「讀取內容」「更新內容」，加入「課程清單」；再新增指令碼屬性 <code>NOTION_TOKEN</code>，值是連線的金鑰</li>
+                    <li>編輯器上方選 <code>setupCheck</code> 按「執行」並授權，紀錄要出現 ✅。<strong>先授權再部署</strong>，摘要才不會中斷</li>
+                    <li>右上「部署 → 新增部署作業」，類型選「網頁應用程式」：執行身分＝<strong>我</strong>、存取權＝<strong>所有人</strong>；按部署</li>
+                    <li>複製「網頁應用程式網址」（https://script.google.com/macros/s/…/exec）貼到上方</li>
+                    <li>之後改了程式碼：先執行一次 <code>setupCheck</code>，再「部署 → 管理部署作業 → ✏️ 編輯 → 版本選『新版本』→ 部署」，網址不變；只按儲存不會生效</li>
                 </ol>
                 <button type="button" class="btn btn-secondary" id="digestCopyScriptBtn" style="margin-top: 8px;">📋 複製程式碼</button>
                 <pre id="digestScriptCode" style="max-height: 180px; overflow: auto; font-size: 0.72rem; white-space: pre; margin-top: 8px; padding: 8px; border-radius: 6px; background: rgba(127,127,127,0.12);"></pre>
@@ -3292,6 +3495,9 @@ function reply(obj) {
     </div>
 
     <!-- 📚 固定行程完成（v8.8.6）：只問產出 -->
+    <!-- 上課心得沒寫進 Notion 時的提示（不會自動消失） -->
+    <div class="notion-notice" id="notionNotice" role="alert" hidden></div>
+
     <div class="modal" id="fixedDoneModal">
         <div class="modal-content" style="max-width: 420px;">
             <div class="modal-header" id="fixedDoneTitle">完成</div>
@@ -5560,6 +5766,7 @@ function reply(obj) {
                     this.setupProcessListeners();
                     enhanceTimeInputs(document);
                     try { this.setupDigestListeners(); } catch (e) { console.error('摘要輸出初始化失敗', e); }
+                    try { this.setupNotionListeners(); } catch (e) { console.error('Notion 心得初始化失敗', e); }
                     try { this.setupSettingsSyncListeners(); } catch (e) { console.error('設定同步初始化失敗', e); }
                     try { this.setupKeysHubListeners(); } catch (e) { console.error('設定視窗初始化失敗', e); }
                     this.setupSleepListeners();
@@ -5785,6 +5992,7 @@ function reply(obj) {
                         && updates.date && updates.date !== task.date && updates.date !== '9999-12-31'
                         && task.date && task.date !== '9999-12-31') task.recurring = { ...rec, anchorDate: task.date };
                     Object.assign(task, updates);
+                    if (updates.completed === false) this._notionDrop(id);   // 取消完成 → 還沒送出的心得不寫了
                     if (task.splitOrig && `${task.estimatedTime}|${task.blocks || 0}` !== size) delete task.splitOrig;
                     if (`${task.date}|${task.time}|${task.estimatedTime}` !== before) this._avoidFixed(task);
                     if (updates.completed && !task.completedAt) {
@@ -9535,6 +9743,8 @@ function reply(obj) {
                 $('digestDisconnectBtn').style.display = cfg.enabled ? '' : 'none';
                 $('digestFormMsg').textContent = cfg.lastError ? '上次寫入失敗：' + cfg.lastError : '';
                 $('digestFormMsg').className = cfg.lastError ? 'sync-msg err' : 'sync-msg';
+                $('notionCfgMsg').textContent = '';
+                this.renderNotionStatus();
             }
             setupDigestListeners() {
                 $('digestCopyScriptBtn').addEventListener('click', async () => {
@@ -9553,6 +9763,7 @@ function reply(obj) {
                     }
                     if (!key) { msg.textContent = '請填金鑰'; msg.className = 'sync-msg err'; return; }
                     this.digestSaveConfig({ ...this.digestConfig(), url, key, enabled: true, userDisabled: false, lastError: '' });
+                    this.notionPing(true).catch(() => {});
                     this.settingsChanged();
                     msg.textContent = '寫入中…';
                     msg.className = 'sync-msg';
@@ -9579,6 +9790,190 @@ function reply(obj) {
                 setInterval(() => this.renderDigestStatus(), 60000);
                 this.renderDigestStatus();
                 setTimeout(tick, 3000);
+            }
+
+            // ===== 上課心得寫入 Notion =====
+            // 完成課表 → 心得先進本機待送清單 → Apps Script 填進課程頁那天的「上課心得」空白格。
+            // 收到 written／same 才移除，所以重送不會重複寫；不用 no-cors 備援（無法確認結果）。
+            notionConfig() {
+                const c = lsReadJson(NOTION_CFG_KEY, {}) || {};
+                return { off: !!c.off, url: typeof c.url === 'string' ? c.url : '', ok: !!c.ok, at: Number(c.at) || 0 };
+            }
+            _notionSaveConfig(c) {
+                try { localStorage.setItem(NOTION_CFG_KEY, JSON.stringify(c)); } catch (_) { /* ignore */ }
+            }
+            // Apps Script 支援、已設金鑰、這台沒有停用 → 確認完成時直接寫入；否則維持複製＋開 Notion
+            notionReady() {
+                const c = this.notionConfig(), d = this.digestConfig();
+                return !!(d.url && d.key && c.ok && !c.off && c.url === d.url);
+            }
+            _notionQueue() {
+                const q = lsReadJson(NOTION_QUEUE_KEY, []);
+                return Array.isArray(q) ? q.filter(x => x && x.id && x.text && x.url && x.date) : [];
+            }
+            _notionSaveQueue(q) {
+                try { localStorage.setItem(NOTION_QUEUE_KEY, JSON.stringify(q)); return true; } catch (_) { return false; }
+            }
+            _notionDrop(id) {
+                const q = this._notionQueue();
+                if (!q.some(x => x.id === id)) return;
+                this._notionSaveQueue(q.filter(x => x.id !== id));
+                this.renderNotionStatus();
+            }
+            // 送一個動作給 Apps Script；讀不到回應時丟出錯誤
+            async _notionPost(payload) {
+                const d = this.digestConfig();
+                const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+                const timer = ctl && setTimeout(() => ctl.abort(), NOTION_TIMEOUT_MS);
+                try {
+                    const res = await this._digestFetch(d.url, {
+                        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow',
+                        body: JSON.stringify({ key: d.key, ...payload }), ...(ctl ? { signal: ctl.signal } : {})
+                    });
+                    const j = await res.json().catch(() => null);
+                    if (!j || typeof j !== 'object') throw new Error('讀不到 Apps Script 的回應');
+                    return j;
+                } finally { if (timer) clearTimeout(timer); }
+            }
+            // 問 Apps Script 是否支援；舊版會回「內容格式不對」＝不支援。連不上時維持原本的判斷
+            async notionPing(force = false) {
+                const d = this.digestConfig(), c = this.notionConfig();
+                if (!d.url || !d.key) return null;
+                if (!force && c.url === d.url && Date.now() - c.at < NOTION_PING_MS) return null;
+                const j = await this._notionPost({ action: 'ping' });
+                this._notionSaveConfig({ ...this.notionConfig(), url: d.url, ok: !!(j.ok && j.notion), at: Date.now() });
+                this.renderNotionStatus();
+                return j;
+            }
+            notionEnqueue(task, text) {
+                const q = this._notionQueue().filter(x => x.id !== task.id);
+                q.push({ id: task.id, at: Date.now(), name: task.course.name, url: task.course.url, date: task.date, text, tries: 0, next: 0, state: 'wait', error: '' });
+                const saved = this._notionSaveQueue(q);
+                if (saved) this.notionFlush().catch(() => {});
+                return saved;
+            }
+            async notionFlush() {
+                if (this._notionBusy || !this.notionReady()) return;
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) { this.renderNotionStatus(); return; }   // 離線不算重試次數
+                this._notionBusy = true;
+                try {
+                    const seen = new Set();
+                    for (;;) {
+                        const it = this._notionQueue().find(x => x.state === 'wait' && x.next <= Date.now() && !seen.has(x.id + x.at));
+                        if (!it) break;
+                        seen.add(it.id + it.at);
+                        await this._notionSendOne(it);
+                    }
+                } finally {
+                    this._notionBusy = false;
+                    this.renderNotionStatus();
+                }
+            }
+            async _notionSendOne(it) {
+                let r;
+                try { r = await this._notionPost({ action: 'courseNote', pageUrl: it.url, date: it.date, text: it.text }); }
+                catch (_) { r = { ok: false, retry: true, error: '連不到 Apps Script' }; }
+                const q = this._notionQueue();   // 送出期間清單可能變了（取消完成、別的分頁）
+                const cur = q.find(x => x.id === it.id && x.at === it.at);
+                const done = r.ok && (r.status === 'written' || r.status === 'same');
+                if (done) {
+                    if (cur) this._notionSaveQueue(q.filter(x => x !== cur));
+                    this.showNotification(`✅ 上課心得已寫入 Notion「${it.name}」`, { label: '開啟', url: it.url });
+                    return;
+                }
+                if (r.code === 'no_token') this._notionSaveConfig({ ...this.notionConfig(), ok: false });   // 金鑰被拿掉 → 下一堂起回到手動流程
+                if (!cur) return;
+                cur.tries++;
+                cur.error = String(r.error || '寫入失敗').slice(0, 120);
+                if (r.retry && cur.tries < NOTION_MAX_TRIES) {
+                    cur.next = Date.now() + notionRetryDelay(cur.tries);
+                    if (cur.tries === 1) this.showNotification(`⏳ 心得等待寫入 Notion，會自動重試（${cur.error}）`);
+                } else cur.state = 'fail';
+                this._notionSaveQueue(q);
+            }
+            renderNotionStatus() {
+                const c = this.notionConfig(), d = this.digestConfig(), ready = this.notionReady();
+                const q = this._notionQueue();
+                const wait = q.filter(x => x.state === 'wait').length, bad = q.filter(x => x.state === 'fail');
+                const side = $('notionStatus');
+                side.hidden = !wait && !bad.length;
+                side.textContent = `📚 Notion 心得：${[wait ? `${wait} 則等待寫入` : '', bad.length ? `⚠️ ${bad.length} 則沒寫入` : ''].filter(Boolean).join('、')}`;
+                side.className = bad.length ? 'cloud-status err' : 'cloud-status';
+                const known = c.url === d.url && c.at;
+                $('notionCfgStatus').textContent = '📚 上課心得寫入 Notion：' + (ready ? '已啟用' : c.off ? '這台已停用' : known ? 'Apps Script 尚未設定' : '未設定');
+                $('notionCfgStatus').className = ready ? 'cloud-status ok' : 'cloud-status';
+                $('notionOffBtn').hidden = !(ready || c.off);
+                $('notionOffBtn').textContent = c.off ? '啟用' : '停用';
+                const box = $('notionNotice');
+                box.hidden = !bad.length;
+                box.innerHTML = bad.map(x => `<div class="nn-item" data-id="${escapeHtml(x.id)}">⚠️ <strong>${escapeHtml(x.name)}</strong> ${escapeHtml(x.date)} 的心得沒寫進 Notion：${escapeHtml(x.error)}
+                    <div class="nn-btns"><button type="button" class="btn btn-primary btn-small" data-act="open">📋 複製並開啟 Notion</button>
+                    <button type="button" class="btn btn-secondary btn-small" data-act="retry">重試</button>
+                    <button type="button" class="btn btn-secondary btn-small" data-act="drop">不寫了</button></div></div>`).join('');
+            }
+            _notionNoticeAct(id, act) {
+                const q = this._notionQueue(), it = q.find(x => x.id === id);
+                if (!it) return;
+                if (act === 'drop') { this._notionDrop(id); return; }
+                if (act === 'retry') {
+                    Object.assign(it, { state: 'wait', tries: 0, next: 0 });
+                    this._notionSaveQueue(q);
+                    this.renderNotionStatus();
+                    if (!this.notionReady()) this.showNotification('⚠️ 目前未啟用 Notion 寫入，請到「⚙️ 設定」檢查');
+                    else this.notionFlush().catch(() => {});
+                    return;
+                }
+                let copied;
+                try { copied = Promise.resolve(navigator.clipboard.writeText(it.text)); } catch (e) { copied = Promise.reject(e); }
+                const w = window.open(it.url, '_blank');
+                if (w) { try { w.opener = null; } catch (_) { /* 跨網域忽略 */ } }
+                copied.then(() => {
+                    if (w) { this._notionDrop(id); this.showNotification('📋 已複製，貼到「上課心得」'); }
+                    else this.showNotification('📋 已複製；Notion 分頁被瀏覽器擋下，請自行開啟');
+                }, () => this.showNotification('⚠️ 無法複製，心得仍在今日產出裡'));
+            }
+            // 測試：先確認 Apps Script，再用離今天最近的一堂課試讀（不寫入）
+            async notionTest() {
+                const j = await this.notionPing(true);
+                if (!j) throw new Error('請先填 Apps Script 網址和金鑰並儲存');
+                if (!j.ok) throw new Error(j.code === 'bad_key' ? '金鑰不符' : 'Apps Script 還是舊版，請更新程式碼並部署新版本');
+                if (!j.notion) throw new Error('Apps Script 還沒設定 NOTION_TOKEN');
+                const today = localDateStr();
+                const t = this.tasks.filter(x => isCourseTask(x) && /^https:/.test(x.course.url || '') && x.date)
+                    .sort((a, b) => Math.abs(daysBetween(today, a.date)) - Math.abs(daysBetween(today, b.date)))[0];
+                if (!t) return '✅ Apps Script 已設定；TDM 裡沒有課程可以試讀';
+                const r = await this._notionPost({ action: 'courseCheck', pageUrl: t.course.url, date: t.date });
+                if (!r.ok) throw new Error(`${t.course.name} ${t.date}：${r.error || '讀取失敗'}`);
+                return `✅ 找得到「${t.course.name}」${t.date} 那一列（只讀取，沒有寫入）`;
+            }
+            setupNotionListeners() {
+                $('notionNotice').addEventListener('click', e => {
+                    const b = e.target.closest('[data-act]');
+                    if (b) this._notionNoticeAct(b.closest('.nn-item').dataset.id, b.dataset.act);
+                });
+                $('notionOffBtn').addEventListener('click', () => {
+                    const c = this.notionConfig();
+                    this._notionSaveConfig({ ...c, off: !c.off });
+                    this.renderNotionStatus();
+                    this.notionFlush().catch(() => {});
+                });
+                $('notionTestBtn').addEventListener('click', async () => {
+                    const msg = $('notionCfgMsg'), btn = $('notionTestBtn');
+                    btn.disabled = true;
+                    msg.textContent = '測試中…'; msg.className = 'sync-msg';
+                    try { msg.textContent = await this.notionTest(); msg.className = 'sync-msg ok'; }
+                    catch (err) { msg.textContent = '測試失敗：' + (err && err.message ? err.message : err); msg.className = 'sync-msg err'; }
+                    finally { btn.disabled = false; }
+                });
+                const tick = () => {
+                    if (document.hidden) return;
+                    this.notionPing().catch(() => {}).then(() => this.notionFlush()).catch(() => {});
+                };
+                document.addEventListener('visibilitychange', tick);
+                window.addEventListener('online', tick);
+                setInterval(tick, 10 * 60000);
+                this.renderNotionStatus();
+                setTimeout(tick, 4000);
             }
 
             // ===== 時鐘視圖／日曆視圖（v8.0.0）=====
@@ -10294,15 +10689,22 @@ function reply(obj) {
             }
 
             // ===== 工具函數 =====
-            showNotification(message) {
+            // link { label, url }：訊息後面加一個連結（多留幾秒）
+            showNotification(message, link = null) {
                 const notification = document.createElement('div');
                 notification.className = 'notification';
                 notification.textContent = message;
+                if (link) {
+                    const a = document.createElement('a');
+                    Object.assign(a, { href: link.url, target: '_blank', rel: 'noopener', textContent: link.label });
+                    a.style.cssText = 'color: inherit; margin-left: 10px; text-decoration: underline;';
+                    notification.appendChild(a);
+                }
                 document.body.appendChild(notification);
 
                 setTimeout(() => {
                     notification.remove();
-                }, 3000);
+                }, link ? 6000 : 3000);
             }
 
             // ===== 事件設置 =====
@@ -11012,7 +11414,8 @@ function reply(obj) {
                 const url0 = course && /^https:\/\//.test(task.course.url || '') ? task.course.url : '';
                 $('fixedDoneTitle').textContent = `${course ? '📚' : '📅'} 完成：${task.title.replace(/^📚\s*/, '')}`;
                 $('fixedDoneHint').textContent = course
-                    ? (url0 ? '寫下這堂課的產出（可留白）。確認後加入今日產出、複製到剪貼簿，並自動開啟 Notion 課程頁，貼到「上課心得」。'
+                    ? (url0 && this.notionReady() ? '寫下這堂課的產出（可留白）。確認後加入今日產出，並寫入 Notion 課程頁那天的「上課心得」；錯字請在這裡改好。'
+                        : url0 ? '寫下這堂課的產出（可留白）。確認後加入今日產出、複製到剪貼簿，並自動開啟 Notion 課程頁，貼到「上課心得」。'
                         : '寫下這堂課的產出（可留白）。確認後加入今日產出、複製到剪貼簿，記得貼到 Notion 課程頁的「上課心得」（這門課沒有 Notion 網址，重新匯入課表可補上）。')
                     : '寫下這個活動的產出（可留白）。確認後加入今日產出並複製到剪貼簿。';
                 const link = $('fixedDoneLink');
@@ -11025,6 +11428,7 @@ function reply(obj) {
                 $('fixedDoneConfirm').onclick = () => {
                     const out = $('fixedDoneOutput').value.trim();
                     closeModal('fixedDoneModal');
+                    if (url0 && this.notionReady()) { this.completeFixedTask(taskId, out, '', true); return; }
                     // v8.8.8：課表確認後自動開啟 Notion 課程頁（要在點擊當下開，才不會被擋）
                     this.completeFixedTask(taskId, out, url0);
                 };
@@ -11037,7 +11441,8 @@ function reply(obj) {
                 this.updateUI();
             }
             // notionUrl：有給就在複製產出後開新分頁（v8.8.8）；被瀏覽器擋下時提示
-            completeFixedTask(taskId, output = '', notionUrl = '') {
+            // toNotion：由 Apps Script 寫進 Notion，不開分頁；留白就只完成任務
+            completeFixedTask(taskId, output = '', notionUrl = '', toNotion = false) {
                 const task = this.getTaskById(taskId);
                 if (!task) return;
                 this.completeTaskWithTime(taskId, getTaskPlannedMinutes(task), output);
@@ -11054,6 +11459,11 @@ function reply(obj) {
                     if (w) { try { w.opener = null; } catch (e) { /* 跨網域忽略 */ } opened = true; }
                 }
                 const blocked = notionUrl && !opened ? '；Notion 分頁被瀏覽器擋下，請用卡片編輯視窗的「在 Notion 開啟」' : '';
+                if (toNotion) {
+                    if (copied) copied.catch(() => {});   // 複製只是備用，失敗不提示
+                    if (output && !this.notionEnqueue(task, output)) this.showNotification('⚠️ 這台裝置存不下待送的心得，請手動貼到 Notion；內容已在今日產出');
+                    return;
+                }
                 if (!copied) {
                     if (blocked) this.showNotification(`⚠️ 已完成${blocked}`);
                     return;

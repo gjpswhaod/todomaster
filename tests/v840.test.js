@@ -100,7 +100,8 @@ test('未設定時 digestSend 什麼都不做；設定只存在本機，不進�
 
 test('Apps Script 範本：檢查金鑰、寫到 Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md、不含任何金鑰值', () => {
     const src = lib.DIGEST_APPS_SCRIPT;
-    assert.match(src, /getProperty\('DIGEST_KEY'\)/);
+    assert.match(src, /prop\('DIGEST_KEY'\)/);
+    assert.match(src, /getScriptProperties\(\)\.getProperty\(name\)/);
     assert.match(src, /\['Obsidian', 'B-Multimedia', 'TodoMaster_Sync'\]/);
     assert.match(src, /TDM-摘要\.md/);
     assert.match(src, /function doPost\(e\)/);

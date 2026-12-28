@@ -47,6 +47,7 @@ Claude Code 作為 AI 協助工具，根據使用者的功能要求，進行以�
   - **上週**：上週日～週六的時間統計與每日趨勢，下方接「🧠 AI 週報」（可產生／🔄 重新產生／📋 複製）；`‹` `›` 往前看保留的幾週（v8.12.0）
   - 事後編輯存在自己裝置的 `catalog.sleep['d_<裝置id>'].edits`（`{ ref: '<裝置key>:<產出 at>', day, text, at }`），所以也能改別台裝置寫的產出；所有裝置同一個 ref 以最新的為準（`sleepOutputs()`），睡前彙整、Markdown、Obsidian 摘要都用編輯後的內容
 - 📝 **摘要輸出到 Obsidian（v8.4.0）** - 側欄「摘要輸出到 Obsidian」：透過自己的 Google Apps Script，把今天與未來 7 天的排程（v8.7.0）、計畫 vs 實際、近七天統計與產出寫成雲端硬碟的 `Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md`（自動覆寫，只寫出；網址與金鑰只存在本機）
+- 📚 **上課心得寫入 Notion** - 完成課表卡片時，心得由同一支 Apps Script 填進 Notion 課程頁那天的「上課心得」（`courseNote`；依表頭找欄位，只填空白格，不覆寫）。先進本機待送清單 `todoNotionQueue`，收到 `written`／`same` 才移除；連不上時自動重試，無法寫入時留一則提示可「複製並開啟 Notion」。`NOTION_TOKEN` 只放在 Apps Script 的指令碼屬性，TDM 不經手。Apps Script 是舊版或沒設金鑰時，維持複製＋開 Notion。開關與狀態每台裝置各自存（`todoNotionCfg`），不進同步
 - 🔄 **側欄只留兩個按鈕（v8.5.1；v8.12.0）** - 「同步」區：**🔄 立即同步**（一次完成 Google 日曆 → 設定同步 → GitHub 雲端資料 .json → 寫入 Obsidian 摘要，`syncEverything()`；什麼都沒設定時打開設定）、**⚙️ 設定**（原「變更金鑰」）。四行狀態文字保留在側欄
 - ⚙️ **設定視窗（v8.12.0）** - 一個視窗四個分頁，欄位直接在裡面填，不另開視窗（`openKeysModal(tab, secId)`、`_fillSettings()`）：**帳號與同步**（Google 帳號＝設定同步＋日曆、GitHub、Obsidian 摘要、AI 金鑰）、**作息與課表**（用餐盥洗、匯入課表）、**任務與紀錄**（保留天數與週數、壓縮／清除、逾期／超前）、**備份**
 - 💭 **過程思考（v8.12.0）** - 「現在執行中」下方展開就能寫，自動儲存；完成視窗也看得到、可改。一個任務一天一段文字，存在 `catalog.process['<睡眠日>_<任務id>']`，隨 GitHub 同步，同一段以較晚的為準；**不寫進 Obsidian 摘要、不送 AI 週報**。產出記 `tid`／`pid` 對應到過程（`buildSleepSummary()`）

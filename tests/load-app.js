@@ -53,6 +53,7 @@ const EXPORTS = [
     'computeRewardState', 'timeControlOf', 'planStatusOf', 'timeBalanceOf', 'weekRangeFor', 'buildWeeklyStats', 'applyCatalogToTasks', 'countsAsMini', 'needsOutput', 'isAllDayEvent',
     'isSleepMinute', 'sleepDayOf', 'weekStartOf', 'scheduleError', 'busyBlocksOn', 'normalizeSleepDev', 'pruneSleepDev', 'sleepUnlocksInWeek',
     'activeSleepUnlock', 'processKey', 'pruneHistory', 'expiredHistory', 'weekReviewMarkdown', 'buildSleepSummary', 'sleepSummaryMarkdown', 'SLEEP_UNLOCK_PER_WEEK', 'SLEEP_UNLOCK_MS',
+    'NOTION_CFG_KEY', 'NOTION_QUEUE_KEY', 'NOTION_MAX_TRIES', 'notionRetryDelay',
     'buildDigestMarkdown', 'DIGEST_APPS_SCRIPT', 'DIGEST_MIN_GAP_MS',
     'isSleepExempt', 'sleepExemptFormValue', 'notesToSubtaskTitles', 'subtaskEstimateFor',
     'parseCourseTime', 'normalizeCourseDate', 'parseCourseText', 'parseCourseImport', 'buildCoursePlan', 'courseOccurrenceFields',
