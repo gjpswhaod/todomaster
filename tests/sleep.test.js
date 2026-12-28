@@ -51,14 +51,14 @@ test('block 產出記到彙整：多 block 標段數、子任務標主任務、1
     assert.match(app.getTaskById('p').nextStepNotes, /【第一章】第一章筆記/);
 });
 
-test('Markdown：| 跳脫、換行變 <br>，附上前一晚的緊急解鎖理由', () => {
+test('Markdown：| 跳脫、換行變 <br>，附上當晚的緊急解鎖理由', () => {
     const sleep = {
-        d_A: { at: 1, outputs: [{ at: at(6, 10), day: '2026-12-06', task: 'A|B', text: '第一行\n第二行' }], unlocks: [{ at: at(5, 23, 40), until: at(6, 0, 40), day: '2026-12-05', reason: '明早交報告' }] }
+        d_A: { at: 1, outputs: [{ at: at(6, 10), day: '2026-12-06', task: 'A|B', text: '第一行\n第二行' }], unlocks: [{ at: at(7, 0, 10), until: at(7, 1, 10), day: '2026-12-06', reason: '明早交報告' }] }
     };
     const md = lib.sleepSummaryMarkdown(lib.buildSleepSummary(sleep, '2026-12-06'));
     assert.match(md, /^\| 任務 \| 過程思考 \| 產出和下一步 \|\n\| --- \| --- \| --- \|\n\| A\\\|B \|  \| • 第一行<br>• 第二行 \|/);
-    assert.match(md, /昨晚緊急解鎖理由\*\*\n- 23:40–00:40：明早交報告/);
-    // 隔天的彙整不再列這筆理由
+    assert.match(md, /緊急解鎖理由\*\*\n- 00:10–01:10：明早交報告/);
+    // 過了 12 點才解鎖也算前一天；隔天的彙整不列
     assert.doesNotMatch(lib.sleepSummaryMarkdown(lib.buildSleepSummary(sleep, '2026-12-07')), /明早交報告/);
     assert.match(lib.sleepSummaryMarkdown(lib.buildSleepSummary({}, '2026-12-07')), /沒有 block 產出/);
 });
@@ -114,7 +114,7 @@ test('sleepBlocks：鎖定時擋開始／完成；緩衝中只放行該任務與
     const app = sleepApp([task('run'), task('sub', { parentId: 'run' }), task('other')]);
     app.sleepStatus = () => ({ quiet: true, locked: true, day: '2026-12-06' });
     assert.equal(app.sleepBlocks('other'), true);
-    assert.match(app.notifications.pop(), /只能編輯任務/);
+    assert.match(app.notifications.pop(), /不能開始或完成任務/);
     app.sleepStatus = () => ({ quiet: true, locked: false, day: '2026-12-06', buffer: { taskId: 'run', title: 'run' } });
     assert.equal(app.sleepBlocks('run'), false);
     assert.equal(app.sleepBlocks('sub'), false);
