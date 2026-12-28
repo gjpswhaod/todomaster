@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.12.1 -任務管理工具</title>
+    <title>TodoMaster v8.13.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -166,6 +166,12 @@
         .form-group .proc-text { min-height: 60px; }
         .so-time { font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; }
         .so-input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); resize: vertical; }
+        /* v8.13.0：寫了多行的內容一行一段（• 開頭、折行縮排），和太長自動折行分得開；輸入框隨內容長高 */
+        .tl-line { padding-left: 1em; text-indent: -1em; overflow-wrap: anywhere; }
+        .tl-line + .tl-line { margin-top: 4px; }
+        .tl-line.dot::before { content: '•'; display: inline-block; width: 1em; text-indent: 0; }
+        .proc-text, .so-input, #nextStepNotes, #blockOutput, #rewardOutput, #fixedDoneOutput, #editNextStepNotes { field-sizing: content; max-height: 45vh; }
+        a.wiki-link { color: var(--accent-primary); text-decoration: underline; text-decoration-style: dotted; }
         .so-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
         .home-clock { margin-bottom: 20px; }
         .cv-summary { background: var(--bg-secondary); border-radius: 10px; padding: 12px 16px; }
@@ -1565,7 +1571,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.12.1';
+        const APP_VERSION = 'v8.13.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1824,9 +1830,9 @@
                 proc: mode !== 'output', out: mode !== 'process'
             };
         }
-        // 彙整 → Markdown 表格（貼到 Obsidian 日記）：「|」跳脫、換行改 <br>
+        // 彙整 → Markdown 表格（貼到 Obsidian 日記）：「|」跳脫、多行＝每行補「•」、用 <br> 分開
         function sleepSummaryMarkdown(summary, mode = 'both') {
-            const cell = s => String(s || '').trim().replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+            const cell = s => textLines(s).map(l => (l.dot ? '• ' : '') + l.text.replace(/\|/g, '\\|')).join('<br>');
             const hm = ms => localTimeStr(new Date(ms));
             const v = summaryView(summary, mode);
             const line = cells => `| ${cells.join(' | ')} |`;
@@ -1989,7 +1995,11 @@ function reply(obj) {
                 .filter(o => inWeek(o.day) || o.day === today);
             L.push('', `## 完成後的產出和下一步（近七天與今天，${outs.length} 則）`);
             if (outs.length) {
-                outs.slice(-DIGEST_OUTPUT_MAX).forEach(o => L.push(`- ${o.day} ${oneLine(o.task)}：${oneLine(o.text)}`));
+                outs.slice(-DIGEST_OUTPUT_MAX).forEach(o => {
+                    const lines = textLines(o.text);
+                    if (lines.length < 2) L.push(`- ${o.day} ${oneLine(o.task)}：${oneLine(o.text)}`);
+                    else L.push(`- ${o.day} ${oneLine(o.task)}：`, ...lines.map(l => `  - ${l.text.replace(/^[-*+•・●○◦]\s*/, '')}`));   // v8.13.0：多行分開列
+                });
                 if (outs.length > DIGEST_OUTPUT_MAX) L.push(`- （只列最近 ${DIGEST_OUTPUT_MAX} 則）`);
             } else L.push('- （沒有）');
             return L.join('\n') + '\n';
@@ -2099,6 +2109,7 @@ function reply(obj) {
         }
         function applyThresholdCatalog(catalog) {
             thresholds = normalizeThresholds(catalog && catalog.prefs && catalog.prefs.cur);
+            obsidianVault = String((catalog && catalog.prefs && catalog.prefs.obsidian && catalog.prefs.obsidian.vault) || '');   // v8.13.0
         }
         // 清除門檻日期（YYYY-MM-DD）：完成日早於這天就清除。合併時把兩邊的 catalog 都傳進來，用較新的設定，
         // 新裝置才不會在學到「保留 60 天」之前，先用預設的 28 天把雲端資料清掉
@@ -2365,11 +2376,46 @@ function reply(obj) {
             const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
             return String(v ?? '').replace(/[&<>"']/g, m => map[m]);
         }
+        // ===== [[wikilink]] → 用 Obsidian 開同名筆記（v8.13.0）=====
+        // 倉庫名稱存在 catalog.prefs.obsidian = { vault, at }（隨 GitHub 雲端同步）；沒填就不帶 vault，由 Obsidian 決定開哪個倉庫
+        let obsidianVault = '';
+        function obsidianUrl(file, vault = obsidianVault) {
+            const enc = v => encodeURIComponent(v).replace(/'/g, '%27');
+            return `obsidian://open?${vault ? `vault=${enc(vault)}&` : ''}file=${enc(file)}`;
+        }
+        // 傳入「已跳脫」的 HTML 文字，把 [[筆記]]、[[筆記|顯示文字]]、[[筆記#標題]] 換成連結。wrap：renderMarkdown 用來保護連結不被後續規則改到
+        function wikiLinks(html, wrap = x => x) {
+            const un = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#039;': "'" };
+            return html.replace(/!?\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?\]\]/g, (m, file, alias) => {
+                const name = file.trim().replace(/&(?:amp|lt|gt|quot|#039);/g, e => un[e]);
+                if (!name) return m;
+                return wrap(`<a href="${escapeHtml(obsidianUrl(name))}" class="desc-link wiki-link" draggable="false" title="在 Obsidian 開啟">${(alias || file).trim()}</a>`);
+            });
+        }
+        // 多行文字（過程、產出）：去掉空行，一行一個（v8.13.0）。dot＝行首沒有自己的編號或符號，要補「•」
+        function textLines(text) {
+            const lines = String(text ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            return lines.map(l => ({ text: l, dot: lines.length > 1 && !/^(?:[-*+•・●○◦]|[（(]?\d+[.)、）]|【)/.test(l) }));
+        }
+        function textLinesHtml(text) {
+            const lines = textLines(text);
+            if (lines.length < 2) return lines.map(l => wikiLinks(escapeHtml(l.text))).join('');
+            return lines.map(l => `<div class="tl-line${l.dot ? ' dot' : ''}">${wikiLinks(escapeHtml(l.text))}</div>`).join('');
+        }
+        // 產出欄位的「上次：」提示：最後一則的完整內容（以前只取最後一行）
+        function lastNoteEntry(notes) {
+            const lines = textLines(notes).map(l => l.text);
+            const from = lines.map(l => l.startsWith('【')).lastIndexOf(true);
+            const text = lines.slice(Math.max(0, from)).join('\n');
+            return text.length > 300 ? text.slice(0, 300) + '…' : text;
+        }
         // 備註 Markdown → 安全 HTML（輕量版：標題、粗斜體、刪除線、行內碼、程式碼區塊、清單、引用、連結；先跳脫再轉換）
         function renderMarkdown(src) {
             const inline = s => {
                 const codes = [];
-                s = s.replace(/`([^`\n]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
+                const keep = html => `\u0000${codes.push(html) - 1}\u0000`;
+                s = s.replace(/`([^`\n]+)`/g, (_, c) => keep(`<code>${c}</code>`));
+                s = wikiLinks(s, keep);
                 s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) =>
                     `<a href="${u}" target="_blank" rel="noopener noreferrer" class="desc-link">${t}</a>`);
                 s = s.replace(/(^|[\s(（>])(https?:\/\/[^\s<>"]+)/g, (m, pre, u) => {
@@ -2381,7 +2427,7 @@ function reply(obj) {
                      .replace(/~~(.+?)~~/g, '<del>$1</del>')
                      .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
                      .replace(/(^|[^_\w])_([^_\n]+)_(?![_\w])/g, '$1<em>$2</em>');
-                return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
+                return s.replace(/\u0000(\d+)\u0000/g, (_, i) => codes[i]);
             };
             const lines = escapeHtml(src).split('\n');
             const out = [];
@@ -3165,6 +3211,13 @@ function reply(obj) {
                 <button type="button" class="btn btn-secondary" id="digestCopyScriptBtn" style="margin-top: 8px;">📋 複製程式碼</button>
                 <pre id="digestScriptCode" style="max-height: 180px; overflow: auto; font-size: 0.72rem; white-space: pre; margin-top: 8px; padding: 8px; border-radius: 6px; background: rgba(127,127,127,0.12);"></pre>
                     </details>
+                </form>
+
+                <form class="set-sec" id="obsidianForm" autocomplete="off">
+                    <h4>🔗 Obsidian 連結（[[筆記名稱]]）</h4>
+                    <div class="set-grid"><label for="obsidianVault">倉庫名稱（vault）</label><input type="text" id="obsidianVault" placeholder="Obsidian 左下角顯示的名稱" autocomplete="off"></div>
+                    <div class="set-line end"><button type="submit" class="btn btn-primary btn-small">儲存</button></div>
+                    <div class="set-note">任務名稱、備註、子任務、過程和產出裡寫 [[筆記名稱]]，點了會用 Obsidian 開啟同名筆記；也可以寫 [[筆記#標題]]、[[筆記|顯示文字]]。沒填倉庫名稱時，由 Obsidian 自己決定開哪個倉庫。每台裝置要先安裝 Obsidian，倉庫名稱要相同。</div>
                 </form>
 
                 <form class="set-sec" id="aiKeyForm" autocomplete="off">
@@ -5524,6 +5577,7 @@ function reply(obj) {
                     // 睡眠鎖定（v8.2.3）：開 App、每 30 秒、回到前景時檢查
                     this.checkSleepLock(true);
                     setInterval(() => this.checkSleepLock(), 30000);
+                    setInterval(() => this._splitQuiet(), 30000);   // v8.13.0
                     document.addEventListener('visibilitychange', () => { if (!document.hidden) { this._sleepPending = true; this.checkSleepLock(); } });
                     this.cloud.start();
                     // AI 週報（v8.2.0）：等雲端同步拉完資料再檢查；回到前景時也檢查（App 開著跨過週日）
@@ -5724,12 +5778,14 @@ function reply(obj) {
                     if (g.blocked) this.showNotification(fixedLockMsg(task));
                     updates = g.updates;
                     const before = `${task.date}|${task.time}|${task.estimatedTime}`;
+                    const size = `${task.estimatedTime}|${task.blocks || 0}`;
                     // v8.9.15：舊的迴圈任務沒有排程基準日 → 延後前先記下原日期，延到今天後才算得出「還要補 n 次」
                     const rec = task.recurring;
                     if (rec && rec.enabled && !rec.anchorDate && !task.groupId && !task.paused && !('recurring' in updates)
                         && updates.date && updates.date !== task.date && updates.date !== '9999-12-31'
                         && task.date && task.date !== '9999-12-31') task.recurring = { ...rec, anchorDate: task.date };
                     Object.assign(task, updates);
+                    if (task.splitOrig && `${task.estimatedTime}|${task.blocks || 0}` !== size) delete task.splitOrig;
                     if (`${task.date}|${task.time}|${task.estimatedTime}` !== before) this._avoidFixed(task);
                     if (updates.completed && !task.completedAt) {
                         task.completedAt = new Date().toISOString();
@@ -5759,6 +5815,101 @@ function reply(obj) {
                 const done = subs.filter(s => s.completed).slice(0, parent.blocks);
                 parent.completedBlocks = done.length;
                 parent.blockTimes = done.map(s => s.actualTime || 0);
+            }
+
+            // ===== 每日成果拆分（v8.13.0）=====
+            // 最小單位＝子任務或 block：多段任務只做了一部分就跨日（或把剩下的改到之後的日期）時，已完成的段移出成一張
+            // 「完成的任務」留在完成那天，原任務（id、迴圈、群組不變）只剩沒做完的段。
+            // 移出的任務 id 固定為「原 id_s已移出段數」：兩台裝置各自拆會得到同一份，合併時收斂成一張。
+            // 已完成的各段 [{ at, day, min, sub }]，依完成時間排序；有一段查不到完成時間就回傳 []（不拆）
+            _doneSegments(task) {
+                const subs = this.getSubtasks(task.id);
+                let segs;
+                if (subs.length) segs = subs.filter(s => s.completed).map(s => ({ at: s.completedAt, min: s.actualTime || 0, sub: s }));
+                else {
+                    const outs = sleepOutputs(this.catalog.sleep);
+                    segs = Array.from({ length: task.blocks > 1 ? Math.min(task.blocks, task.completedBlocks || 0) : 0 }, (_, i) => {
+                        const old = outs.filter(o => o.task === `${task.title}（Block ${i + 1}/${task.blocks}）`).pop();   // v8.13.0 前沒記 blockAt，用產出紀錄的時間
+                        return { at: (task.blockAt || [])[i] || (old ? new Date(old.at).toISOString() : null), min: (task.blockTimes || [])[i] || 0 };
+                    });
+                }
+                if (segs.some(s => !s.at)) return [];
+                return segs.map(s => ({ ...s, day: localDateStr(new Date(s.at)) })).sort((a, b) => a.at.localeCompare(b.at));
+            }
+            // 把最早一天完成的段移出；沒有要移的回傳 false
+            _splitDoneDay(task, today) {
+                if (task.completed || task.compressed || isSubtask(task) || isFixedTask(task) || isRewardTask(task)) return false;
+                const segs = this._doneSegments(task);
+                const postponed = !!task.date && task.date !== '9999-12-31' && task.date > today;
+                if (!segs.length || !(segs[0].day < today || postponed)) return false;
+                const day = segs[0].day, mine = segs.filter(s => s.day === day);
+                const subs = this.getSubtasks(task.id);
+                const multi = task.estimatedTime === '30plus' && task.blocks > 1;
+                const total = Math.max(subs.length, multi ? task.blocks : 0), left = total - mine.length;
+                if (left <= 0) return false;   // 子任務都做完了，只差主任務沒勾
+                const sizeOf = n => (n > 1 ? { estimatedTime: '30plus', blocks: n } : { estimatedTime: '30min', blocks: null });
+                let doneSize, leftSize;
+                if (multi) {
+                    // 子任務比 block 多時按比例分，兩邊至少各 1 個 block
+                    const keep = Math.min(task.blocks - 1, Math.max(1, Math.round(task.blocks * left / total)));
+                    doneSize = sizeOf(task.blocks - keep);
+                    leftSize = sizeOf(keep);
+                } else if (task.estimatedTime === 'non-continuous') {
+                    doneSize = leftSize = { estimatedTime: 'non-continuous', blocks: null };
+                } else {
+                    const sum = list => list.reduce((n, s) => n + getTaskPlannedMinutes(s), 0);
+                    const plan = getTaskPlannedMinutes(task);
+                    doneSize = estimateFromMinutes(Math.min(plan, sum(mine.map(s => s.sub))));
+                    leftSize = estimateFromMinutes(Math.min(plan, sum(subs.filter(s => !mine.some(m => m.sub === s)))));
+                }
+                const base = task.splitBase || 0, id = `${task.id}_s${base}`;
+                const minutes = mine.reduce((n, s) => n + s.min, 0);
+                const at = mine[mine.length - 1].at;
+                if (!this.getTaskById(id) && !this.deletedTasks[id]) {
+                    const done = JSON.parse(JSON.stringify(task));
+                    for (const k of ['seriesId', 'recurringCreated', 'splitBase', 'splitOrig', 'updatedAt', 'orderAt', 'groupCycleMode', 'groupDelayMode']) delete done[k];
+                    // 預定日還沒到、不限期、暫存區 → 記在完成那天；原本就排在那天以前的保留原日期（計畫安排才判斷得出補做）
+                    const keepDate = !!task.date && task.date <= day;
+                    const n = doneSize.blocks || 0;
+                    Object.assign(done, doneSize, {
+                        id, splitFrom: task.id, date: keepDate ? task.date : day, time: keepDate ? task.time || null : null,
+                        completedBlocks: n, blockTimes: subs.length ? mine.map(s => s.min).slice(0, n) : n ? mine.map(s => s.min) : [], blockAt: n ? mine.map(s => s.at).slice(0, n) : [],
+                        completed: true, completedAt: at, completedDate: day, actualTime: minutes || null, rewardUnits: Math.max(1, n),
+                        recurring: null, paused: null, pinned: null, groupId: null, groupName: null, groupOrder: null
+                    });
+                    done.timeBalance = this.calcTimeBalance(done, minutes);
+                    this.tasks.push(done);
+                }
+                mine.forEach(s => { if (s.sub) s.sub.parentId = id; });
+                // 迴圈任務：記下原本的大小，下一次照原本的建立（使用者之後改了預計時間就以新的為準，見 updateTask）
+                if (task.recurring && task.recurring.enabled && !task.splitOrig) task.splitOrig = { estimatedTime: task.estimatedTime, blocks: task.blocks || null };
+                Object.assign(task, leftSize, {
+                    splitBase: base + mine.length, completedBlocks: 0, blockTimes: [], blockAt: [],
+                    actualTime: Math.max(0, (task.actualTime || 0) - minutes) || null,
+                    rewardUnits: Math.max(0, (task.rewardUnits || 0) - (subs.length ? 0 : mine.length))
+                });
+                const rest = segs.slice(mine.length);
+                if (subs.length) this.syncBlocksFromSubtasks(task);
+                else if (task.blocks > 1) Object.assign(task, { completedBlocks: rest.length, blockTimes: rest.map(s => s.min), blockAt: rest.map(s => s.at) });
+                return true;
+            }
+            splitDoneSegments(today = localDateStr()) {
+                let n = 0;
+                for (const task of [...this.tasks]) while (this._splitDoneDay(task, today)) n++;
+                if (n) {
+                    this.saveToStorage();
+                    this.updateUI();
+                }
+                return n;
+            }
+            // 開 App、畫面更新後、每 30 秒檢查。視窗開著或拖曳中先不動；有設雲端同步時，等今天同步過一次再拆，
+            // 才不會拿舊資料去拆別台昨天已經做完的任務
+            _splitQuiet() {
+                if (document.querySelector('.modal.active, .dragging, .cv-ghost')) return;
+                const c = this.cloud;
+                if (c && c.configured && !['auth', 'error'].includes(c.state)
+                    && (c.state === 'syncing' || c.state === 'conflict' || c.meta.lastSyncedAt < getTodayMidnight().getTime())) return;
+                try { this.splitDoneSegments(); } catch (e) { console.error('每日成果拆分失敗:', e); }
             }
 
             // 主任務實際用時加減（歸零時清成 null，與「尚未記錄」一致）
@@ -5836,7 +5987,7 @@ function reply(obj) {
                 li.innerHTML = `
                     <div class="subtask-row">
                         <input type="checkbox" class="task-checkbox" ${sub.completed ? 'checked' : ''}>
-                        <span class="task-title" title="點擊改名">${escapeHtml(sub.title)}</span>
+                        <span class="task-title" title="點擊改名">${wikiLinks(escapeHtml(sub.title))}</span>
                         <span class="subtask-time">${sub.completed && sub.actualTime != null ? `✓ ${sub.actualTime}分鐘` : `${meta?.emoji || ''} ${timeText}`}</span>
                         ${sub.completed ? '' : `<button type="button" class="task-run-btn subtask-run" title="${this.runningTaskId === sub.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === sub.id ? '⏹' : '▶️'}</button>`}
                         <button type="button" class="subtask-del" title="刪除子任務">✕</button>
@@ -5865,6 +6016,7 @@ function reply(obj) {
                 if (this.selectMode) this._applySelectMode(li, sub);   // v8.9.6 子任務也能批次選取
                 li.querySelector('.task-title').addEventListener('click', e => {
                     e.stopPropagation();
+                    if (e.target.closest('a.desc-link')) return;   // [[wikilink]]：開 Obsidian，不改名
                     const name = prompt('子任務名稱', sub.title);
                     if (name && name.trim()) {
                         this.updateTask(sub.id, { title: name.trim().slice(0, 200) });
@@ -6114,7 +6266,7 @@ function reply(obj) {
             _setupOutputField(textareaId, labelId, hintId, required, prevNotes) {
                 const el = $(textareaId);
                 el.value = '';
-                el.placeholder = prevNotes ? `上次：${String(prevNotes).split('\n').pop().slice(0, 60)}` : '這段時間產出了什麼？下一步要做什麼？';
+                el.placeholder = prevNotes ? `上次：${lastNoteEntry(prevNotes)}` : '這段時間產出了什麼？下一步要做什麼？';
                 $(labelId).textContent = required ? '本次產出和下一步建議 *（必填，填完才能領獎勵）' : '本次產出和下一步建議（選填）';
                 $(hintId).hidden = true;
             }
@@ -6692,11 +6844,10 @@ function reply(obj) {
             _summaryTableHtml(sum, mode = 'both', edit = false) {
                 const hm = ms => localTimeStr(new Date(ms));
                 const v = summaryView(sum, mode);
-                const nl = s => escapeHtml(s).replace(/\n/g, '<br>');
                 const pen = (kind, id, label) => (edit && id ? `<button type="button" class="so-edit" data-kind="${kind}" data-ref="${escapeHtml(id)}" title="編輯${label}" aria-label="編輯${label}">✏️</button>` : '');
                 const row = o => `<tr><td>${escapeHtml(o.task)}${edit ? `<div class="so-time">${hm(o.at)}${o.edited ? ' · 已編輯' : ''}</div>` : ''}</td>
-                    ${v.proc ? `<td class="so-text">${o.procSame ? '<span class="so-time">（同上）</span>' : pen('process', o.procKey, '過程') + nl(o.proc || '')}</td>` : ''}
-                    ${v.out ? `<td class="so-text">${pen('output', o.ref, '產出')}${nl(o.text)}</td>` : ''}</tr>`;
+                    ${v.proc ? `<td class="so-text">${o.procSame ? '<span class="so-time">（同上）</span>' : pen('process', o.procKey, '過程') + textLinesHtml(o.proc)}</td>` : ''}
+                    ${v.out ? `<td class="so-text">${pen('output', o.ref, '產出')}${textLinesHtml(o.text)}</td>` : ''}</tr>`;
                 return `<table class="sleep-table so-table${v.cols.length > 1 ? ' both' : ''}"><thead><tr><th>任務</th>${v.cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${
                     v.rows.length ? v.rows.map(row).join('') : `<tr><td colspan="${v.cols.length + 1}" class="sleep-empty">${v.empty}</td></tr>`}</tbody></table>` +
                     (sum.reasons.length && v.out ? `<div class="sleep-reasons"><strong>昨晚緊急解鎖理由</strong><ul>${sum.reasons.map(u =>
@@ -7337,6 +7488,8 @@ function reply(obj) {
                 this.renderTasks();
                 this.updateSortModeButton();
                 this.updateShowCompletedButton();
+                clearTimeout(this._splitTimer);
+                this._splitTimer = setTimeout(() => this._splitQuiet(), 500);   // v8.13.0：例如把做一半的任務改到明天
             }
 
             renderTags() {
@@ -7530,6 +7683,10 @@ function reply(obj) {
                         <div class="time-section-header">🗓️ 更久以後<span class="section-time-total" id="section-later-count"></span></div>
                         <ol class="task-list section-task-list" id="taskList-later"></ol>
                     </div>
+                    <div class="time-section" id="section-unlimited" data-section="unlimited">
+                        <div class="time-section-header">♾️ 不限期<span class="section-time-total" id="section-unlimited-count"></span></div>
+                        <ol class="task-list section-task-list" id="taskList-unlimited"></ol>
+                    </div>
                 `;
 
                 // 分區標題與早上／下午／晚上時段標題可點擊（或 Enter／空白鍵）收合／展開；收合狀態記在本機
@@ -7562,7 +7719,8 @@ function reply(obj) {
                     today: periodMap('today'),
                     tomorrow: periodMap('tomorrow'),
                     dayafter: periodMap('dayafter'),
-                    later: $('taskList-later')
+                    later: $('taskList-later'),
+                    unlimited: $('taskList-unlimited')
                 };
 
                 const rescheduleAllBtn = $('rescheduleAllBtn');
@@ -7946,7 +8104,7 @@ function reply(obj) {
                             <input type="checkbox" class="task-checkbox" ${task.completed ? 'checked' : ''}${isRewardTask(task) ? ' hidden' : ''}>
                             ${isRewardTask(task) ? `<span class="reward-weight-badge" title="出現權重：越高越常抽到（點卡片可修改）">🎲 權重 ${rewardWeight(task)}</span>` : ''}
                             ${task.pinned ? `<span class="task-pin-icon" title="${task.pinned === 'top' ? '已置頂' : '已置底'}">📌</span>` : ''}
-                            <span class="task-title">${escapeHtml(active.title)}</span>
+                            <span class="task-title">${wikiLinks(escapeHtml(active.title))}</span>
                             ${isCourseTask(task) ? `<span class="gcal-lock-badge" title="課表（Notion 匯入）：名稱、時間固定，TDM 無法刪除；要改請在 Notion 修改後重新匯入">📚 課表${task.course.end ? ` ～${escapeHtml(task.course.end)}` : ''}</span>`
                                 : isFixedTask(task) ? '<span class="gcal-lock-badge" title="Google 日曆活動：名稱、時間、備註請至日曆編輯，TDM 無法刪除">📅 請至日曆編輯</span>' : ''}
                         </div>
@@ -7968,7 +8126,7 @@ function reply(obj) {
                             </div>
                             ${task.nextStepNotes ? `
                                 <div style="margin-top: 8px; padding: 8px; background-color: var(--bg-tertiary); border-radius: 4px; border-left: 3px solid var(--accent-primary); font-size: 0.85rem; color: var(--text-secondary);">
-                                    <strong>📝 產出／下一步：</strong> <span style="white-space: pre-line;">${escapeHtml(task.nextStepNotes)}</span>
+                                    <strong>📝 產出／下一步：</strong> ${textLinesHtml(task.nextStepNotes)}
                                 </div>
                             ` : ''}
                             ${prog ? `
@@ -8138,7 +8296,7 @@ function reply(obj) {
                 // 點擊編輯（除了塊和複選框外）
                 li.addEventListener('click', (e) => {
                     // v8.3.1 手機：點被「…」省略的名稱／備註＝展開（再點收合），不開編輯
-                    if (window.innerWidth <= 768 && !this.selectMode) {
+                    if (window.innerWidth <= 768 && !this.selectMode && !e.target.closest('a.desc-link')) {
                         const t = e.target.closest('.task-title');
                         if (t && (t.classList.contains('expanded') || t.scrollWidth > t.clientWidth + 1)) {
                             t.classList.toggle('expanded');
@@ -8183,6 +8341,7 @@ function reply(obj) {
                 else if (task.date === todayStr) key = 'today';
                 else if (task.date === tomorrowStr) key = 'tomorrow';
                 else if (task.date === dayAfterStr) key = 'dayafter';
+                else if (task.date === '9999-12-31') key = 'unlimited';   // v8.13.0：從「更久以後」獨立出來
                 else key = 'later';
                 if (key === 'today' || key === 'tomorrow' || key === 'dayafter') {
                     sections[key][getTimePeriod(task.time)].appendChild(li);
@@ -8202,8 +8361,8 @@ function reply(obj) {
                     if (el) el.textContent = t.total > 0 ? `已預定${formatDuration(t.total)}，完成${formatDuration(t.completed)}，剩餘${formatDuration(t.total - t.completed)}` : '';
                 });
 
-                // 暫存區／逾期／更久以後：顯示項目數（收合時也看得到裡面有多少），無任務時隱藏區塊
-                ['staging', 'overdue', 'later'].forEach(sec => {
+                // 暫存區／逾期／更久以後／不限期：顯示項目數（收合時也看得到裡面有多少），無任務時隱藏區塊
+                ['staging', 'overdue', 'later', 'unlimited'].forEach(sec => {
                     if (!sections[sec]) return;
                     const n = sections[sec].children.length;
                     const countEl = $(`section-${sec}-count`);
@@ -8780,7 +8939,19 @@ function reply(obj) {
                 $('thMsg').className = 'sync-msg' + (err ? ' err' : '');
                 $('thSaveBtn').disabled = !!err;
             }
+            saveObsidianVault(name) {
+                const prev = this.catalog.prefs.obsidian;
+                this.catalog.prefs = { ...this.catalog.prefs, obsidian: { vault: String(name || '').trim(), at: Math.max(this._now(), ((prev && prev.at) || 0) + 1) } };
+                applyThresholdCatalog(this.catalog);
+                this.saveToStorage();
+                this.updateUI();
+            }
             setupThresholdListeners() {
+                $('obsidianForm').addEventListener('submit', e => {
+                    e.preventDefault();
+                    this.saveObsidianVault($('obsidianVault').value);
+                    this.showNotification('🔗 Obsidian 倉庫名稱已儲存');
+                });
                 const opts = [...THRESHOLD_HOURS.map(h => [h, `${h} 小時`]), ['day', '換日']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
                 $('thOverdue').innerHTML = opts;
                 $('thAhead').innerHTML = opts;
@@ -9010,6 +9181,7 @@ function reply(obj) {
                 this._fillSyncForm();
                 this._fillDigestForm();
                 this._fillAiKeyForm();
+                $('obsidianVault').value = obsidianVault;
                 this._fillMealForm(mealSettings);
                 this._fillThresholdForm(thresholds);
                 this.renderCourseStatus();
@@ -10523,9 +10695,19 @@ function reply(obj) {
                                         this.showNotification(msg);
                                         sectionChanged = true;
                                     }
+                                } else if (sectionType === 'unlimited') {
+                                    if (task && task.date !== '9999-12-31') {
+                                        // 迴圈任務要不限期＝暫停迴圈，請使用者在編輯視窗決定
+                                        if (task.recurring && task.recurring.enabled) setTimeout(() => this.openEditModal(taskId), 50);
+                                        else {
+                                            this.updateTask(taskId, { date: '9999-12-31' });
+                                            this.showNotification('♾️ 已改為不限期');
+                                        }
+                                        sectionChanged = true;
+                                    }
                                 } else if (sectionType === 'later') {
                                     // 若任務原本是今天/明天/後天/暫存，開啟 edit modal 選擇具體日期
-                                    if (task && (task.date === todayStr || task.date === tomorrowStr || task.date === dayAfterStr || !task.date)) {
+                                    if (task && (task.date === todayStr || task.date === tomorrowStr || task.date === dayAfterStr || !task.date || task.date === '9999-12-31')) {
                                         setTimeout(() => this.openEditModal(taskId), 50);
                                     }
                                 }
@@ -10994,7 +11176,9 @@ function reply(obj) {
                     const blockTimes = [...(task.blockTimes || [])];
                     blockTimes[blockIndex] = minutes;
                     const runningActual = (task.actualTime || 0) + minutes;
-                    const updates = { completedBlocks: newCompleted, blockTimes, actualTime: runningActual };
+                    const blockAt = (task.blockAt || []).slice(0, blockIndex);   // v8.13.0：每段的完成時間，跨日拆分用
+                    for (let i = blockIndex; i < newCompleted; i++) blockAt[i] = new Date().toISOString();
+                    const updates = { completedBlocks: newCompleted, blockTimes, blockAt, actualTime: runningActual };
 
                     if (newCompleted === totalBlocks) {
                         const totalPlanned = totalBlocks * BLOCK_MINUTES;
@@ -11114,8 +11298,8 @@ function reply(obj) {
                     description: completedTask.description,
                     date: nextDate,
                     time: completedTask.time || null,
-                    estimatedTime: completedTask.estimatedTime,
-                    blocks: completedTask.blocks,
+                    estimatedTime: (completedTask.splitOrig || completedTask).estimatedTime,   // v8.13.0：拆過的照原本大小
+                    blocks: (completedTask.splitOrig || completedTask).blocks,
                     completedBlocks: 0,
                     blockTimes: [],
                     category: completedTask.category,
@@ -11725,7 +11909,7 @@ function reply(obj) {
                 const L = opts.labels.local, R = opts.labels.remote;
                 const FIELD_LABELS = {
                     title: '名稱', description: '備註', date: '日期', time: '時刻', category: '分類', taskType: '任務類型',
-                    estimatedTime: '預計時間', blocks: 'Block 數', completedBlocks: '已完成 Block', blockTimes: 'Block 用時',
+                    estimatedTime: '預計時間', blocks: 'Block 數', completedBlocks: '已完成 Block', blockTimes: 'Block 用時', blockAt: 'Block 完成時間', splitBase: '已移出段數', splitOrig: '拆分前大小', splitFrom: '拆分自', parentId: '主任務',
                     tags: '標籤', completed: '完成狀態', completedAt: '完成時間', completedDate: '完成日期', actualTime: '實際用時',
                     timeBalance: '時間收支', nextStepNotes: '下一步', pinned: '釘選', recurring: '迴圈設定', intensityEnabled: '強度選擇', intensity: '目前強度', sleepExempt: '睡眠豁免', variants: '強度版本',
                     recurringCreated: '已建立下一次', groupId: '群組', groupName: '群組名稱', groupCycleMode: '群組週期',
@@ -12879,6 +13063,7 @@ function reply(obj) {
                 };
                 delete newTask.course;     // 課表的副本也是一般任務，否則會被鎖住不能改
                 delete newTask.gcal;       // 副本是一般任務，不再對應日曆活動（否則下次同步會被當成日曆上已刪除的活動）
+                for (const k of ['splitBase', 'splitOrig', 'splitFrom', 'blockAt']) delete newTask[k];   // v8.13.0
                 delete newTask.seriesId;   // 副本是新系列：否則與原任務共用 seriesId，兩邊「下一次」的固定 id 會互撞
 
                 this.tasks.push(newTask);

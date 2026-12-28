@@ -26,7 +26,7 @@ test('過程一個任務一段；和產出合併，同任務第二個 block 標�
     app._saveOutputToTask(app.tasks[0], '第一段', '【Block 1/2】', '讀病理（Block 1/2）');
     app._saveOutputToTask(app.tasks[0], '第二段', '【Block 2/2】', '讀病理（Block 2/2）');
     const md = mode => lib.sleepSummaryMarkdown(summary(app), mode);
-    assert.match(md(), /\| 讀病理（Block 1\/2） \| 卡在分類\\\|表<br>換個角度 \| 第一段 \|/);
+    assert.match(md(), /\| 讀病理（Block 1\/2） \| • 卡在分類\\\|表<br>• 換個角度 \| 第一段 \|/);
     assert.match(md(), /\| 讀病理（Block 2\/2） \| （同上） \| 第二段 \|/);
     assert.match(md(), /\| 寫報告 \| 先列大綱 \|  \|/);
     assert.equal(md('process').split('\n').length, 4);   // 表頭 2 行＋兩個任務

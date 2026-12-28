@@ -24,7 +24,7 @@ test('事後編輯產出：改文字、標成已編輯；清空＝刪除', () =>
     assert.deepEqual(rows().map(r => [r.task, r.text, !!r.edited]), [['讀病理', '讀完 1–30 頁\n下一步：畫圖', true], ['寫報告', '寫完前言', false]]);
     assert.ok(app.editSleepOutput(r2.ref, '  '));
     assert.deepEqual(rows().map(r => r.task), ['讀病理']);
-    assert.match(lib.sleepSummaryMarkdown(lib.buildSleepSummary(app.catalog.sleep, day)), /讀完 1–30 頁<br>下一步：畫圖/);
+    assert.match(lib.sleepSummaryMarkdown(lib.buildSleepSummary(app.catalog.sleep, day)), /• 讀完 1–30 頁<br>• 下一步：畫圖/);
     assert.equal(app.editSleepOutput('d_A:123', 'x'), false);   // 找不到的產出不寫
 });
 
