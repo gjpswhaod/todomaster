@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.13.0 -任務管理工具</title>
+    <title>TodoMaster v8.15.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -164,6 +164,20 @@
         .proc-toggle { background: none; border: none; color: var(--accent-primary); font: inherit; font-size: 0.85rem; padding: 4px 0; cursor: pointer; }
         .proc-panel .proc-text { width: 100%; box-sizing: border-box; min-height: 90px; margin-top: 4px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 0.9rem; resize: vertical; }
         .form-group .proc-text { min-height: 60px; }
+        /* v8.14.0：過程一筆一列（時間＋內容＋編輯／刪除），輸入框在清單下方 */
+        .proc-list:empty { display: none; }
+        .proc-list { max-height: 32vh; overflow-y: auto; margin: 4px 0; }
+        .proc-item { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-bottom: 1px solid var(--bg-tertiary); font-size: 0.88rem; }
+        .proc-item time { color: var(--text-secondary); font-size: 0.78rem; line-height: 1.6; flex-shrink: 0; min-width: 38px; }
+        .proc-item > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .proc-item button { background: none; border: none; cursor: pointer; }
+        .proc-item > button { padding: 4px 6px; font-size: 0.8rem; opacity: 0.75; }
+        .proc-item > button:hover, .proc-item > button:focus-visible { opacity: 1; }
+        .proc-add { margin-top: 4px; align-self: flex-start; }
+        .so-item + .so-item { margin-top: 6px; }
+        .so-part { font-weight: 600; font-size: 0.82rem; margin-top: 6px; }
+        .so-part:first-child { margin-top: 0; }
+        .so-at { color: var(--text-secondary); font-size: 0.75rem; margin-right: 4px; }
         .so-time { font-size: 0.72rem; color: var(--text-secondary); margin-top: 2px; }
         .so-input { width: 100%; box-sizing: border-box; font: inherit; padding: 6px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); resize: vertical; }
         /* v8.13.0：寫了多行的內容一行一段（• 開頭、折行縮排），和太長自動折行分得開；輸入框隨內容長高 */
@@ -254,8 +268,16 @@
         .cal-month { font-size: 1.15rem; font-weight: 700; flex: 1; text-align: center; }
         .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
         .cal-wd { text-align: center; font-size: 0.8rem; color: var(--text-secondary); padding: 2px 0; }
-        .cal-cell { min-height: 78px; background: var(--bg-secondary); border: 2px solid transparent; border-radius: 8px; padding: 4px 5px; text-align: left; color: var(--text-primary); cursor: pointer; display: flex; flex-direction: column; gap: 2px; font-family: inherit; overflow: hidden; }
-        .cal-cell.other { opacity: 0.45; }
+        .cal-cell { min-height: 78px; background: var(--bg-secondary); border: 2px solid transparent; border-radius: 8px; padding: 4px 5px; text-align: left; color: var(--text-primary); cursor: pointer; display: flex; flex-direction: column; gap: 2px; font-family: inherit; }
+        /* 變淡用在格子裡的內容，不用在整格，跨日的合併標示才不會被蓋住或變淡 */
+        .cal-cell.other { background: color-mix(in srgb, var(--bg-secondary) 45%, transparent); }
+        .cal-cell.other > :not(.cal-bars) { opacity: 0.45; }
+        /* 連續好幾天的整天活動（v8.14.0）：從第一格畫一條橫跨到最後一格；7px＝格子內距 5＋框線 2，4px＝格線間距 */
+        .cal-bars { position: relative; display: block; flex-shrink: 0; height: calc(var(--lanes) * 18px); }
+        .cal-bar { position: absolute; z-index: 1; left: 0; top: calc(var(--lane) * 18px); height: 16px; width: calc(100% * var(--n) + (var(--n) - 1) * (14px + 4px)); box-sizing: border-box; padding: 0 5px; border-radius: 4px; background: var(--c); color: #fff; font-size: 0.7rem; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); pointer-events: none; }
+        .cal-bar.from-prev, .week-allday.from-prev { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+        .cal-bar.to-next, .week-allday.to-next { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+        .cal-bar.done { opacity: 0.45; }
         .cal-cell.today .cal-day { background: var(--accent-primary); color: #fff; border-radius: 10px; padding: 0 6px; }
         .cal-cell.selected { border-color: var(--accent-primary); }
         .cal-day { font-weight: 700; font-size: 0.85rem; align-self: flex-start; }
@@ -280,6 +302,7 @@
         .week-hd strong { display: block; font-size: 0.95rem; color: var(--text-primary); }
         .week-hd.today strong { color: #fff; background: var(--accent-primary); border-radius: 10px; }
         .week-allday { display: block; width: 100%; border: none; border-left: 3px solid var(--c); border-radius: 3px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 0.68rem; text-align: left; padding: 1px 3px; margin-top: 2px; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        .week-heads > .week-allday { background: color-mix(in srgb, var(--c) 40%, var(--bg-secondary)); }   /* 整天活動橫條（v8.14.0） */
         .week-allday.done { opacity: 0.45; }
         .week-hours, .week-col { position: relative; height: calc(var(--wh) * var(--hrs, 24)); }   /* --hrs＝顯示幾小時（v8.10.1：睡眠時段不顯示） */
         .week-hours span { position: absolute; right: 4px; transform: translateY(-50%); font-size: 0.7rem; color: var(--text-secondary); }
@@ -1581,7 +1604,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.13.0';
+        const APP_VERSION = 'v8.15.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -1610,6 +1633,26 @@
         // 整天的日曆活動（沒有時刻）：不顯示任務卡片，只列在時鐘右邊摘要卡（v8.9.15）
         function isAllDayEvent(task) {
             return !!(task && task.gcal && timeToMinutes(task.time) === null && !(task.compressed && task.gcal.end));   // 舊的壓縮資料沒存時刻，但有結束時刻＝不是整天
+        }
+        // 連續好幾天的整天活動（v8.14.0）：最後一天記在 task.gcal.endDate（只有一天的不記）
+        function lastDayOf(task) {
+            return isAllDayEvent(task) && task.gcal.endDate > task.date ? task.gcal.endDate : task.date;
+        }
+        function isOnDay(task, day) {
+            return task.date === day || (!!task.date && task.date < day && day <= lastDayOf(task));
+        }
+        // 整天活動在 days（連續的日期）裡畫成橫條：from／to＝第幾格，lane＝第幾列，prev／next＝前後還有沒畫出來的部分
+        function layoutDayBars(events, days) {
+            const last = days.length - 1, ends = [];
+            return events.filter(t => t.date <= days[last] && lastDayOf(t) >= days[0])
+                .map(t => ({ t, from: Math.max(0, days.indexOf(t.date)), to: lastDayOf(t) > days[last] ? last : days.indexOf(lastDayOf(t)), prev: t.date < days[0], next: lastDayOf(t) > days[last] }))
+                .sort((a, b) => a.from - b.from || b.to - a.to || a.t.title.localeCompare(b.t.title))
+                .map(b => {
+                    let lane = ends.findIndex(e => e < b.from);
+                    if (lane === -1) lane = ends.length;
+                    ends[lane] = b.to;
+                    return { ...b, lane };
+                });
         }
         // 會觸發獎勵的 block 任務：30 分鐘／多 blocks；10 分鐘內、非連續與獎勵任務本身不算
         // v8.8.6：固定行程（日曆活動、課表）不算 block、不給獎勵
@@ -1783,12 +1826,13 @@
             return sleepDevs(sleep).flatMap(d => d.unlocks).filter(u => u.at <= nowMs && nowMs < u.until).sort((a, b) => b.until - a.until)[0] || null;
         }
         // ===== 過程思考（v8.12.0）=====
-        // catalog.process['<睡眠日>_<任務id>'] = { day, taskId, title, text, at }：一個任務一天一段文字，隨雲端同步，同一段以 at 較晚者為準。
+        // v8.14.0 起每次輸入一筆：catalog.process['<睡眠日>_<任務id>_<ct>'] = { day, taskId, pid, title, text, ct, at }，ct＝開始寫的時間（顯示用）、
+        // pid＝主任務；隨雲端同步，同一筆以 at 較晚者為準。更早的紀錄一個任務一天一段、key 沒有 ct，照樣顯示成一筆（不標時間）。
         // 清空＝text 空白（留著紀錄，別台才知道已清空）。只在 TDM 與 GitHub 同步資料裡，不寫進 Obsidian 摘要，也不送 AI 週報
         const processKey = (day, taskId) => `${day}_${taskId}`;
         function processOn(process, day) {
             return Object.entries(process || {}).filter(([, p]) => p && p.day === day && String(p.text || '').trim())
-                .map(([key, p]) => ({ key, ...p })).sort((a, b) => a.at - b.at);
+                .map(([key, p]) => ({ key, ...p })).sort((a, b) => (a.ct || a.at) - (b.ct || b.at));
         }
         // 可往回看幾份週檢討：0 和 1 都只有上週那份
         const reviewWeeks = v => Math.max(1, v.keepWeeks);
@@ -1811,31 +1855,45 @@
             return list.length;
         }
         // 某睡眠日的彙整：當天的 block 產出（依時間排序）＋前一晚的緊急解鎖理由。
-        // 有給 process 時，每列附上過程思考：放在該任務當天第一列，後面幾列標 same；還沒有產出的任務自成一列
-        function buildSleepSummary(sleep, day, process = null) {
+        // 有給 process 時，每列附上那段時間寫的過程（procs）：寫在哪個 block 完成之前就歸給那個 block；還沒有產出的自成一列。
+        // merge（v8.14.0）＝當天做完的主任務 Map(任務 id → { id, title, name })：子任務併成主任務一列，內容放在 parts（name＝子任務名稱）；
+        // 沒做完的主任務不在裡面，照子任務一列一列列出
+        function buildSleepSummary(sleep, day, process = null, merge = null) {
             const devs = sleepDevs(sleep);
             const prev = addDaysToDate(day, -1);
-            const rows = sleepOutputs(sleep).filter(o => o.day === day);
-            const used = new Set();
+            const outs = sleepOutputs(sleep).filter(o => o.day === day).map(o => ({ ...o, procs: [] }));
+            const alone = new Map();
             for (const p of processOn(process, day)) {
-                const mine = rows.filter(o => !o.proc && (o.tid === p.taskId || o.pid === p.taskId));
-                mine.forEach((o, i) => { o.proc = p.text; o.procKey = p.key; o.procSame = i > 0; });
-                if (mine.length) used.add(p.key);
+                const own = outs.filter(o => o.tid === p.taskId), mine = own.length ? own : outs.filter(o => o.pid === p.taskId);
+                let row = p.ct ? mine.find(o => o.at >= p.ct) : mine[0];
+                if (!row) {
+                    row = alone.get(p.taskId) || { at: p.ct || p.at, day, task: p.title, tid: p.taskId, pid: p.pid, text: '', procs: [] };
+                    alone.set(p.taskId, row);
+                }
+                row.procs.push(p);
             }
-            const alone = processOn(process, day).filter(p => !used.has(p.key))
-                .map(p => ({ at: p.at, day, task: p.title, text: '', proc: p.text, procKey: p.key, procSame: false }));
+            const rows = [], groups = new Map();
+            for (const o of [...outs, ...alone.values()].sort((a, b) => a.at - b.at)) {
+                const m = merge && (merge.get(o.tid) || (merge.has(o.pid) && { ...merge.get(o.pid), name: o.task }));
+                if (!m) { rows.push(o); continue; }
+                let g = groups.get(m.id);
+                if (!g) { groups.set(m.id, g = { day, task: m.title, parts: [] }); rows.push(g); }
+                g.at = o.at;
+                g.parts.push({ ...o, name: m.name });
+            }
             return {
                 day,
-                rows: [...rows, ...alone].sort((a, b) => a.at - b.at),
+                rows: rows.sort((a, b) => a.at - b.at),
                 reasons: devs.flatMap(d => d.unlocks).filter(u => u.day === prev).sort((a, b) => a.at - b.at)
             };
         }
+        const rowParts = o => o.parts || [o];
         // 彙整要顯示的欄位與列。mode：'both' 合併、'process' 只看過程、'output' 只看產出
         const LOG_MODES = { both: '合併', process: '過程', output: '產出' };
         function summaryView(summary, mode = 'both') {
             return {
                 cols: { both: ['過程思考', '產出和下一步'], process: ['過程思考'], output: ['產出和下一步'] }[mode],
-                rows: summary.rows.filter(o => (mode === 'process' ? o.proc && !o.procSame : mode === 'output' ? o.text : true)),
+                rows: summary.rows.filter(o => (mode === 'process' ? rowParts(o).some(p => p.procs.length) : mode === 'output' ? rowParts(o).some(p => p.text) : true)),
                 empty: { both: '這天沒有 block 產出紀錄，也沒有過程思考', process: '這天沒有過程思考紀錄', output: '這天沒有 block 產出紀錄' }[mode],
                 proc: mode !== 'output', out: mode !== 'process'
             };
@@ -1845,9 +1903,11 @@
             const cell = s => textLines(s).map(l => (l.dot ? '• ' : '') + l.text.replace(/\|/g, '\\|')).join('<br>');
             const hm = ms => localTimeStr(new Date(ms));
             const v = summaryView(summary, mode);
+            const named = (o, has, body) => rowParts(o).filter(has).map(p => (p.name ? `【${cell(p.name)}】<br>` : '') + body(p)).join('<br>');
+            const entry = p => (p.ct ? hm(p.ct) + (textLines(p.text).length > 1 ? '<br>' : ' ') : '') + cell(p.text);   // 一筆過程：時間＋內容
             const line = cells => `| ${cells.join(' | ')} |`;
             const lines = [line(['任務', ...v.cols]), line(['---', ...v.cols.map(() => '---')])];
-            if (v.rows.length) v.rows.forEach(o => lines.push(line([cell(o.task), ...(v.proc ? [o.procSame ? '（同上）' : cell(o.proc)] : []), ...(v.out ? [cell(o.text)] : [])])));
+            if (v.rows.length) v.rows.forEach(o => lines.push(line([cell(o.task), ...(v.proc ? [named(o, p => p.procs.length, p => p.procs.map(entry).join('<br>'))] : []), ...(v.out ? [named(o, p => p.text, p => cell(p.text))] : [])])));
             else lines.push(line([`（${v.empty}）`, ...v.cols.map(() => '')]));
             if (summary.reasons.length && v.out) {
                 lines.push('', '**昨晚緊急解鎖理由**');
@@ -1875,7 +1935,7 @@
         // Obsidian/B-Multimedia/TodoMaster_Sync/TDM-摘要.md，讓早安匯報／check-in／週復盤（讀得到雲端硬碟、讀不到 GitHub）直接讀。
         // 網址與金鑰只存在這台裝置的 localStorage，不進同步資料。
         const DIGEST_CFG_KEY = 'todoDigestConfig';
-        // 上課心得寫入 Notion：走同一支 Apps Script。只存在這台裝置：
+        // 上課心得寫入 Notion（v8.15.0）：走同一支 Apps Script。只存在這台裝置：
         // todoNotionCfg { off, url, ok, at }（ok＝這個網址的 Apps Script 支援且設好 NOTION_TOKEN）、todoNotionQueue 待送清單
         const NOTION_CFG_KEY = 'todoNotionCfg';
         const NOTION_QUEUE_KEY = 'todoNotionQueue';
@@ -2330,7 +2390,7 @@ function reply(obj) {
             const day = dateAtMidnight(date);
             if (!day) return null;
             const min = isFixedTask(task) ? null : timeToMinutes(time);
-            const dayEnd = dateAtMidnight(addDaysToDate(date, 1)).getTime();
+            const dayEnd = dateAtMidnight(addDaysToDate(date === task.date ? lastDayOf(task) : date, 1)).getTime();   // 連續好幾天的整天活動到最後一天
             if (min === null) return { from: day.getTime(), to: dayEnd, base: null };
             const base = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, min).getTime();
             const { overdue, ahead } = thresholds;
@@ -3023,7 +3083,7 @@ function reply(obj) {
                         <div class="proc-panel" id="procPanel" hidden>
                             <button type="button" class="proc-toggle" id="procToggle" aria-expanded="false" aria-controls="procBody" title="寫下過程思考，完成時會和產出合併成表格">💭 過程 ▾</button>
                             <div id="procBody" hidden>
-                                <textarea id="procText" class="proc-text" aria-label="過程思考" placeholder="做的時候想到什麼、卡在哪裡…（自動儲存）"></textarea>
+                                <textarea id="procText" class="proc-text" aria-label="過程思考" placeholder="做的時候想到什麼、卡在哪裡…（自動儲存，每次輸入記成一筆）"></textarea>
                             </div>
                         </div>
                     </div>
@@ -4045,6 +4105,12 @@ function reply(obj) {
             if (!ev || !ev.start || !ev.start.dateTime || !ev.end || !ev.end.dateTime) return '';
             const st = new Date(ev.start.dateTime), en = new Date(ev.end.dateTime);
             return en > st && localDateStr(en) === localDateStr(st) ? localTimeStr(en) : '';
+        }
+        // 整天活動的最後一天（Google 的 end.date 是結束後的隔天）；只有一天或有時刻的活動 → ''（v8.14.0）
+        function gcalEventEndDate(ev) {
+            if (!ev || !ev.start || !ev.start.date || !ev.end || !ev.end.date) return '';
+            const last = addDaysToDate(ev.end.date, -1);
+            return last > ev.start.date ? last : '';
         }
         function gcalEventToFields(ev) {
             const fields = { title: (ev.summary || '').trim() || '（無標題活動）' };
@@ -6015,6 +6081,19 @@ function reply(obj) {
                     .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999));
             }
 
+            // 有子任務的主任務（v8.14.0）：執行、過程、產出都從子任務做，主任務不能直接執行；子任務還沒做完也不能勾完成
+            hasSubs(task) {
+                return !!task && !isSubtask(task) && !isFixedTask(task) && !isRewardTask(task) && this.tasks.some(t => t.parentId === task.id);
+            }
+            subsLeft(task) { return this.hasSubs(task) ? this.getSubtasks(task.id).filter(s => !s.completed).length : 0; }
+            // 執行中的主任務後來加了子任務（或舊資料）→ 改成執行第一個未完成的子任務
+            _runSubInstead() {
+                const t = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
+                if (!t || t.completed || !this.hasSubs(t)) return;
+                const next = this.getSubtasks(t.id).find(s => !s.completed), cur = this.catalog.run && this.catalog.run.cur;
+                this._setRunning(next ? next.id : null, (cur && cur.since) || Date.now());
+            }
+
             // 多 block 主任務：進度條 = 已完成子任務數（上限 blocks），blockTimes 依完成的子任務用時重建
             syncBlocksFromSubtasks(parent) {
                 if (!parent || !(parent.blocks > 1)) return;
@@ -6731,17 +6810,21 @@ function reply(obj) {
                     if (ta !== null && tb !== null && ta !== tb) return ta - tb;
                     return (a.order ?? 9999) - (b.order ?? 9999);
                 });
-                const first = list[0] || null;
-                if (!first) return null;
-                return this.getSubtasks(first.id).find(t => !t.completed) || first;
+                // 有子任務 → 第一個未完成的子任務；子任務都做完、只差勾主任務的跳過（v8.14.0）
+                for (const t of list) {
+                    if (!this.hasSubs(t)) return t;
+                    const sub = this.getSubtasks(t.id).find(x => !x.completed);
+                    if (sub) return sub;
+                }
+                return null;
             }
 
             // ===== 現在執行中（v8.2.7 起跨裝置同步）=====
             // 存在 catalog.run.cur = { taskId, since, at }，隨雲端同步、以 at 較晚者為準；localStorage 的 todoRunningTask／todoRunningSince 只是鏡像（睡眠緩衝判斷用）
-            _setRunning(id) {
+            _setRunning(id, since = Date.now()) {
                 const run = this.catalog.run || {};
                 const prevAt = (run.cur && run.cur.at) || 0;
-                this.catalog.run = { ...run, cur: { taskId: id || null, since: id ? Date.now() : null, at: Math.max(this._now(), prevAt + 1) } };
+                this.catalog.run = { ...run, cur: { taskId: id || null, since: id ? since : null, at: Math.max(this._now(), prevAt + 1) } };
                 this._loadRunning();
                 this.saveToStorage();
             }
@@ -6786,14 +6869,6 @@ function reply(obj) {
                 this._saveSleepDev(dev);
             }
             // ===== 過程思考（v8.12.0；資料格式見 processKey）=====
-            // 這個任務今天的過程寫在哪個任務底下：子任務自己還沒寫、主任務有寫（或正在執行主任務）→ 主任務
-            _procTask(task) {
-                if (!task || !isSubtask(task)) return task;
-                const day = sleepDayOf(this._now());
-                const has = id => !!((this.catalog.process[processKey(day, id)] || {}).text || '').trim();
-                const parent = this.getTaskById(task.parentId);
-                return parent && !has(task.id) && this.runningTaskId !== task.id && (has(parent.id) || this.runningTaskId === parent.id) ? parent : task;
-            }
             _saveProcess(key, text, info = {}) {
                 const prev = this.catalog.process[key];
                 text = String(text || '');
@@ -6815,18 +6890,87 @@ function reply(obj) {
                 this._procPending = null;
                 if (p) this._saveProcess(p.key, p.text, p.info);
             }
-            // 把文字框接到某任務今天的過程
+            // 新的一筆：開始打字時才決定 key 與時間
+            _newProc(task) {
+                let ct = this._now();
+                const day = sleepDayOf(ct), base = processKey(day, task.id);
+                while (this.catalog.process[`${base}_${ct}`]) ct++;
+                const parent = isSubtask(task) ? this.getTaskById(task.parentId) : null;
+                return { key: `${base}_${ct}`, info: { day, taskId: task.id, ...(parent ? { pid: parent.id } : {}), title: parent ? `${parent.title}／${task.title}` : task.title, ct } };
+            }
+            // 把文字框接到某任務的過程（v8.14.0）：上面列出今天寫過的各筆，輸入框每次寫一筆。
+            // 打字中自動儲存；離開輸入框、按「＋ 記下這筆」或 Ctrl＋Enter＝這筆結束，下次輸入是新的一筆。切到別的視窗不算離開
             _bindProcess(el, task) {
                 this._procFlush();
-                const t = this._procTask(task);
-                const day = sleepDayOf(this._now());
-                const key = processKey(day, t.id);
-                const parent = isSubtask(t) ? this.getTaskById(t.parentId) : null;
-                const info = { day, taskId: t.id, title: parent ? `${parent.title}／${t.title}` : t.title };
-                el.value = (this.catalog.process[key] || {}).text || '';
-                el.oninput = () => this._procInput(key, info, el.value);
-                el.onblur = () => this._procFlush();
-                return key;
+                const bind = el._procBind = { task, live: null };
+                el.value = '';
+                const finish = (force = false) => {
+                    if (el._procBind !== bind || !bind.live || (!force && document.activeElement === el)) return;
+                    this._procFlush();
+                    bind.live = null;
+                    el.value = '';
+                    this._renderProcList(el);
+                };
+                el.oninput = () => {
+                    if (!bind.live) {
+                        if (!el.value.trim()) return;
+                        bind.live = this._newProc(task);
+                    }
+                    this._procInput(bind.live.key, bind.live.info, el.value);
+                };
+                el.onblur = () => {
+                    this._procFlush();
+                    this._afterClick(finish);
+                };
+                el.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(true); } };
+                if (!el.insertAdjacentElement) return;
+                if (!el._procList) {
+                    el._procList = document.createElement('div');
+                    el._procList.className = 'proc-list';
+                    el.insertAdjacentElement('beforebegin', el._procList);
+                    el._procAdd = document.createElement('button');
+                    el._procAdd.type = 'button';
+                    el._procAdd.className = 'btn btn-secondary btn-small proc-add';
+                    el._procAdd.textContent = '＋ 記下這筆';
+                    el.insertAdjacentElement('afterend', el._procAdd);
+                }
+                el._procAdd.onclick = () => { finish(true); el.focus(); };
+                this._renderProcList(el);
+            }
+            // 清單變長會推動下面的按鈕：滑鼠還按著時等放開（點擊完成）再重畫，才不會點不到
+            _afterClick(fn) {
+                if (this._ptrDown) (this._ptrQueue = this._ptrQueue || []).push(fn);
+                else setTimeout(fn, 0);
+            }
+            _renderProcList(el) {
+                const list = el._procList, bind = el._procBind;
+                if (!list || !bind) return;
+                const live = bind.live && bind.live.key;
+                const items = processOn(this.catalog.process, sleepDayOf(this._now())).filter(p => p.taskId === bind.task.id && p.key !== live);
+                list.innerHTML = items.map(p => `<div class="proc-item" data-key="${escapeHtml(p.key)}"><time>${p.ct ? localTimeStr(new Date(p.ct)) : ''}</time><div>${textLinesHtml(p.text)}</div><button type="button" data-act="edit" title="修改這筆" aria-label="修改這筆">✏️</button><button type="button" data-act="del" title="刪除這筆" aria-label="刪除這筆">🗑️</button></div>`).join('');
+                list.querySelectorAll('.proc-item').forEach(row => {
+                    const key = row.dataset.key;
+                    row.querySelector('[data-act="del"]').addEventListener('click', () => {
+                        if (!confirm('要刪除這筆過程嗎？')) return;
+                        this._saveProcess(key, '');
+                        this._renderProcList(el);
+                    });
+                    row.querySelector('[data-act="edit"]').addEventListener('click', () => {
+                        const ta = document.createElement('textarea');
+                        ta.className = 'so-input';
+                        ta.setAttribute('aria-label', '修改這筆過程（自動儲存）');
+                        ta.value = (this.catalog.process[key] || {}).text || '';
+                        row.children[1].replaceChildren(ta);
+                        row.querySelectorAll('button').forEach(b => b.remove());
+                        ta.oninput = () => this._procInput(key, {}, ta.value);
+                        ta.onblur = () => {
+                            this._procFlush();
+                            this._afterClick(() => { if (document.activeElement !== ta && ta.isConnected) this._renderProcList(el); });
+                        };
+                        ta.onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ta.blur(); } };
+                        ta.focus();
+                    });
+                });
             }
             // 「現在執行中」下方的過程區。這塊不隨卡片重畫，正在打字時不動它
             renderProcessPanel() {
@@ -6836,9 +6980,8 @@ function reply(obj) {
                 const live = !!task && !task.completed;
                 panel.hidden = !live;
                 if (!live) { this._procFlush(); this._procKey = null; return; }
-                const own = processKey(sleepDayOf(this._now()), this._procTask(task).id);
-                const pending = !!(this._procPending && this._procPending.key === own);
-                if (own !== this._procKey || (document.activeElement !== el && !pending)) this._procKey = this._bindProcess(el, task);
+                if (this._procKey !== task.id) { this._bindProcess(el, task); this._procKey = task.id; }
+                else if (!$('procBody').contains(document.activeElement)) this._renderProcList(el);
                 $('procBody').hidden = !this._procOpen;
                 const btn = $('procToggle');
                 btn.setAttribute('aria-expanded', String(!!this._procOpen));
@@ -6850,6 +6993,15 @@ function reply(obj) {
                     this.renderProcessPanel();
                     if (this._procOpen) $('procText').focus();
                 });
+                document.addEventListener('pointerdown', () => { this._ptrDown = true; }, true);
+                const up = () => {
+                    this._ptrDown = false;
+                    const queue = this._ptrQueue || [];
+                    this._ptrQueue = [];
+                    if (queue.length) setTimeout(() => queue.forEach(fn => fn()), 0);
+                };
+                document.addEventListener('pointerup', up, true);
+                document.addEventListener('pointercancel', up, true);
                 window.addEventListener('pagehide', () => this._procFlush());
                 document.addEventListener('visibilitychange', () => { if (document.hidden) this._procFlush(); });
             }
@@ -7011,7 +7163,7 @@ function reply(obj) {
                 el.querySelector('.sleep-open-btn').onclick = () => this.openSleepModal();
             }
             openSleepModal(st = this.sleepStatus()) {
-                const sum = buildSleepSummary(this.catalog.sleep, st.day, this.catalog.process);
+                const sum = this._daySummary(st.day);
                 $('sleepDayLabel').textContent = st.day;
                 $('sleepLead').textContent = st.quiet
                     ? '已經 23:00 了，今天到這裡就好，去睡覺吧！沒做完的明天再補。23:00–06:00 只能編輯任務（規劃明天），不能開始或完成任務。'
@@ -7053,9 +7205,11 @@ function reply(obj) {
                 const hm = ms => localTimeStr(new Date(ms));
                 const v = summaryView(sum, mode);
                 const pen = (kind, id, label) => (edit && id ? `<button type="button" class="so-edit" data-kind="${kind}" data-ref="${escapeHtml(id)}" title="編輯${label}" aria-label="編輯${label}">✏️</button>` : '');
-                const row = o => `<tr><td>${escapeHtml(o.task)}${edit ? `<div class="so-time">${hm(o.at)}${o.edited ? ' · 已編輯' : ''}</div>` : ''}</td>
-                    ${v.proc ? `<td class="so-text">${o.procSame ? '<span class="so-time">（同上）</span>' : pen('process', o.procKey, '過程') + textLinesHtml(o.proc)}</td>` : ''}
-                    ${v.out ? `<td class="so-text">${pen('output', o.ref, '產出')}${textLinesHtml(o.text)}</td>` : ''}</tr>`;
+                const named = (o, has, body) => rowParts(o).filter(has).map(p => (p.name ? `<div class="so-part">【${escapeHtml(p.name)}】</div>` : '') + body(p)).join('');
+                const procs = p => p.procs.map(x => `<div class="so-item">${pen('process', x.key, '過程')}${x.ct ? `<span class="so-at">${hm(x.ct)}</span>` : ''}${textLinesHtml(x.text)}</div>`).join('');
+                const row = o => `<tr><td>${escapeHtml(o.task)}${edit ? `<div class="so-time">${hm(o.at)}${rowParts(o).some(p => p.edited) ? ' · 已編輯' : ''}</div>` : ''}</td>
+                    ${v.proc ? `<td class="so-text">${named(o, p => p.procs.length, procs)}</td>` : ''}
+                    ${v.out ? `<td class="so-text">${named(o, p => p.text, p => `<div class="so-item">${pen('output', p.ref, '產出')}${textLinesHtml(p.text)}</div>`)}</td>` : ''}</tr>`;
                 return `<table class="sleep-table so-table${v.cols.length > 1 ? ' both' : ''}"><thead><tr><th>任務</th>${v.cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${
                     v.rows.length ? v.rows.map(row).join('') : `<tr><td colspan="${v.cols.length + 1}" class="sleep-empty">${v.empty}</td></tr>`}</tbody></table>` +
                     (sum.reasons.length && v.out ? `<div class="sleep-reasons"><strong>昨晚緊急解鎖理由</strong><ul>${sum.reasons.map(u =>
@@ -7063,7 +7217,20 @@ function reply(obj) {
             }
             // 過程與產出可以往回看到哪一天（保留設定；今天另計）
             _logFirstDay() { return addDaysToDate(this.sleepStatus().day, -thresholds.keepDays); }
-            _daySummary(day) { return buildSleepSummary(this.catalog.sleep, day, this.catalog.process); }
+            // 這天做完的主任務（子任務全部完成，最後一個在這天做完）→ 子任務併進主任務一列；跨日移出的那份（splitFrom）＝當天沒做完，不併
+            _doneParents(day) {
+                const map = new Map(), subs = new Map();
+                this.tasks.filter(isSubtask).forEach(s => subs.set(s.parentId, [...(subs.get(s.parentId) || []), s]));
+                for (const [pid, list] of subs) {
+                    const p = this.getTaskById(pid);
+                    if (!p || p.splitFrom || list.some(s => !s.completed || !s.completedAt) || (!p.completed && p.blocks > list.length)) continue;
+                    if (sleepDayOf(Math.max(...list.map(s => new Date(s.completedAt).getTime()))) !== day) continue;
+                    map.set(pid, { id: pid, title: p.title, name: '' });
+                    list.forEach(s => map.set(s.id, { id: pid, title: p.title, name: s.title }));
+                }
+                return map;
+            }
+            _daySummary(day) { return buildSleepSummary(this.catalog.sleep, day, this.catalog.process, this._doneParents(day)); }
             // 統計「今天」：過程與產出（v8.6.0 本日產出；v8.12.0 加過程、往前幾天、分開檢視與複製）；每格可事後編輯，清空＝刪除
             _renderStatsOutputs(period) {
                 const el = $('statsOutputs');
@@ -7097,10 +7264,11 @@ function reply(obj) {
                 el.querySelectorAll('.so-edit').forEach(btn => btn.addEventListener('click', () => {
                     const { kind, ref } = btn.dataset;
                     const isProc = kind === 'process';
-                    const row = sum.rows.find(o => (isProc ? o.procKey : o.ref) === ref);
-                    if (!row) return;
-                    const old = isProc ? row.proc : row.text, name = isProc ? '過程' : '產出';
-                    const cell = btn.closest('td');
+                    const parts = sum.rows.flatMap(rowParts);
+                    const item = isProc ? parts.flatMap(p => p.procs).find(x => x.key === ref) : parts.find(p => p.ref === ref);
+                    if (!item) return;
+                    const old = item.text, name = isProc ? '過程' : '產出';
+                    const cell = btn.closest('.so-item');
                     cell.innerHTML = `<textarea class="so-input" rows="3"></textarea>
                         <div class="so-btns"><button type="button" class="btn btn-secondary so-cancel">取消</button><button type="button" class="btn btn-primary so-save">儲存</button></div>`;
                     const ta = cell.querySelector('.so-input');
@@ -7933,7 +8101,7 @@ function reply(obj) {
 
                 const rescheduleAllBtn = $('rescheduleAllBtn');
                 if (rescheduleAllBtn) {
-                    rescheduleAllBtn.addEventListener('click', () => this.rescheduleOverdue(this._overdueTasks()));
+                    rescheduleAllBtn.addEventListener('click', () => this.rescheduleOverdue(this._overdueTasks(), { ask: true }));
                 }
 
                 return sections;
@@ -8026,6 +8194,7 @@ function reply(obj) {
                         this._endSleepBuffer();
                     }
                 } else {
+                    if (this.hasSubs(this.getTaskById(id))) { this.showNotification('🧩 這個任務有子任務，請從子任務開始執行'); return; }
                     if (!this._isSleepExemptTask(this.getTaskById(id)) && this.sleepBlocks()) return;   // v8.2.3：睡眠時段不能開始任務（v8.8.0：豁免任務除外）
                     if (alive && !confirm(`現在執行「${cur.title}」中，是否切換至另一任務？`)) return;
                 }
@@ -8245,7 +8414,9 @@ function reply(obj) {
                     if (Object.keys(u).length) this.updateTask(id, u);
                     const t = this.getTaskById(id);
                     let did = Object.keys(u).length > 0;
-                    if (spec.done === 'done' && !t.completed) {
+                    if (spec.done === 'done' && this.subsLeft(t)) {   // v8.14.0：子任務還沒做完，主任務不能直接完成
+                        if (!did) { skipped++; continue; }
+                    } else if (spec.done === 'done' && !t.completed) {
                         const planned = getTaskPlannedMinutes(t);
                         const actual = t.actualTime ?? planned;
                         this.updateTask(id, { ...this.buildCompletionUpdates(t), actualTime: t.estimatedTime === 'non-continuous' ? null : actual,
@@ -8323,7 +8494,7 @@ function reply(obj) {
                                 <div class="task-chips">
                                   ${task.intensityEnabled && !task.completed ? `<span class="intensity-switch" title="點擊切換強度（普通→高強度→救命）"><button type="button" class="intensity-btn active" data-level="${task.intensity || 'normal'}">${INTENSITY_LABEL[task.intensity || 'normal']}</button></span>` : ''}
                                   ${task.completed || isRewardTask(task) || isFixedTask(task) || !(task.estimatedTime === '30plus' || hasSubs) ? '' : '<button type="button" class="subtask-add-btn" title="新增子任務">＋</button>'}
-                                  ${task.completed || isRewardTask(task) ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
+                                  ${task.completed || isRewardTask(task) || this.hasSubs(task) ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
                                 </div>
                                 ${task.date && !isRewardTask(task) && (task.date !== localDateStr(new Date()) || dueStatus.label === '逾期') ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
                                 ${task.time || makeup ? `<div class="task-meta-item">${task.time ? `<span class="meta-emoji">🕐</span> ${task.time}` : ''}${makeup ? `<span class="makeup-count" title="再完成 ${makeup} 次（含這一次），下一次才會排到今天或未來">還要補${makeup}次</span>` : ''}</div>` : ''}
@@ -8393,8 +8564,13 @@ function reply(obj) {
                 checkbox.addEventListener('change', (e) => {
                     e.stopPropagation(); // 防止觸發點擊編輯
                     if (checkbox.checked && !task.completed && this.sleepBlocks(task.id)) { checkbox.checked = false; return; }   // v8.2.3
+                    if (checkbox.checked && !task.completed && this.subsLeft(task)) {   // v8.14.0
+                        checkbox.checked = false;
+                        this.showNotification(`🧩 還有 ${this.subsLeft(task)} 個子任務沒完成，請從子任務完成並填寫過程和產出`);
+                        return;
+                    }
 
-                    if (checkbox.checked && !task.completed && (!task.actualTime || isFixedTask(task) || (countsAsMini(task) && !task.rewardUnits))) {   // v8.8.7：固定行程每次都問產出；v8.9.15：10 分鐘任務先記過用時的也要填產出
+                    if (checkbox.checked && !task.completed && !this.hasSubs(task) && (!task.actualTime || isFixedTask(task) || (countsAsMini(task) && !task.rewardUnits))) {   // v8.8.7：固定行程每次都問產出；v8.9.15：10 分鐘任務先記過用時的也要填產出
                         // 完成任務但未設置實際時間，詢問用戶（v8.5.3：按確認才真正完成，見 beginCompleteTask）
                         li.classList.add('completed');   // 只改畫面，讓卡片立即變半透明；資料不動
                         this.beginCompleteTask(task.id, checkbox);
@@ -8407,7 +8583,7 @@ function reply(obj) {
                         }
                         this.updateUI();
                         // 獎勵（v8.1.0）：沒經過用時視窗，產出改在獎勵視窗裡填
-                        this.grantBlockReward(task.id, { needOutput: !isFixedTask(task) });
+                        this.grantBlockReward(task.id, { needOutput: !isFixedTask(task) && !this.hasSubs(task) });
                     } else {
                         // 取消完成
                         this.updateTask(task.id, { completed: false });
@@ -8807,6 +8983,7 @@ function reply(obj) {
 
             // 頂部列（v8.0.2）：同步時鐘／日曆 tab 狀態，並把「現在執行中」的任務卡放進 #runningSlot
             renderViewBar() {
+                this._runSubInstead();
                 this.renderRewardBar();
                 document.querySelectorAll('.view-tab').forEach(b => {
                     const on = b.dataset.view === (this.currentFilter === 'all' ? 'clock' : this.currentFilter);
@@ -8870,6 +9047,8 @@ function reply(obj) {
                     const fields = gcalEventToFields(ev);
                     if (!fields.date) continue;
                     const meta = { calendarId, eventId: ev.id, updated: ev.updated || '', link: ev.htmlLink || '', color: gcalColor(ev, calColor), end: gcalEventEnd(ev) };
+                    const endDate = gcalEventEndDate(ev);
+                    if (endDate) meta.endDate = endDate;
                     const task = this.tasks.find(t => t.id === id);
                     if (!task) {
                         // v8.0.4 起日曆活動不能在 TDM 刪除：舊版留下的刪除標記一律作廢，活動照常匯入
@@ -8885,7 +9064,7 @@ function reply(obj) {
                 // 日曆上已刪除（或移出同步範圍）的活動：刪除期間內尚未完成的對應任務
                 const before = this.tasks.length;
                 this.tasks = this.tasks.filter(t => !(t.gcal && t.gcal.calendarId === calendarId && !seen.has(t.id)
-                    && !t.completed && t.date >= from && t.date <= to));
+                    && !t.completed && lastDayOf(t) >= from && t.date <= to));
                 res.removed = before - this.tasks.length;
                 return res;
             }
@@ -9792,7 +9971,7 @@ function reply(obj) {
                 setTimeout(tick, 3000);
             }
 
-            // ===== 上課心得寫入 Notion =====
+            // ===== 上課心得寫入 Notion（v8.15.0）=====
             // 完成課表 → 心得先進本機待送清單 → Apps Script 填進課程頁那天的「上課心得」空白格。
             // 收到 written／same 才移除，所以重送不會重複寫；不用 no-cors 備援（無法確認結果）。
             notionConfig() {
@@ -9998,9 +10177,14 @@ function reply(obj) {
 
             // 某天的實際任務（不含子任務、暫存、不限期）；v8.10.1：完成的（含已壓縮）照樣列出、只變暗，「隱藏已完成」只影響任務卡片
             _tasksOnDate(dateStr) {
-                return this.tasks.filter(t => !isSubtask(t) && t.date === dateStr);
+                return this.tasks.filter(t => !isSubtask(t) && isOnDay(t, dateStr));
             }
 
+            // 連續好幾天的整天活動 →「 12/28–12/30」；其他 → ''
+            _dayRange(task) {
+                const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`, end = lastDayOf(task);
+                return end > task.date ? ` ${md(task.date)}–${md(end)}` : '';
+            }
             _taskColor(task) {
                 const c = CATEGORY_META[task.category] && CATEGORY_META[task.category].color;
                 return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#94a3b8';
@@ -10023,7 +10207,7 @@ function reply(obj) {
             // 某天要畫的時段（日視圖扇形、週視圖方塊共用，v8.10.0）：
             // busy＝不可排時段（睡眠、日曆活動、課表、用餐盥洗；v8.8.4），timed＝能改時間的任務（含預估）；都依開始時刻排序
             _dayBlocks(dayStr, est) {
-                const all = this.tasks.filter(t => !isSubtask(t) && t.date === dayStr);
+                const all = this.tasks.filter(t => !isSubtask(t) && isOnDay(t, dayStr));
                 const busy = busyBlocksOn(all, dayStr, undefined, true);
                 // v8.11.0：完成的任務改畫在實際完成的那天、那段時間（actualSpanOn），不管原本排在哪天、有沒有時刻
                 const actual = this.tasks.filter(t => t.completed && !isSubtask(t)).map(t => ({ t, span: actualSpanOn(t, dayStr) })).filter(x => x.span)
@@ -10209,10 +10393,11 @@ function reply(obj) {
                 this._weekHours = { lo, hi };
                 const pos = (a, b) => `top:calc(var(--wh) * ${((a - LO) / 60).toFixed(4)});height:calc(var(--wh) * ${((b - a) / 60).toFixed(4)})`;
                 const lifeColor = this._taskColor({ category: 'life' });
+                const bars = layoutDayBars(this.tasks.filter(t => !isSubtask(t) && isAllDayEvent(t)), days);
                 let heads = '', cols = '';
                 days.forEach((d, di) => {
                     const nowMin = d === today ? now.getHours() * 60 + now.getMinutes() : (d > today ? -1 : 24 * 60);
-                    const { all, busy, timed } = dayData[di];
+                    const { busy, timed } = dayData[di];
                     const items = busy.filter(b => b.kind !== 'sleep').map(b => {
                         const label = busyBlockLabel(b);
                         if (b.kind === 'meal') return { start: b.start, end: b.end, cls: `meal${b.end <= nowMin ? ' done' : ''}`, color: lifeColor, attr: `data-meal="${b.meal}"`, name: MEAL_META[b.meal].name, tip: `${label}：不可排任務（點一下調整）` };
@@ -10226,7 +10411,7 @@ function reply(obj) {
                     const inside = items.filter(x => !outside.includes(x)).map(x => ({ ...x, start: Math.max(LO, x.start), end: Math.min(HI, x.end) }));
                     const nightChips = outside.map(x => `<button type="button" class="week-allday ${x.cls}" style="--c:${x.color}" ${x.attr.replace(' data-drag="1"', '')} title="${escapeHtml(x.tip)}">🌙 ${minutesToTime(x.start)} ${escapeHtml(x.name)}</button>`).join('');
                     const blocks = splitColumns(inside).map(x => `<button type="button" class="week-blk ${x.cls}" ${x.attr} style="--c:${x.color};${pos(x.start, x.end)};left:${(x.lane / x.lanes * 100).toFixed(2)}%;width:${(100 / x.lanes).toFixed(2)}%" title="${escapeHtml(x.tip)}" aria-label="${escapeHtml(x.tip)}">${x.end - x.start >= 20 ? `<span>${escapeHtml(x.name)}</span>` : ''}</button>`).join('');
-                    heads += `<div class="week-hd${d === today ? ' today' : ''}">${WEEKDAY_LABELS[dayOfWeek(d)]}<strong>${md(d)}</strong>${all.filter(isAllDayEvent).map(t => `<button type="button" class="week-allday${t.completed ? ' done' : ''}" style="--c:${this._clockColor(t)}" data-id="${escapeHtml(t.id)}" title="${escapeHtml(`整天：${t.title}`)}">${escapeHtml(t.title)}</button>`).join('')}${nightChips}</div>`;
+                    heads += `<div class="week-hd${d === today ? ' today' : ''}">${WEEKDAY_LABELS[dayOfWeek(d)]}<strong>${md(d)}</strong>${nightChips}</div>`;
                     cols += `<div class="week-col${d === today ? ' today' : ''}" data-date="${d}">${nowMin > LO ? `<div class="week-past" style="${pos(LO, Math.min(nowMin, HI))}"></div>` : ''}${busy.filter(b => b.kind === 'sleep' && b.end > LO && b.start < HI).map(b => `<div class="week-sleep" style="${pos(Math.max(LO, b.start), Math.min(HI, b.end))}" title="${escapeHtml(busyBlockLabel(b))}"></div>`).join('')}${blocks}${d === today && nowMin >= LO && nowMin <= HI ? `<div class="week-now" style="top:calc(var(--wh) * ${((nowMin - LO) / 60).toFixed(4)})"></div>` : ''}</div>`;
                 });
                 box.innerHTML = `
@@ -10238,7 +10423,7 @@ function reply(obj) {
                             <button type="button" class="btn btn-secondary btn-small" data-week="0">本週</button>
                             <button type="button" class="btn btn-secondary btn-small" id="weekCopyBtn" title="複製這一週的檢討（Markdown；週日～週六）">📋 複製產出</button>
                         </div>
-                        <div class="week-row week-heads"><div></div>${heads}</div>
+                        <div class="week-row week-heads"><div></div>${heads}${bars.map(b => `<button type="button" class="week-allday${b.t.completed ? ' done' : ''}${b.prev ? ' from-prev' : ''}${b.next ? ' to-next' : ''}" style="--c:${this._clockColor(b.t)};grid-row:${b.lane + 2};grid-column:${b.from + 2}/${b.to + 3}" data-id="${escapeHtml(b.t.id)}" title="${escapeHtml(`整天${this._dayRange(b.t)}：${b.t.title}`)}">${escapeHtml(b.t.title)}</button>`).join('')}</div>
                         <div class="week-row"><div class="week-hours">${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter(h => h % 2 === 0 || h === lo || h === hi).map(h => `<span style="top:calc(var(--wh) * ${h - lo})">${h}</span>`).join('')}</div>${cols}</div>
                     </div>`;
                 $('weekCopyBtn').addEventListener('click', () => this.copyWeekReview(start));
@@ -10454,17 +10639,23 @@ function reply(obj) {
                 const projFrom = gridStart < todayStr ? todayStr : gridStart;
                 const proj = this.projectRecurrences(projFrom, gridEnd > this.calendarSelected ? gridEnd : this.calendarSelected);
 
-                let grid = '';
+                let grid = '', bars = [], lanes = 0;
+                const multiDay = this.tasks.filter(t => !isSubtask(t) && lastDayOf(t) > t.date);
                 for (let i = 0; i < cells; i++) {
                     const d = addDaysToDate(gridStart, i);
+                    if (i % 7 === 0) {
+                        bars = layoutDayBars(multiDay, Array.from({ length: 7 }, (_, k) => addDaysToDate(d, k)));
+                        lanes = Math.max(0, ...bars.map(b => b.lane + 1));
+                    }
                     const real = this._tasksOnDate(d);
                     const est = proj.get(d) || [];
                     const inMonth = d.slice(0, 7) === this.calendarMonth;
-                    const items = [...real.map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true }))]
+                    const items = [...real.filter(t => !multiDay.includes(t)).map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true }))]
                         .sort((a, b) => (timeToMinutes(a.t.time) ?? -1) - (timeToMinutes(b.t.time) ?? -1));
                     const mins = real.filter(t => !t.completed).reduce((s, t) => s + getTaskPlannedMinutes(t), 0) + est.reduce((s, p) => s + getTaskPlannedMinutes(p.task), 0);
                     grid += `<button type="button" class="cal-cell${inMonth ? '' : ' other'}${d === todayStr ? ' today' : ''}${d === this.calendarSelected ? ' selected' : ''}" data-date="${d}">
                         <span class="cal-day">${Number(d.slice(8))}</span>
+                        ${lanes ? `<span class="cal-bars" style="--lanes:${lanes}">${bars.filter(b => b.from === i % 7).map(b => `<span class="cal-bar${b.t.completed ? ' done' : ''}${b.prev ? ' from-prev' : ''}${b.next ? ' to-next' : ''}" style="--c:${this._clockColor(b.t)};--lane:${b.lane};--n:${b.to - b.from + 1}">${escapeHtml(b.t.title)}</span>`).join('')}</span>` : ''}
                         <span class="cal-dots">${items.map(x => `<i class="${x.est ? 'est' : ''}${x.t.completed && !x.est ? ' done' : ''}" style="--c:${this._clockColor(x.t)}"></i>`).join('')}</span>
                         <span class="cal-titles">${monthCellTitles(items).map(x => `<span class="${x.est ? 'est' : x.t.completed ? 'done' : ''}">${escapeHtml(x.t.title)}</span>`).join('')}</span>
                         ${mins ? `<span class="cal-mins">${formatDuration(mins)}</span>` : ''}
@@ -10483,7 +10674,7 @@ function reply(obj) {
                 const selLabel = `${sm}月${sd}日（週${WEEKDAY_LABELS[new Date(sy, sm - 1, sd).getDay()]}）`;
                 const row = (t, est, n) => `<li class="cv-row${t.completed && !est ? ' done' : ''}${est ? ' est' : ''}" data-id="${escapeHtml(t.id)}" data-time="${escapeHtml(t.time || '')}" data-dur="${getTaskPlannedMinutes(t)}">
                         ${this._viewHandle(t, est)}<span class="cv-dot" style="background:${this._clockColor(t)}"></span>
-                        <span class="cv-time">${t.time || '—'}</span>
+                        <span class="cv-time">${t.time || this._dayRange(t).trim() || '—'}</span>
                         <span class="cv-title">${t.completed && !est ? '✓ ' : ''}${escapeHtml(t.title)}${est ? ` <span class="cal-est-tag">🔮 預估·第${n}次</span>` : ''}${t.gcal ? ' <span class="cal-est-tag">📅 Google</span>' : ''}</span>
                         <span class="cv-dur">${getTaskPlannedMinutes(t) ? formatDuration(getTaskPlannedMinutes(t)) : ''}</span></li>`;
 
@@ -11811,10 +12002,16 @@ function reply(obj) {
                 if (n && m) return `📅 全部重新安排（今天 ${n}、明天 ${m}）`;
                 return `${m ? '🌅' : '📅'} ${all ? '全部' : ''}${m ? '安排到明天' : '重新安排到今天'}`;
             }
-            rescheduleOverdue(list) {
+            // ask（v8.14.0）：「全部」按鈕先列出要移到哪裡，按確定才重排
+            rescheduleOverdue(list, { ask = false } = {}) {
                 const plans = this._overduePlan(list);
                 if (!plans.length) return;
                 const today = localDateStr();
+                if (ask) {
+                    const lines = plans.slice(0, 12).map(p => `・${p.task.title} → ${p.date === today ? '今天' : '明天'}${p.time ? ` ${p.time}` : ''}`);
+                    if (plans.length > 12) lines.push(`…還有 ${plans.length - 12} 項`);
+                    if (!confirm(`要重新安排 ${plans.length} 項逾期任務嗎？\n\n${lines.join('\n')}`)) return;
+                }
                 const groups = new Set();
                 plans.forEach(({ task, date, time }) => {
                     this.recordOverdueLoss(task, date);

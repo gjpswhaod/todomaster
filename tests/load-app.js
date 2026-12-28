@@ -50,7 +50,7 @@ const EXPORTS = [
     'encodeSetupPayload', 'decodeSetupPayload',
     'REWARD_GROUP_ID', 'MINI_PER_REWARD', 'REWARD_BANK_MAX', 'isRewardTask', 'countsAsBlock', 'rewardUnitsDone', 'rewardWeight',
     'pickWeighted', 'normalizeRewardState', 'rewardBankTotal', 'appendNote',
-    'computeRewardState', 'timeControlOf', 'planStatusOf', 'timeBalanceOf', 'weekRangeFor', 'buildWeeklyStats', 'applyCatalogToTasks', 'countsAsMini', 'needsOutput', 'isAllDayEvent',
+    'computeRewardState', 'timeControlOf', 'planStatusOf', 'timeBalanceOf', 'weekRangeFor', 'buildWeeklyStats', 'applyCatalogToTasks', 'countsAsMini', 'needsOutput', 'isAllDayEvent', 'lastDayOf', 'isOnDay', 'layoutDayBars', 'gcalEventEndDate',
     'isSleepMinute', 'sleepDayOf', 'weekStartOf', 'scheduleError', 'busyBlocksOn', 'normalizeSleepDev', 'pruneSleepDev', 'sleepUnlocksInWeek',
     'activeSleepUnlock', 'processKey', 'pruneHistory', 'expiredHistory', 'weekReviewMarkdown', 'buildSleepSummary', 'sleepSummaryMarkdown', 'SLEEP_UNLOCK_PER_WEEK', 'SLEEP_UNLOCK_MS',
     'NOTION_CFG_KEY', 'NOTION_QUEUE_KEY', 'NOTION_MAX_TRIES', 'notionRetryDelay',
