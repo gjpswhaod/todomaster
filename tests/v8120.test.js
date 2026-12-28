@@ -19,46 +19,33 @@ const type = (app, task, text) => { const el = {}; app._bindProcess(el, task); e
 const summary = app => lib.buildSleepSummary(app.catalog.sleep, today(), app.catalog.process);
 const keep = (catalog, v) => { catalog.prefs = { cur: { ...lib.THRESHOLD_DEFAULTS, ...v, at: 1 } }; return catalog; };
 
-test('過程一個任務一段；和產出合併，同任務第二個 block 標同上；沒產出的也列出', () => {
-    const app = mk('A', [T('讀病理', { blocks: 2 }), T('寫報告')]);
+test('過程和產出合併；沒產出的也列出；分開檢視', () => {
+    const app = mk('A', [T('讀病理'), T('寫報告')]);
     type(app, app.tasks[0], '卡在分類|表\n換個角度');
     type(app, app.tasks[1], '先列大綱');
-    app._saveOutputToTask(app.tasks[0], '第一段', '【Block 1/2】', '讀病理（Block 1/2）');
-    app._saveOutputToTask(app.tasks[0], '第二段', '【Block 2/2】', '讀病理（Block 2/2）');
+    app._saveOutputToTask(app.tasks[0], '第一段');
     const md = mode => lib.sleepSummaryMarkdown(summary(app), mode);
-    assert.match(md(), /\| 讀病理（Block 1\/2） \| • 卡在分類\\\|表<br>• 換個角度 \| 第一段 \|/);
-    assert.match(md(), /\| 讀病理（Block 2\/2） \| （同上） \| 第二段 \|/);
-    assert.match(md(), /\| 寫報告 \| 先列大綱 \|  \|/);
+    assert.match(md(), /\| 讀病理 \| \d\d:\d\d<br>• 卡在分類\\\|表<br>• 換個角度 \| 第一段 \|/);
+    assert.match(md(), /\| 寫報告 \| \d\d:\d\d 先列大綱 \|  \|/);
     assert.equal(md('process').split('\n').length, 4);   // 表頭 2 行＋兩個任務
     assert.doesNotMatch(md('process'), /第一段/);
     assert.doesNotMatch(md('output'), /大綱|角度/);
-    assert.equal(type(app, app.tasks[1], '改寫').value, '改寫');
-    assert.match(md('process'), /改寫/);
 });
 
-test('子任務完成時沿用主任務寫的過程；子任務自己寫過就用自己的', () => {
-    const app = mk('A', [T('p'), T('s1', { parentId: 'p' }), T('s2', { parentId: 'p' })]);
-    type(app, app.tasks[0], '主任務的想法');
-    assert.equal(app._procTask(app.tasks[1]).id, 'p');
-    app._saveOutputToTask(app.tasks[1], '產出一');
-    assert.equal(summary(app).rows[0].proc, '主任務的想法');
-    app.runningTaskId = 's2';
-    type(app, app.tasks[2], '子任務的想法');
-    app.runningTaskId = null;
-    assert.equal(app._procTask(app.tasks[2]).id, 's2');
-});
-
-test('兩台裝置：不同任務都留著，同一段以較晚的為準，清空也會同步', () => {
-    const a = mk('A', [T('x'), T('y')]), b = mk('B', [T('x'), T('y')]);
-    type(a, a.tasks[0], 'A 寫 x');
-    b.catalog = lib.mergeCatalog(b.catalog, a.catalog, Date.now());
-    type(b, b.tasks[0], 'B 改 x');
-    type(b, b.tasks[1], 'B 寫 y');
-    a.catalog = lib.mergeCatalog(a.catalog, b.catalog, Date.now());
-    assert.deepEqual(plain(summary(a).rows.map(r => r.proc).sort()), ['B 寫 y', 'B 改 x'].sort());
-    type(a, a.tasks[0], '');
-    b.catalog = lib.mergeCatalog(b.catalog, a.catalog, Date.now());
-    assert.deepEqual(plain(summary(b).rows.map(r => r.proc)), ['B 寫 y']);
+test('兩台裝置：各寫各的都留著，改同一筆以較晚的為準，刪除也會同步', () => {
+    const a = mk('A', [T('x')]), b = mk('B', [T('x')]);
+    const sync = (to, from) => { to.catalog = lib.mergeCatalog(to.catalog, from.catalog, Date.now()); };
+    const texts = app => plain(summary(app).rows.flatMap(r => r.procs.map(p => p.text)).sort());
+    type(a, a.tasks[0], 'A1');
+    sync(b, a);
+    const key = Object.keys(b.catalog.process)[0];
+    b._saveProcess(key, 'A1 改');
+    b.catalog.process[`${lib.processKey(today(), 'x')}_1`] = { day: today(), taskId: 'x', title: 'x', text: 'B1', ct: 1, at: 1 };
+    sync(a, b);
+    assert.deepEqual(texts(a), ['A1 改', 'B1']);
+    a._saveProcess(key, '');
+    sync(b, a);
+    assert.deepEqual(texts(b), ['B1']);
 });
 
 test('保留天數與週數：過期的清掉，合併不會帶回來；0＝只留今天和上週', () => {
@@ -108,7 +95,7 @@ test('日、週複製：只複製保留範圍內的；週一起的那週對到�
     assert.equal(app.notifications.length, 3);
     type(app, app.tasks[0], '想法');
     app.copyDayLog(today());
-    assert.match(copied[0], /\| x \| 想法 \|  \|/);
+    assert.match(copied[0], /\| x \| \d\d:\d\d 想法 \|  \|/);
     const last = lib.weekRangeFor(lib.localDateStr());
     Object.assign(app.tasks[0], { completed: true, completedDate: last.start, completedAt: last.start + 'T10:00:00', actualTime: 40 });
     app.copyWeekReview(lib.addDaysToDate(last.start, 1));
