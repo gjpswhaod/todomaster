@@ -13,7 +13,7 @@ const done = (h, m = 0, day = 5, actualTime = 30) => ({ completed: true, complet
 const use = (v, stamp = 1) => ({ prefs: { cur: { ...lib.THRESHOLD_DEFAULTS, ...v, at: stamp } } });
 
 test('門檻檢查：清除要比壓縮多、至少 14 天；壞資料用預設', () => {
-    assert.deepEqual(plain(lib.THRESHOLD_DEFAULTS), { compressDays: 7, purgeDays: 28, overdue: 6, ahead: 6, keepDays: 3, keepWeeks: 3 });
+    assert.deepEqual(plain(lib.THRESHOLD_DEFAULTS), { compressDays: 7, purgeDays: 28, overdue: 6, ahead: 6, keepDays: 3, keepWeeks: 3, recurTimes: 3 });
     const err = v => lib.thresholdError({ ...lib.THRESHOLD_DEFAULTS, ...v });
     assert.equal(err({}), '');
     assert.equal(err({ overdue: 'day', ahead: 24 }), '');
@@ -56,7 +56,7 @@ test('存門檻：寫進 catalog、壓縮與清除照新天數、設定同步帶
         assert.deepEqual(plain(app.tasks.map(t => [t.id, !!t.compressed])), [['d3', false], ['d5', true]]);
         lib.localStorage.setItem('todoCatalog', JSON.stringify(app.catalog));
         const s = plain(lib.collectDeviceSettings(lib.localStorage)).prefs;
-        assert.deepEqual({ ...s, at: 0 }, { compressDays: 4, purgeDays: 15, overdue: 'day', ahead: 12, keepDays: 3, keepWeeks: 3, at: 0 });
+        assert.deepEqual({ ...s, at: 0 }, { compressDays: 4, purgeDays: 15, overdue: 'day', ahead: 12, keepDays: 3, keepWeeks: 3, recurTimes: 3, at: 0 });
         assert.deepEqual(plain(lib.mergeDeviceSettings({ prefs: s }, null, {}).merged.prefs), s);
     } finally { lib.localStorage.clear(); lib.applyThresholdCatalog(null); }
 });
