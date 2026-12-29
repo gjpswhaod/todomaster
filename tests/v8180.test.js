@@ -33,13 +33,22 @@ function syncedApp(tasks) {
     return app;
 }
 
-test('ISO 週次：跨年與 53 週', () => {
-    assert.equal(lib.isoWeekKey('2026-12-27'), '2026-W52');
-    assert.equal(lib.isoWeekKey('2026-12-28'), '2026-W53');
-    assert.equal(lib.isoWeekKey('2027-01-03'), '2026-W53');
-    assert.equal(lib.isoWeekKey('2027-01-04'), '2027-W01');
-    assert.equal(lib.isoWeekKey('2024-12-30'), '2025-W01');
-    assert.equal(lib.isoWeekStart('2026-12-27'), '2026-12-21');
+test('一週＝週日～週六（和 Toggl 相同）：週次、跨年、日期範圍', () => {
+    assert.equal(lib.shareWeekStart('2026-12-26'), '2026-12-20');
+    assert.equal(lib.shareWeekStart('2026-12-27'), '2026-12-27');
+    assert.equal(lib.shareWeekKey('2026-12-20'), '2026-W52');
+    assert.equal(lib.shareWeekKey('2026-12-26'), '2026-W52');
+    assert.equal(lib.shareWeekKey('2026-12-27'), '2026-W53');
+    assert.equal(lib.shareWeekKey('2027-01-02'), '2026-W53');
+    assert.equal(lib.shareWeekKey('2027-01-03'), '2027-W01');
+    assert.deepEqual(plain(lib.shareWeekRange('2026-W52')), { start: '2026-12-20', end: '2026-12-26' });
+    assert.deepEqual(plain(lib.shareWeekRange('2026-W01')), { start: '2025-12-28', end: '2026-01-03' });
+    for (let d = '2024-12-20'; d < '2028-02-01'; d = lib.addDaysToDate(d, 1)) assert.equal(lib.shareWeekRange(lib.shareWeekKey(d)).start, lib.shareWeekStart(d));
+});
+
+test('v8.18.0 週一起算的 w_ 紀錄不再使用', () => {
+    const c = lib.normalizeCatalog({ share: { 'w_2026-W50': { fz: 1, at: 1 }, 's_2026-W50': { fz: 1, at: 1 }, 't_2026-W50': { at: 1 } } });
+    assert.deepEqual(Object.keys(c.share).sort(), ['s_2026-W50', 't_2026-W50']);
 });
 
 test('先封存完整原文再壓縮；清除後只留每週占比；沒有刪除標記', async () => {
@@ -62,13 +71,13 @@ test('先封存完整原文再壓縮；清除後只留每週占比；沒有刪�
     assert.deepEqual(arch.map(t => t.id).sort(), ['mid', 'old', 'sub']);
     assert.ok(arch.every(t => t.description === '原文 ' + t.id && !t.compressed));
     assert.deepEqual(plain(app.deletedTasks), {});
-    const rec = app.catalog.share['w_' + lib.isoWeekKey(ago(40))];
+    const rec = app.catalog.share['s_' + lib.shareWeekKey(ago(40))];
     assert.equal(rec.fz, 1);
     assert.equal(rec.min.career, 20);         // 子任務不重複計
     const n = repo.puts.length;
     await app.archiveCompleted(repo);         // 再跑一次不重寫檔案、占比不變
     assert.equal(repo.puts.length, n);
-    assert.equal(app.catalog.share['w_' + lib.isoWeekKey(ago(40))], rec);
+    assert.equal(app.catalog.share['s_' + lib.shareWeekKey(ago(40))], rec);
 });
 
 test('封存寫入失敗：任務不壓縮、不清除', async () => {
@@ -123,7 +132,7 @@ test('等待網路時改過的任務不標記已封存', async () => {
 });
 
 test('合併：還沒封存或占比未定案的任務不清除', () => {
-    const day = ago(40), wk = 'w_' + lib.isoWeekKey(day);
+    const day = ago(40), wk = 's_' + lib.shareWeekKey(day);
     const st = (tasks, share = {}) => ({ tasks, tags: [], overdueLossLog: [], deletedTasks: {}, catalog: { ...lib.normalizeCatalog(null), share } });
     const opts = { now: Date.now(), purgeCutoff: ago(28), archive: true };
     const run = (extra, share) => lib.mergeStates(st([done('a', 40, extra)], share), st([]), opts).tasks.length;
@@ -136,7 +145,7 @@ test('還沒和雲端同步過，不替占比定案；定案後任務少了也�
     const app = syncedApp([done('a', 40)]);
     assert.equal(app._recordShares(), false);
     await app.archiveCompleted(fakeRepo());
-    const key = 'w_' + lib.isoWeekKey(ago(40));
+    const key = 's_' + lib.shareWeekKey(ago(40));
     app.catalog.prefs = { cur: { ...lib.THRESHOLD_DEFAULTS, purgeDays: 90, at: 5 } };   // 清除天數改長
     lib.applyThresholdCatalog(app.catalog);
     app.tasks = [done('z', 40, { actualTime: 999 })];
@@ -156,5 +165,5 @@ test('沒有雲端同步：照舊壓縮與清除，占比照留', () => {
     const app = makeApp(lib, [done('old', 40), done('mid', 10)]);
     app._autoCompressQuiet();
     assert.deepEqual(plain(app.tasks.map(t => t.id)), ['mid']);
-    assert.equal(app.catalog.share['w_' + lib.isoWeekKey(ago(40))].fz, 1);
+    assert.equal(app.catalog.share['s_' + lib.shareWeekKey(ago(40))].fz, 1);
 });

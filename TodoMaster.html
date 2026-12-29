@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.18.0 -任務管理工具</title>
+    <title>TodoMaster v8.18.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1651,7 +1651,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.18.0';
+        const APP_VERSION = 'v8.18.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -4024,20 +4024,26 @@ function reply(obj) {
         // ===== 每月封存與每週占比（v8.18.0）=====
         // 完成超過「壓縮天數」的任務，先把完整原文寫進資料 repo 的 archive/YYYY-MM.json（完成月份），寫入成功才標記 task.arch（＝封存時的完成日，重新完成過就會再封存一次）並壓縮；
         // 完成超過「清除天數」才從 state.json 移除，之後 App 只留 catalog.share 的每週占比。查詢時才下載封存檔。
-        // catalog.share：'w_2026-W52'＝TDM 任務 { week, min: { 分類: 分鐘 }, n, partial?, fz?, at }，fz＝已定案（之後任務會被清除，不再重算）；
-        //                't_2026-W52'＝Toggl 歷史 { week, pct: { 類別: 百分比 }, note, at }。週次為 ISO 週（週一～週日），占比分母固定是 24 小時 × 7 天
+        // catalog.share：'s_2026-W52'＝TDM 任務 { week, min: { 分類: 分鐘 }, n, partial?, fz?, at }，fz＝已定案（之後任務會被清除，不再重算）；
+        //                't_2026-W52'＝Toggl 歷史 { week, pct: { 類別: 百分比 }, note, at }。一週是週日～週六（和 Toggl 相同，v8.18.1；v8.18.0 的 'w_' 是週一起算，已停用），
+        // 編號取那週週一的 ISO 週次（2026-W52＝12/20～12/26）。占比分母固定是 24 小時 × 7 天
         const WEEK_MINUTES = 7 * 24 * 60;
         const TOGGL_KINDS = ['睡覺', '生活', '身體', '學業', '輸入', '放鬆', '輸出', '復盤', '娛樂'];
         const ARCHIVE_DIR = 'archive';
         const ARCHIVE_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
         const ARCHIVE_RETRY_MS = 10 * 60000;
-        function isoWeekStart(day) {
+        function shareWeekStart(day) {
             const [y, m, d] = day.split('-').map(Number);
-            return addDaysToDate(day, -((new Date(y, m - 1, d).getDay() + 6) % 7));
+            return addDaysToDate(day, -new Date(y, m - 1, d).getDay());
         }
-        function isoWeekKey(day) {
-            const thu = addDaysToDate(isoWeekStart(day), 3), y = thu.slice(0, 4);
+        function shareWeekKey(day) {
+            const thu = addDaysToDate(shareWeekStart(day), 4), y = thu.slice(0, 4);
             return `${y}-W${String(Math.floor(dayDiff(`${y}-01-01`, thu) / 7) + 1).padStart(2, '0')}`;
+        }
+        // '2026-W52' → { start: '2026-12-20', end: '2026-12-26' }
+        function shareWeekRange(week) {
+            const start = addDaysToDate(shareWeekStart(addDaysToDate(`${week.slice(0, 4)}-01-04`, -1)), (Number(week.slice(6)) - 1) * 7);
+            return { start, end: addDaysToDate(start, 6) };
         }
         // 封存、清除共用的完成日（和 isPurgeableTask 同一順序）
         function archiveDayOf(t) { return completedDayOf(t) || t.date || ''; }
@@ -4048,7 +4054,7 @@ function reply(obj) {
         // 可以從同步資料移除：原文已進封存檔，而且那一週的占比已定案
         function isArchivedForPurge(t, catalog) {
             const day = archiveDayOf(t);
-            const rec = day && catalog && catalog.share && catalog.share['w_' + isoWeekKey(day)];
+            const rec = day && catalog && catalog.share && catalog.share['s_' + shareWeekKey(day)];
             return !!(day && t.arch === day && rec && rec.fz);
         }
         // 併進封存檔（以 id 聯集）：完整原文優先於壓縮版，其次取較晚修改的
@@ -4062,14 +4068,14 @@ function reply(obj) {
             }
             return [...map.values()].sort(compareById);
         }
-        // 各週各分類的實際分鐘數：Map(ISO 週 → { week, start, min, n })。子任務、獎勵、非連續任務不計（和統計視窗相同）
+        // 各週各分類的實際分鐘數：Map(週次 → { week, start, min, n })。子任務、獎勵、非連續任務不計（和統計視窗相同）
         function weeklyShares(tasks) {
             const out = new Map();
             for (const t of tasks || []) {
                 const day = t && t.completed ? archiveDayOf(t) : '';
                 if (!day || day === '9999-12-31') continue;
-                const week = isoWeekKey(day);
-                if (!out.has(week)) out.set(week, { week, start: isoWeekStart(day), min: {}, n: 0 });
+                const week = shareWeekKey(day);
+                if (!out.has(week)) out.set(week, { week, start: shareWeekStart(day), min: {}, n: 0 });
                 if (t.parentId || isRewardTask(t) || t.estimatedTime === 'non-continuous') continue;
                 const r = out.get(week), m = t.actualTime ?? t.plannedTime ?? getTaskPlannedMinutes(t);
                 r.min[t.category] = (r.min[t.category] || 0) + (Number.isFinite(m) ? m : 0);
@@ -4144,6 +4150,7 @@ function reply(obj) {
                 const src = c[k];
                 if (!src || typeof src !== 'object') continue;
                 for (const [key, v] of Object.entries(src)) {
+                    if (k === 'share' && key.startsWith('w_')) continue;   // v8.18.0 週一起算的舊紀錄
                     if (v && typeof v === 'object' && Number.isFinite(v.at)) out[k][key] = v;
                 }
             }
@@ -12830,7 +12837,7 @@ function reply(obj) {
                 const today = localDateStr(), cutoff = this._purgeCutoffStr();
                 let share = null;
                 for (const [week, r] of weeklyShares(this.tasks)) {
-                    const key = 'w_' + week, prev = this.catalog.share[key];
+                    const key = 's_' + week, prev = this.catalog.share[key];
                     if (addDaysToDate(r.start, 6) >= today || (prev && prev.fz)) continue;
                     const next = { week, min: r.min, n: r.n };
                     if (r.start < cutoff) {
@@ -14191,9 +14198,9 @@ function reply(obj) {
                     for (const [k, r] of recs) if (k.startsWith('t_') && r.pct) out.push({ week: r.week, pct: r.pct, note: r.note || '' });
                 } else {
                     const pct = min => Object.fromEntries(Object.entries(min || {}).map(([c, m]) => [c, m / WEEK_MINUTES * 100]));
-                    const seen = new Set(), now = isoWeekKey(localDateStr());
+                    const seen = new Set(), now = shareWeekKey(localDateStr());
                     for (const [k, r] of recs) {
-                        if (!k.startsWith('w_') || !r.fz) continue;
+                        if (!k.startsWith('s_') || !r.fz) continue;
                         seen.add(r.week);
                         if (r.n) out.push({ week: r.week, pct: pct(r.min), n: r.n, partial: !!r.partial });
                     }
@@ -14212,11 +14219,13 @@ function reply(obj) {
                 const sum = r => Object.values(r.pct).reduce((a, b) => a + b, 0);
                 const tab = (k, l) => `<button type="button" class="btn ${src === k ? 'btn-primary' : 'btn-secondary'} btn-small" data-share-src="${k}">${l}</button>`;
                 const notes = rows.filter(r => r.note);
+                const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+                const range = w => { const { start, end } = shareWeekRange(w); return `${md(start)}–${md(end)}`; };
                 el.innerHTML = `
-                    <div class="out-head"><div class="sd-head" style="margin:0;">每週占比（％，24 小時 × 7 天＝100）</div>
+                    <div class="out-head"><div class="sd-head" style="margin:0;">每週占比（％，週日～週六，24 小時 × 7 天＝100）</div>
                         <span class="so-btns" style="margin:0;">${tab('toggl', 'Toggl')} ${tab('tdm', 'TDM 任務')}</span></div>
                     ${rows.length ? `<div class="share-wrap"><table class="share-table"><thead><tr><th>週次</th>${cols.map(c => `<th>${escapeHtml(src === 'toggl' ? c : categoryText(c))}</th>`).join('')}${src === 'tdm' ? '<th>合計</th><th>任務</th>' : ''}</tr></thead>
-                        <tbody>${rows.map(r => `<tr><td>${escapeHtml(r.week)}${r.open ? ' <small>進行中</small>' : r.partial ? ' <small>不完整</small>' : ''}</td>${cols.map(c => `<td>${f(r.pct[c])}</td>`).join('')}${src === 'tdm' ? `<td>${f(sum(r))}</td><td>${r.n}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
+                        <tbody>${rows.map(r => `<tr><td>${escapeHtml(r.week)} <small>${range(r.week)}</small>${r.open ? ' <small>進行中</small>' : r.partial ? ' <small>不完整</small>' : ''}</td>${cols.map(c => `<td>${f(r.pct[c])}</td>`).join('')}${src === 'tdm' ? `<td>${f(sum(r))}</td><td>${r.n}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
                         : '<div class="sleep-hint">還沒有紀錄。</div>'}
                     ${all.length > 12 ? `<button type="button" class="btn btn-secondary btn-small" id="shareAllBtn">${this._shareAll ? '只看最近 12 週' : `顯示全部 ${all.length} 週`}</button>` : ''}
                     ${notes.length ? `<details class="share-notes" style="margin-top:8px;"><summary>每週備註</summary>${notes.map(r => `<div><b>${escapeHtml(r.week)}</b>　${escapeHtml(r.note)}</div>`).join('')}</details>` : ''}
