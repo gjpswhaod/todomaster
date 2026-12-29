@@ -64,6 +64,7 @@ const EXPORTS = [
     'DRIVE_APPDATA_SCOPE', 'SETTINGS_SYNC_KEY', 'AI_KEY_STORAGE', 'DIGEST_CFG_KEY', 'SYNC_CFG_KEY',
     'renderMarkdown', 'wikiLinks', 'obsidianUrl', 'textLines', 'textLinesHtml', 'lastNoteEntry', 'sleepOutputs',
     'shareWeekKey', 'shareWeekStart', 'shareWeekRange', 'needsArchive', 'isArchivedForPurge', 'mergeArchiveTasks', 'weeklyShares', 'readArchive', 'writeArchive',
+    'timeKindOf', 'timeSegments', 'timeEvents', 'paintTime', 'switchTime', 'pendingSlips', 'timeWeek', 'timeAdvice', 'smallThings', 'pruneTime', 'writeTimeArchive', 'dayMs',
     'localStorage',   // 沙箱裡的假 localStorage（測試用來設定執行中任務等本機狀態）
     'window'          // 沙箱本身（測試用來替換 window.open 等）
 ];

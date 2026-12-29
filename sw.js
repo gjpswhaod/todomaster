@@ -1,5 +1,5 @@
 // 維護規則：CACHE_NAME 必須與 TodoMaster.html 的 APP_VERSION 一致（例如 APP_VERSION = 'v6.4.1' → 'todomaster-v6.4.1'）。
-const CACHE_NAME = 'todomaster-v8.18.1';
+const CACHE_NAME = 'todomaster-v8.19.0';
 const CACHE_PREFIX = 'todomaster-';   // 快取儲存空間是「整個網域」共用，只能動自己前綴的快取，不可碰同網域其他專案
 const REPO = '/todomaster';
 const HTML_URL = `${REPO}/TodoMaster.html`;
@@ -40,6 +40,17 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;   // api.github.com（雲端同步）等跨來源請求交給瀏覽器，不經過 Service Worker
   if (url.pathname === HTML_URL) event.respondWith(htmlNetworkFirst(event));
   else if (ASSETS.includes(url.pathname)) event.respondWith(cacheFirst(req));
+});
+
+// 點計時提醒（v8.19.0）：回到已開著的 App，沒開就開一個
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window' });
+    const win = wins.find(c => new URL(c.url).pathname === HTML_URL);
+    if (win) return win.focus();
+    return self.clients.openWindow(HTML_URL);
+  })());
 });
 
 // HTML：網路優先。線上時永遠是最新版；離線、逾時或伺服器錯誤才用快取

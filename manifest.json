@@ -9,6 +9,11 @@
   "theme_color": "#1a1a2e",
   "orientation": "portrait-primary",
   "lang": "zh-TW",
+  "shortcuts": [
+    { "name": "開始下一個任務", "short_name": "開始下一個", "url": "/todomaster/TodoMaster.html?do=next", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "累了，休息一下", "short_name": "累了", "url": "/todomaster/TodoMaster.html?do=tired", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "停止計時", "short_name": "停止計時", "url": "/todomaster/TodoMaster.html?do=stop", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
   "icons": [
     {
       "src": "icons/icon-192.png",
