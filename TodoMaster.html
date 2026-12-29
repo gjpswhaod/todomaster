@@ -159,7 +159,8 @@
         .share-table small { color: var(--text-secondary); }
         .share-notes { font-size: 0.85rem; line-height: 1.6; }
         .hist-pick { display: flex; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
-        .hist-pick .form-select, .hist-pick .form-input { flex: 1; min-width: 130px; width: auto; }
+        .hist-pick .form-select, .hist-pick input { flex: 1; min-width: 130px; width: auto; }
+        .hist-pick input { padding: 10px 12px; font-size: 0.95rem; background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--bg-tertiary); border-radius: 6px; }
         .arch-item { border-bottom: 1px solid var(--bg-tertiary); padding: 7px 0; font-size: 0.9rem; }
         .arch-item summary { cursor: pointer; }
         .arch-item small { color: var(--text-secondary); }
@@ -14221,7 +14222,7 @@ function reply(obj) {
                     ${notes.length ? `<details class="share-notes" style="margin-top:8px;"><summary>每週備註</summary>${notes.map(r => `<div><b>${escapeHtml(r.week)}</b>　${escapeHtml(r.note)}</div>`).join('')}</details>` : ''}
                     <div class="so-box"><div class="sd-head">📦 封存的任務原文</div>
                         ${this._archiveOn() ? `<div class="hist-pick"><select class="form-select" id="archMonth" aria-label="封存月份"><option value="">選擇月份…</option></select>
-                            <input type="search" class="form-input" id="archSearch" placeholder="搜尋名稱、備註、產出" aria-label="搜尋封存任務"></div><div id="archList"><div class="sleep-hint">選了月份才會下載。</div></div>`
+                            <input type="search" id="archSearch" placeholder="搜尋名稱、備註、產出" aria-label="搜尋封存任務"></div><div id="archList"><div class="sleep-hint">選了月份才會下載。</div></div>`
                         : '<div class="sleep-hint">設定 GitHub 同步後才會封存。</div>'}</div>`;
                 el.querySelectorAll('[data-share-src]').forEach(b => b.addEventListener('click', () => { this._shareSrc = b.dataset.shareSrc; this._shareAll = false; this._renderStatsHistory(); }));
                 $('shareAllBtn')?.addEventListener('click', () => { this._shareAll = !this._shareAll; this._renderStatsHistory(); });
