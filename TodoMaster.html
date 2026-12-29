@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.17.0 -任務管理工具</title>
+    <title>TodoMaster v8.18.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -151,6 +151,19 @@
         .so-table .so-edit { float: right; }
         .so-table.both td:first-child { width: 24%; }
         .so-table.both td { width: 38%; overflow-wrap: anywhere; }
+        .share-wrap { overflow-x: auto; margin-bottom: 6px; }
+        .share-table { border-collapse: collapse; font-size: 0.82rem; width: 100%; font-variant-numeric: tabular-nums; }
+        .share-table th, .share-table td { padding: 6px 7px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--bg-tertiary); }
+        .share-table th { color: var(--text-secondary); font-weight: 500; }
+        .share-table th:first-child, .share-table td:first-child { text-align: left; position: sticky; left: 0; background: var(--bg-secondary); }
+        .share-table small { color: var(--text-secondary); }
+        .share-notes { font-size: 0.85rem; line-height: 1.6; }
+        .hist-pick { display: flex; gap: 8px; margin: 0 0 10px; flex-wrap: wrap; }
+        .hist-pick .form-select, .hist-pick .form-input { flex: 1; min-width: 130px; width: auto; }
+        .arch-item { border-bottom: 1px solid var(--bg-tertiary); padding: 7px 0; font-size: 0.9rem; }
+        .arch-item summary { cursor: pointer; }
+        .arch-item small { color: var(--text-secondary); }
+        .arch-item div { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85rem; margin: 6px 0 0 16px; }
         .hist-nav { display: flex; align-items: center; gap: 8px; margin: 0; }
         .hist-nav.center { justify-content: center; margin-bottom: 12px; font-weight: 600; }
         .hist-nav button { background: var(--bg-tertiary); border: none; color: var(--text-primary); border-radius: 6px; width: 30px; height: 28px; font-size: 1.05rem; cursor: pointer; }
@@ -527,6 +540,8 @@
             border-color: var(--text-secondary);
             background-color: var(--bg-primary);
         }
+
+        #statsModal .btn-secondary.active:hover { background-color: var(--accent-primary); }   /* 選中的分頁滑過時文字不要變看不見 */
 
         .btn-danger {
             background-color: var(--accent-secondary);
@@ -1635,7 +1650,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.17.0';
+        const APP_VERSION = 'v8.18.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -3615,7 +3630,8 @@ function reply(obj) {
                     <h4>📦 完成的任務</h4>
                     <div class="th-row"><label for="thCompress">壓縮：完成超過</label><span><input type="number" id="thCompress" min="1" max="364" step="1"> 天</span></div>
                     <div class="th-row"><label for="thPurge">清除：完成超過</label><span><input type="number" id="thPurge" min="14" max="365" step="1"> 天</span></div>
-                    <div class="set-note">壓縮後只留名稱、時間與統計。清除後從任務和統計中消失，無法復原；「本月」統計要完整請設 30 天以上。</div>
+                    <div class="set-note">有設定 GitHub 同步時，完整原文會先存進每月封存檔，成功才壓縮；清除後 App 只留每週占比，原文到「統計 → 歷史」查。「本月」統計要完整請設 30 天以上。</div>
+                    <div class="set-note" id="archiveStatus"></div>
                 </section>
                 <section class="set-sec">
                     <h4>⚠️ 逾期與超前</h4>
@@ -3891,22 +3907,26 @@ function reply(obj) {
         <div class="modal-content" style="max-width: 700px; max-height: 80vh;">
             <div class="modal-header">⏱️ 時間統計對比</div>
 
-            <div style="display: flex; gap: 12px; margin-bottom: 20px;">
-                <button class="btn btn-secondary" id="todayStatsBtn" style="flex: 1;">
+            <div style="display: flex; gap: 8px; margin-bottom: 20px;">
+                <button class="btn btn-secondary" id="todayStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;">
                     今天
                 </button>
-                <button class="btn btn-secondary" id="weekStatsBtn" style="flex: 1;" title="最近 7 天">
+                <button class="btn btn-secondary" id="weekStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;" title="最近 7 天">
                     本週
                 </button>
-                <button class="btn btn-secondary" id="lastWeekStatsBtn" style="flex: 1;" title="上週日～週六＋AI 週報">
+                <button class="btn btn-secondary" id="lastWeekStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;" title="上週日～週六＋AI 週報">
                     上週
                 </button>
-                <button class="btn btn-secondary" id="monthStatsBtn" style="flex: 1;">
+                <button class="btn btn-secondary" id="monthStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;">
                     本月
+                </button>
+                <button class="btn btn-secondary" id="historyStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;" title="每週占比與封存的任務">
+                    歷史
                 </button>
             </div>
 
             <div style="overflow-y: auto; max-height: 500px;">
+                <div id="statsHistory"></div>
                 <div id="statsWeekNav"></div>
                 <div id="statsDefs"></div>
                 <div id="statsTable"></div>
@@ -3917,7 +3937,7 @@ function reply(obj) {
                 <div id="statsWeekly"></div>
             </div>
 
-            <div style="margin-top: 20px; padding: 12px; background-color: var(--bg-tertiary); border-radius: 6px;">
+            <div id="statsTotals" style="margin-top: 20px; padding: 12px; background-color: var(--bg-tertiary); border-radius: 6px;">
                 <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; text-align: center;">
                     <div>
                         <div class="stat-value" id="totalPlanned">0</div>
@@ -3980,7 +4000,7 @@ function reply(obj) {
         // 資料主體仍是 localStorage；GitHub 私有 repo 內的 state.json 只是各裝置合併後的共同狀態。
 
         // SYNC-CORE-BEGIN
-        const SYNC_SCHEMA = 4;                 // state.json 資料版本（1 = v6.2 以前的備份檔：缺 updatedAt / deletedTasks；3 = v6.6.0 起含 catalog）
+        const SYNC_SCHEMA = 5;                 // state.json 資料版本（5 = v8.18.0 起含封存標記 arch 與 catalog.share，舊版 App 會漏掉它們，所以要求先更新；1 = v6.2 以前的備份檔：缺 updatedAt / deletedTasks；3 = v6.6.0 起含 catalog）
         const SYNC_TOMBSTONE_DAYS = 30;        // 刪除標記保留天數
         const SYNC_TOMBSTONE_MS = SYNC_TOMBSTONE_DAYS * 86400000;
         const SYNC_DATA_PATH = 'state.json';
@@ -3998,6 +4018,63 @@ function reply(obj) {
         function genId() {
             if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
             return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        }
+
+        // ===== 每月封存與每週占比（v8.18.0）=====
+        // 完成超過「壓縮天數」的任務，先把完整原文寫進資料 repo 的 archive/YYYY-MM.json（完成月份），寫入成功才標記 task.arch（＝封存時的完成日，重新完成過就會再封存一次）並壓縮；
+        // 完成超過「清除天數」才從 state.json 移除，之後 App 只留 catalog.share 的每週占比。查詢時才下載封存檔。
+        // catalog.share：'w_2026-W52'＝TDM 任務 { week, min: { 分類: 分鐘 }, n, partial?, fz?, at }，fz＝已定案（之後任務會被清除，不再重算）；
+        //                't_2026-W52'＝Toggl 歷史 { week, pct: { 類別: 百分比 }, note, at }。週次為 ISO 週（週一～週日），占比分母固定是 24 小時 × 7 天
+        const WEEK_MINUTES = 7 * 24 * 60;
+        const TOGGL_KINDS = ['睡覺', '生活', '身體', '學業', '輸入', '放鬆', '輸出', '復盤', '娛樂'];
+        const ARCHIVE_DIR = 'archive';
+        const ARCHIVE_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+        const ARCHIVE_RETRY_MS = 10 * 60000;
+        function isoWeekStart(day) {
+            const [y, m, d] = day.split('-').map(Number);
+            return addDaysToDate(day, -((new Date(y, m - 1, d).getDay() + 6) % 7));
+        }
+        function isoWeekKey(day) {
+            const thu = addDaysToDate(isoWeekStart(day), 3), y = thu.slice(0, 4);
+            return `${y}-W${String(Math.floor(dayDiff(`${y}-01-01`, thu) / 7) + 1).padStart(2, '0')}`;
+        }
+        // 封存、清除共用的完成日（和 isPurgeableTask 同一順序）
+        function archiveDayOf(t) { return completedDayOf(t) || t.date || ''; }
+        function needsArchive(t, cutoffStr) {
+            const day = archiveDayOf(t);
+            return !!(t.completed && t.arch !== day && day && day < cutoffStr && ARCHIVE_MONTH_RE.test(day.slice(0, 7)));
+        }
+        // 可以從同步資料移除：原文已進封存檔，而且那一週的占比已定案
+        function isArchivedForPurge(t, catalog) {
+            const day = archiveDayOf(t);
+            const rec = day && catalog && catalog.share && catalog.share['w_' + isoWeekKey(day)];
+            return !!(day && t.arch === day && rec && rec.fz);
+        }
+        // 併進封存檔（以 id 聯集）：完整原文優先於壓縮版，其次取較晚修改的
+        function mergeArchiveTasks(old, add) {
+            const map = new Map((old || []).map(t => [t.id, t]));
+            for (const t of add) {
+                const prev = map.get(t.id);
+                if (prev && !prev.compressed && t.compressed) continue;
+                if (prev && !!prev.compressed === !!t.compressed && (prev.updatedAt || 0) >= (t.updatedAt || 0)) continue;
+                map.set(t.id, t);
+            }
+            return [...map.values()].sort(compareById);
+        }
+        // 各週各分類的實際分鐘數：Map(ISO 週 → { week, start, min, n })。子任務、獎勵、非連續任務不計（和統計視窗相同）
+        function weeklyShares(tasks) {
+            const out = new Map();
+            for (const t of tasks || []) {
+                const day = t && t.completed ? archiveDayOf(t) : '';
+                if (!day || day === '9999-12-31') continue;
+                const week = isoWeekKey(day);
+                if (!out.has(week)) out.set(week, { week, start: isoWeekStart(day), min: {}, n: 0 });
+                if (t.parentId || isRewardTask(t) || t.estimatedTime === 'non-continuous') continue;
+                const r = out.get(week), m = t.actualTime ?? t.plannedTime ?? getTaskPlannedMinutes(t);
+                r.min[t.category] = (r.min[t.category] || 0) + (Number.isFinite(m) ? m : 0);
+                r.n++;
+            }
+            return out;
         }
 
         // 鍵排序後序列化，讓「內容相同」一定得到相同字串（用於指紋與比對）
@@ -4057,8 +4134,8 @@ function reply(obj) {
         // 新增的分類 key = c_xxx、新增的群組 id = grp_xxx（尚無任務時只存在 catalog）
         // 各鍵以 at 較晚者為準；tagRenames 讓另一台裝置帶著舊標籤名合併時也會被改名（to=null 代表已刪除），
         // to 等於自己代表「此名稱目前有效」（改回舊名或重新新增被刪過的標籤時寫入，用來蓋掉較早的改名/刪除紀錄）
-        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep', 'run', 'weekly', 'meals', 'prefs', 'process'];   // prefs（v8.11.0）：壓縮／清除、逾期／超前門檻（cur 一筆）   // meals（v8.9.0）：固定用餐時段（cur 一筆，跨裝置共用）；reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）；run（v8.2.7）：現在執行中（cur 一筆，跨裝置共用）；weekly（v8.3.5）：AI 週報（cur 一筆，跨裝置共用）
-        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {}, run: {}, weekly: {}, meals: {}, prefs: {}, process: {} }; }
+        const CATALOG_KEYS = ['categories', 'groups', 'tagRenames', 'tagMeta', 'reward', 'sleep', 'run', 'weekly', 'meals', 'prefs', 'process', 'share'];   // prefs（v8.11.0）：壓縮／清除、逾期／超前門檻（cur 一筆）   // meals（v8.9.0）：固定用餐時段（cur 一筆，跨裝置共用）；reward（v8.1.0）：獎勵進度；sleep（v8.2.3）：睡前彙整產出與緊急解鎖（各裝置一筆）；run（v8.2.7）：現在執行中（cur 一筆，跨裝置共用）；weekly（v8.3.5）：AI 週報（cur 一筆，跨裝置共用）
+        function emptyCatalog() { return { categories: {}, groups: {}, tagRenames: {}, tagMeta: {}, reward: {}, sleep: {}, run: {}, weekly: {}, meals: {}, prefs: {}, process: {}, share: {} }; }
         function normalizeCatalog(c) {
             const out = emptyCatalog();
             if (!c || typeof c !== 'object') return out;
@@ -5135,6 +5212,7 @@ function reply(obj) {
          * - 標籤：聯集（App 只會新增標籤）。
          * - 逾期損失紀錄：同內容取兩邊出現次數的最大值（保留合法重複、去除跨裝置重複）。
          * - opts.purgeCutoff：套用「完成超過 N 天清除」規則（預設 28 天），避免合併把已清除的舊資料帶回來。
+         * - opts.archive：有雲端同步時為 true，還沒封存（或那週占比還沒定案）的任務不清除（v8.18.0）。
          * - opts.resolve：{ mode, byId } —— 使用者對「衝突任務」的處理方式（只影響 byId 內的任務，其餘照常合併）。
          *   mode 為 'newest'（完全取新版）時等同預設的較晚者為準，其餘見 resolveConflictTask()。未提供時行為與 v6.3.2 完全相同。
          */
@@ -5215,7 +5293,7 @@ function reply(obj) {
 
             // 5) 清除過舊資料
             if (opts.purgeCutoff) {
-                tasks = tasks.filter(t => !isPurgeableTask(t, opts.purgeCutoff));
+                tasks = tasks.filter(t => !isPurgeableTask(t, opts.purgeCutoff) || (opts.archive && !isArchivedForPurge(t, catalog)));
                 overdueLossLog = overdueLossLog.filter(rec => rec.date >= opts.purgeCutoff);
             }
 
@@ -5472,8 +5550,8 @@ function reply(obj) {
             }
 
             // 回傳 { notModified } | { missing } | { sha, etag, text }
-            async pull(etag) {
-                const url = this._api(`${this._repoPath}/contents/${SYNC_DATA_PATH}`);
+            async pull(etag, path = SYNC_DATA_PATH) {
+                const url = this._api(`${this._repoPath}/contents/${path}`);
                 const res = await this._fetch(url, { headers: this._headers(etag ? { 'If-None-Match': etag } : {}) });
                 if (res.status === 304) return { notModified: true };
                 if (res.status === 404) return { missing: true };
@@ -5493,11 +5571,21 @@ function reply(obj) {
                 return { sha: json.sha, etag: res.headers.get('ETag'), text };
             }
 
+            // 資料夾裡的檔名（資料夾不存在 → []）
+            async list(dir) {
+                const res = await this._fetch(this._api(`${this._repoPath}/contents/${dir}`), { headers: this._headers() });
+                if (res.status === 404) return [];
+                if (res.status >= 500) throw serverSyncError(res.status);
+                if (!res.ok) throw new SyncError(`讀取失敗（HTTP ${res.status}）`, 'http');
+                const json = await res.json();
+                return Array.isArray(json) ? json.map(f => f.name) : [];
+            }
+
             // 回傳 { sha, commitDate }；sha 過期 → SyncError('conflict')
-            async push(text, sha, message) {
+            async push(text, sha, message, path = SYNC_DATA_PATH) {
                 const body = { message, content: utf8ToB64(text) };
                 if (sha) body.sha = sha;
-                const res = await this._fetch(this._api(`${this._repoPath}/contents/${SYNC_DATA_PATH}`), {
+                const res = await this._fetch(this._api(`${this._repoPath}/contents/${path}`), {
                     method: 'PUT',
                     headers: this._headers({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify(body)
@@ -5511,6 +5599,33 @@ function reply(obj) {
                     sha: json.content && json.content.sha,
                     commitDate: json.commit && json.commit.committer && json.commit.committer.date
                 };
+            }
+        }
+
+        // ===== 封存檔（v8.18.0）：資料 repo 的 archive/YYYY-MM.json =====
+        const archivePath = month => `${ARCHIVE_DIR}/${month}.json`;
+        async function readArchive(transport, month) {
+            const res = await transport.pull(null, archivePath(month));
+            if (res.missing) return { tasks: [], sha: null };
+            let doc = null;
+            try { doc = JSON.parse(res.text); } catch (_) { /* 下面一併處理 */ }
+            if (!doc || doc.kind !== 'tdm-archive' || !Array.isArray(doc.tasks)) throw new SyncError(`封存檔 ${month} 格式損毀，已停止封存（請到 GitHub 的 commit 歷史還原）`, 'format');
+            return { tasks: doc.tasks, sha: res.sha };
+        }
+        // 把任務原文併進某月的封存檔；沒有丟出錯誤＝檔案裡確定有這些任務。別台剛寫過（409）就重讀再併
+        async function writeArchive(transport, month, tasks) {
+            for (let attempt = 0; ; attempt++) {
+                const cur = await readArchive(transport, month);
+                const merged = mergeArchiveTasks(cur.tasks, tasks);
+                if (cur.sha && stableStringify(merged) === stableStringify([...cur.tasks].sort(compareById))) return false;
+                const doc = JSON.stringify({ kind: 'tdm-archive', v: 1, month, savedAt: new Date().toISOString(), tasks: merged }, null, 1);
+                try {
+                    const res = await transport.push(doc, cur.sha, `archive ${month} (${merged.length})`, archivePath(month));
+                    if (!res.sha) throw new SyncError('GitHub 沒有回報封存檔的版本', 'http');
+                    return true;
+                } catch (e) {
+                    if (!(e instanceof SyncError && e.kind === 'conflict') || attempt >= 3) throw e;
+                }
             }
         }
 
@@ -5782,6 +5897,7 @@ function reply(obj) {
                         this._saveMeta();
                         this._setState('idle');
                         if (typeof app._digestAfterSync === 'function') app._digestAfterSync();
+                        await this._archive(transport);
                         return;
                     }
 
@@ -5796,7 +5912,7 @@ function reply(obj) {
                         }
                     }
 
-                    const opts = { now: this.now(), purgeCutoff: app._purgeCutoffStr(remote && remote.catalog) };
+                    const opts = { now: this.now(), purgeCutoff: app._purgeCutoffStr(remote && remote.catalog), archive: true };
                     const local = app._exportState();
 
                     // 衝突偵測：同一個任務「兩邊都改過、且改得不一樣」→ 先問使用者怎麼處理（沒重疊的修改照常自動合併，不會問）
@@ -5861,7 +5977,23 @@ function reply(obj) {
                     if (typeof app._digestAfterSync === 'function') app._digestAfterSync();
                     if (this.lastResolved > 0) app.showNotification(`☁️ 已依「${CONFLICT_MODE_LABELS[resolve.mode]}」處理 ${this.lastResolved} 個衝突並同步`);
                     else if (this.lastApplied > 0) app.showNotification(`☁️ 已同步 ${this.lastApplied} 項變更`);
+                    await this._archive(transport);
                     return;
+                }
+            }
+
+            // 同步成功後封存（v8.18.0）：失敗不影響同步狀態，任務原封不動留著，10 分鐘後再試
+            async _archive(transport) {
+                const app = this.app;
+                if (typeof app.archiveCompleted !== 'function' || Date.now() < (this._archiveRetryAt || 0)) return;
+                try {
+                    await app.archiveCompleted(transport);
+                    this.archiveError = '';
+                    this._archiveRetryAt = 0;
+                } catch (e) {
+                    console.warn('[Archive] 封存失敗:', e);
+                    this.archiveError = (e && e.message) || String(e);
+                    this._archiveRetryAt = Date.now() + ARCHIVE_RETRY_MS;
                 }
             }
 
@@ -9683,6 +9815,12 @@ function reply(obj) {
                 this.settingsChanged();
                 return '';
             }
+            archiveStatusText() {
+                if (!this._archiveOn()) return '⚠️ 沒有設定 GitHub 同步：不會封存，清除後無法復原。';
+                if (this.cloud.archiveError) return `⚠️ 封存失敗，任務都還留著，稍後自動再試：${this.cloud.archiveError}`;
+                const n = this.tasks.filter(t => needsArchive(t, this._compressCutoffStr())).length;
+                return n ? `📦 ${n} 個任務等下次同步時封存` : '📦 到期的任務都已封存';
+            }
             _thresholdFormValue() {
                 const h = id => ($(id).value === 'day' ? 'day' : Number($(id).value));
                 return { compressDays: Number($('thCompress').value), purgeDays: Number($('thPurge').value), overdue: h('thOverdue'), ahead: h('thAhead'),
@@ -9690,6 +9828,7 @@ function reply(obj) {
                     recurTimes: $('thRecurTimes').value === '' ? NaN : Number($('thRecurTimes').value) };
             }
             _fillThresholdForm(v) {
+                $('archiveStatus').textContent = this.archiveStatusText();
                 $('thCompress').value = v.compressDays;
                 $('thPurge').value = v.purgeDays;
                 $('thOverdue').value = String(v.overdue);
@@ -9731,7 +9870,7 @@ function reply(obj) {
                     this._procFlush();
                     const old = expiredHistory(this.catalog, this._now(), v);
                     const count = k => old.filter(([kind]) => kind === k).length;
-                    const lose = [n ? `${n} 個完成超過 ${v.purgeDays} 天的任務` : '', count('process') ? `${count('process')} 則${v.keepDays ? `超過 ${v.keepDays} 天` : '今天以前'}的過程思考` : '',
+                    const lose = [n && !this._archiveOn() ? `${n} 個完成超過 ${v.purgeDays} 天的任務` : '', count('process') ? `${count('process')} 則${v.keepDays ? `超過 ${v.keepDays} 天` : '今天以前'}的過程思考` : '',
                         count('weekly') ? `${count('weekly')} 份較早的週檢討` : ''].filter(Boolean);
                     if (lose.length && !confirm(`儲存後會立刻清除 ${lose.join('、')}，無法復原。要繼續嗎？`)) return;
                     this.saveThresholds(v);
@@ -12660,16 +12799,66 @@ function reply(obj) {
                 if (this._overdueKey() !== this._shownOverdue) this.renderTasks();
             }
 
+            // ===== 每月封存（v8.18.0；規則見 catalog.share 前的說明）=====
+            // 有設定雲端同步才封存；沒設定時沿用舊規則（直接壓縮、清除，占比照留）
+            _archiveOn() { return !!(this.cloud && this.cloud.configured); }
+            // 由 CloudSync 在每次同步成功後呼叫。寫入失敗會丟出錯誤，沒寫成功的任務不會被標記，也就不會被壓縮或清除
+            async archiveCompleted(transport) {
+                const cutoff = this._compressCutoffStr();
+                const months = new Map();
+                for (const t of this.tasks) {
+                    if (!needsArchive(t, cutoff)) continue;
+                    const m = archiveDayOf(t).slice(0, 7);
+                    if (!months.has(m)) months.set(m, []);
+                    months.get(m).push(JSON.parse(JSON.stringify(t)));   // 快照：等待網路期間使用者可能又改了任務
+                }
+                let count = 0;
+                for (const [month, list] of [...months].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+                    await writeArchive(transport, month, list);
+                    const saved = new Map(list.map(t => [t.id, taskContentFp(t)]));
+                    for (const t of this.tasks) if (saved.has(t.id) && saved.get(t.id) === taskContentFp(t)) { t.arch = archiveDayOf(t); count++; }
+                    this.saveToStorage();
+                }
+                this._shareReady = true;   // 已和雲端一致，才可以替各週占比定案（避免舊裝置用過時的資料定案）
+                this._autoCompressQuiet();
+                return count;
+            }
+            // 更新各週占比：已結束的週照目前任務重算；起始日已過清除門檻的週定案，之後不再變。回傳是否有變動
+            _recordShares() {
+                if (this._archiveOn() && !this._shareReady) return false;
+                const today = localDateStr(), cutoff = this._purgeCutoffStr();
+                let share = null;
+                for (const [week, r] of weeklyShares(this.tasks)) {
+                    const key = 'w_' + week, prev = this.catalog.share[key];
+                    if (addDaysToDate(r.start, 6) >= today || (prev && prev.fz)) continue;
+                    const next = { week, min: r.min, n: r.n };
+                    if (r.start < cutoff) {
+                        next.fz = 1;
+                        if (!prev) next.partial = 1;   // 沒有先前的紀錄：這週可能已經有任務被舊版清除
+                    }
+                    const { at, ...old } = prev || {};
+                    if (prev && stableStringify(old) === stableStringify(next)) continue;
+                    share = share || { ...this.catalog.share };
+                    share[key] = { ...next, at: Math.max(this._now(), (at || 0) + 1) };
+                }
+                if (share) this.catalog.share = share;
+                return !!share;
+            }
+
             // 清除「完成日期」超過 thresholds.purgeDays 天（預設 28）的已完成任務，以及同樣天數前的逾期損失記錄，避免資料無限累積。
-            // 由 init()（開 App 時）與 compressCompletedTasks()／壓縮鈕共用。回傳被清除的「任務」筆數。
+            // 有雲端同步時，只清除已封存的（v8.18.0）。由 init() 與 _autoCompressQuiet() 等共用。回傳被清除的「任務」筆數。
             purgeOldData() {
                 const cutoffStr = this._purgeCutoffStr();
+                const shared = this._recordShares(), archive = this._archiveOn();
 
                 const beforeLen = this.tasks.length;
                 // 各裝置依同一規則各自清除（合併時也套用同一規則），因此清除不寫刪除標記：
                 // 從指紋快照拿掉這些 id，saveToStorage 就不會把它們當成「使用者刪除」
+                // 有雲端同步時，還要等封存標記也上傳（上次同步的基準裡看得到）：太早移除，雲端那份沒標記的會被合併回來
+                const base = archive && this.cloud.base && this.cloud.base.tasks;
+                const synced = t => !!(base && base[t.id] && base[t.id].arch === t.arch);
                 this.tasks = this.tasks.filter(t => {
-                    if (!isPurgeableTask(t, cutoffStr)) return true;
+                    if (!isPurgeableTask(t, cutoffStr) || (archive && !(isArchivedForPurge(t, this.catalog) && synced(t)))) return true;
                     this._fpMap.delete(t.id);
                     return false;
                 });
@@ -12680,12 +12869,15 @@ function reply(obj) {
                 const removedLoss = beforeLoss - this.overdueLossLog.length;
 
                 const removedLog = pruneHistory(this.catalog, this._now());   // v8.12.0：過程思考、週檢討
-                if (removedTasks > 0 || removedLoss > 0 || removedLog > 0) this.saveToStorage();
+                if (shared || removedTasks > 0 || removedLoss > 0 || removedLog > 0) this.saveToStorage();
                 return removedTasks;
             }
 
             _autoCompressQuiet() {
-                try { this.autoCompress(); if (pruneHistory(this.catalog, this._now())) this.saveToStorage(); } catch (e) { console.error('自動壓縮失敗:', e); }
+                try {
+                    this.autoCompress();
+                    if (this.purgeOldData() > 0) this.updateUI();
+                } catch (e) { console.error('自動壓縮失敗:', e); }
             }
 
             // v8.0.1：取消手動壓縮鈕，改為自動壓縮完成超過 thresholds.compressDays 天（預設 7）的任務（開 App、回到前景、每小時檢查）
@@ -12694,7 +12886,8 @@ function reply(obj) {
             }
             autoCompress() {
                 const cutoff = this._compressCutoffStr();
-                const due = t => t.completed && !t.compressed && !isSubtask(t) && completedDayOf(t) && completedDayOf(t) < cutoff;
+                const archive = this._archiveOn();   // v8.18.0：有雲端同步時，原文進了封存檔才壓縮
+                const due = t => t.completed && !t.compressed && (!archive || t.arch === archiveDayOf(t)) && !isSubtask(t) && completedDayOf(t) && completedDayOf(t) < cutoff;
                 if (!this.tasks.some(due)) return 0;
                 return this.compressCompletedTasks(due);
             }
@@ -12726,6 +12919,7 @@ function reply(obj) {
                         actualTime:    task.actualTime    || null,
                         completed:     true,
                         compressed:    true,
+                        ...(task.arch ? { arch: task.arch } : {}),   // v8.18.0：原文已進封存檔
                         completedDate: task.completedDate || task.completedAt?.split('T')[0] || '',
                         ...(task.completedAt ? { completedAt: task.completedAt } : {}),   // v8.2.0：AI 週報要看完成時段
                         timeBalance,
@@ -12922,7 +13116,8 @@ function reply(obj) {
                     { btn: $('todayStatsBtn'), period: 'today' },
                     { btn: $('weekStatsBtn'), period: 'week' },
                     { btn: $('lastWeekStatsBtn'), period: 'lastweek' },
-                    { btn: $('monthStatsBtn'), period: 'month' }
+                    { btn: $('monthStatsBtn'), period: 'month' },
+                    { btn: $('historyStatsBtn'), period: 'history' }
                 ];
                 statsPeriodBtns.forEach(({ btn, period }) => {
                     btn.onclick = () => this.setStatsPeriod(period, statsPeriodBtns);
@@ -13103,7 +13298,7 @@ function reply(obj) {
                         const local = this._exportState();
                         const merged = mergeStates(local, incoming, {
                             now: this.cloud ? this.cloud.now() : Date.now(),
-                            purgeCutoff: this._purgeCutoffStr(incoming.catalog),
+                            purgeCutoff: this._purgeCutoffStr(incoming.catalog), archive: this._archiveOn(),
                             ...(resolve ? { resolve } : {})
                         });
                         const n = countStateChanges(local, merged);
@@ -13987,7 +14182,102 @@ function reply(obj) {
                 });
             }
 
+            // ===== 統計「歷史」（v8.18.0）：每週占比（24 小時 × 7 天）＋封存原文查詢 =====
+            // 目前的週占比表格資料，新到舊。src：'toggl' 或 'tdm'；TDM 還沒寫進 catalog.share 的週（含這週）用現有任務算
+            shareRows(src) {
+                const recs = Object.entries(this.catalog.share || {}), out = [];
+                if (src === 'toggl') {
+                    for (const [k, r] of recs) if (k.startsWith('t_') && r.pct) out.push({ week: r.week, pct: r.pct, note: r.note || '' });
+                } else {
+                    const pct = min => Object.fromEntries(Object.entries(min || {}).map(([c, m]) => [c, m / WEEK_MINUTES * 100]));
+                    const seen = new Set(), now = isoWeekKey(localDateStr());
+                    for (const [k, r] of recs) {
+                        if (!k.startsWith('w_') || !r.fz) continue;
+                        seen.add(r.week);
+                        if (r.n) out.push({ week: r.week, pct: pct(r.min), n: r.n, partial: !!r.partial });
+                    }
+                    for (const [week, r] of weeklyShares(this.tasks)) if (!seen.has(week) && r.n) out.push({ week, pct: pct(r.min), n: r.n, open: week === now });
+                }
+                return out.sort((a, b) => (a.week < b.week ? 1 : -1));
+            }
+            _renderStatsHistory() {
+                const el = $('statsHistory');
+                const toggl = this.shareRows('toggl'), src = this._shareSrc || (toggl.length ? 'toggl' : 'tdm');
+                const all = src === 'toggl' ? toggl : this.shareRows('tdm');
+                const rows = this._shareAll ? all : all.slice(0, 12);
+                const cols = src === 'toggl' ? TOGGL_KINDS : Object.keys(CATEGORY_META).filter(c => all.some(r => r.pct[c]))
+                    .concat([...new Set(all.flatMap(r => Object.keys(r.pct)))].filter(c => !CATEGORY_META[c]));
+                const f = v => (Number.isFinite(v) ? v.toFixed(1) : '–');
+                const sum = r => Object.values(r.pct).reduce((a, b) => a + b, 0);
+                const tab = (k, l) => `<button type="button" class="btn ${src === k ? 'btn-primary' : 'btn-secondary'} btn-small" data-share-src="${k}">${l}</button>`;
+                const notes = rows.filter(r => r.note);
+                el.innerHTML = `
+                    <div class="out-head"><div class="sd-head" style="margin:0;">每週占比（％，24 小時 × 7 天＝100）</div>
+                        <span class="so-btns" style="margin:0;">${tab('toggl', 'Toggl')} ${tab('tdm', 'TDM 任務')}</span></div>
+                    ${rows.length ? `<div class="share-wrap"><table class="share-table"><thead><tr><th>週次</th>${cols.map(c => `<th>${escapeHtml(src === 'toggl' ? c : categoryText(c))}</th>`).join('')}${src === 'tdm' ? '<th>合計</th><th>任務</th>' : ''}</tr></thead>
+                        <tbody>${rows.map(r => `<tr><td>${escapeHtml(r.week)}${r.open ? ' <small>進行中</small>' : r.partial ? ' <small>不完整</small>' : ''}</td>${cols.map(c => `<td>${f(r.pct[c])}</td>`).join('')}${src === 'tdm' ? `<td>${f(sum(r))}</td><td>${r.n}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
+                        : '<div class="sleep-hint">還沒有紀錄。</div>'}
+                    ${all.length > 12 ? `<button type="button" class="btn btn-secondary btn-small" id="shareAllBtn">${this._shareAll ? '只看最近 12 週' : `顯示全部 ${all.length} 週`}</button>` : ''}
+                    ${notes.length ? `<details class="share-notes" style="margin-top:8px;"><summary>每週備註</summary>${notes.map(r => `<div><b>${escapeHtml(r.week)}</b>　${escapeHtml(r.note)}</div>`).join('')}</details>` : ''}
+                    <div class="so-box"><div class="sd-head">📦 封存的任務原文</div>
+                        ${this._archiveOn() ? `<div class="hist-pick"><select class="form-select" id="archMonth" aria-label="封存月份"><option value="">選擇月份…</option></select>
+                            <input type="search" class="form-input" id="archSearch" placeholder="搜尋名稱、備註、產出" aria-label="搜尋封存任務"></div><div id="archList"><div class="sleep-hint">選了月份才會下載。</div></div>`
+                        : '<div class="sleep-hint">設定 GitHub 同步後才會封存。</div>'}</div>`;
+                el.querySelectorAll('[data-share-src]').forEach(b => b.addEventListener('click', () => { this._shareSrc = b.dataset.shareSrc; this._shareAll = false; this._renderStatsHistory(); }));
+                $('shareAllBtn')?.addEventListener('click', () => { this._shareAll = !this._shareAll; this._renderStatsHistory(); });
+                if (!this._archiveOn()) return;
+                this._archTasks = null;
+                $('archMonth').addEventListener('change', () => this._loadArchiveMonth($('archMonth').value));
+                $('archSearch').addEventListener('input', () => this._renderArchiveList());
+                this._fillArchiveMonths();
+            }
+            async _fillArchiveMonths() {
+                const sel = $('archMonth');
+                try {
+                    const names = await new GitHubTransport(this.cloud.cfg).list(ARCHIVE_DIR);
+                    const months = names.map(n => n.replace(/\.json$/, '')).filter(m => ARCHIVE_MONTH_RE.test(m)).sort().reverse();
+                    sel.insertAdjacentHTML('beforeend', months.map(m => `<option value="${m}">${m}</option>`).join(''));
+                    if (!months.length && $('archList')) $('archList').innerHTML = '<div class="sleep-hint">還沒有封存檔。</div>';
+                } catch (e) {
+                    if (sel.isConnected) $('archList').innerHTML = `<div class="sleep-hint">⚠️ 讀不到封存清單：${escapeHtml(e.message)}</div>`;
+                }
+            }
+            async _loadArchiveMonth(month) {
+                const box = $('archList');
+                this._archTasks = null;
+                if (!month) { box.innerHTML = ''; return; }
+                box.innerHTML = '<div class="sleep-hint">⏳ 下載中…</div>';
+                try {
+                    const { tasks } = await readArchive(new GitHubTransport(this.cloud.cfg), month);
+                    if (!box.isConnected || $('archMonth').value !== month) return;   // 等待期間換了月份或關掉
+                    const at = t => t.completedAt || archiveDayOf(t);
+                    this._archTasks = tasks.sort((a, b) => (at(a) < at(b) ? 1 : -1));
+                    this._renderArchiveList();
+                } catch (e) {
+                    if (box.isConnected) box.innerHTML = `<div class="sleep-hint">⚠️ 下載失敗：${escapeHtml(e.message)}</div>`;
+                }
+            }
+            _renderArchiveList() {
+                if (!this._archTasks) return;
+                const q = $('archSearch').value.trim().toLowerCase();
+                const hit = this._archTasks.filter(t => !q || [t.title, t.description, t.nextStepNotes].some(v => String(v || '').toLowerCase().includes(q)));
+                $('archList').innerHTML = `<div class="sleep-hint">${hit.length} 個任務${hit.length > 200 ? '，列出最近 200 個，請用搜尋縮小範圍' : ''}</div>` + hit.slice(0, 200).map(t => {
+                    const plan = t.plannedTime ?? getTaskPlannedMinutes(t), at = t.completedAt ? new Date(t.completedAt) : null;
+                    const seg = (t.segLog || []).map((s, i) => `第 ${i + 1} 段：預計 ${s.plan ?? '–'} 分，實際 ${s.actual ?? '–'} 分`).join('\n');
+                    const body = [t.description, t.nextStepNotes && `產出／下一步：\n${t.nextStepNotes}`, seg, t.compressed && '（只剩精簡版：封存功能上線前就已壓縮）'].filter(Boolean).join('\n\n');
+                    return `<details class="arch-item"><summary>${t.parentId ? '↳ ' : ''}${escapeHtml(t.title)} <small>${archiveDayOf(t).slice(5)}${at && !isNaN(at) ? ' ' + localTimeStr(at) : ''}・${escapeHtml(categoryText(t.category))}・預計 ${plan} 分${t.actualTime != null ? `，實際 ${t.actualTime} 分` : ''}</small></summary><div>${escapeHtml(body || '沒有備註或產出')}</div></details>`;
+                }).join('');
+            }
+
             renderStats(period) {
+                const hist = period === 'history';
+                $('statsTotals').hidden = hist;
+                $('statsHistory').innerHTML = '';
+                if (hist) {
+                    for (const id of ['statsWeekNav', 'statsDefs', 'statsTable', 'nonContinuousCount', 'statsOutputs', 'categoryBreakdown', 'dailyTrendChart', 'statsWeekly']) $(id).innerHTML = '';
+                    this._renderStatsHistory();
+                    return;
+                }
                 const { startDateStr, endDateStr, stats, nonContinuousTasks, totalTimeBalance, hasOverdueLossInRange } = this._collectStatsData(period);
 
                 this._renderStatsSummary(stats, totalTimeBalance);
