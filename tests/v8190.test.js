@@ -55,8 +55,8 @@ test('按錯 30 秒內改點不留紀錄；同一件事不重複記', () => {
     assert.deepEqual(app.segs(), ['0-40 學業']);
 });
 
-test('完成任務後 5 分鐘內接著做別的，中間算原任務；更久才算未記錄', () => {
-    for (const [gap, want] of [[4, ['0-34 學業', '34-44 生活']], [6, ['0-30 學業', '30-36 無', '36-46 生活']]]) {
+test('完成任務同步停止計時，之後到下一件之前算未記錄（v8.19.3）', () => {
+    for (const [gap, want] of [[4, ['0-30 學業', '30-34 無', '34-44 生活']], [6, ['0-30 學業', '30-36 無', '36-46 生活']]]) {
         const app = timedApp([task('A'), task('B', { category: 'life' })]);
         app._setRunning('A'); app.wait(30);
         app.updateTask('A', { completed: true });
@@ -76,7 +76,7 @@ test('多 block：每段各問一次；計時分鐘從上一段算起', () => {
     assert.equal(lib.pendingSlips(app.catalog.time, app.t).length, 2);
 });
 
-test('滑走：切到那段尾端、只問一次，之後的銜接時間不算進滑走', () => {
+test('滑走：切到那段尾端、只問一次，之後的時間不算進滑走', () => {
     const app = timedApp([task('A'), task('B')]);
     app._renderSlipAsk = () => {};
     app._setRunning('A'); app.wait(40);
@@ -84,7 +84,7 @@ test('滑走：切到那段尾端、只問一次，之後的銜接時間不算�
     const [q] = lib.pendingSlips(app.catalog.time, app.t);
     app.answerSlip(q.id, 15, '通知');
     app.wait(3)._setRunning('B'); app.wait(20);
-    assert.deepEqual(app.segs(), ['0-25 學業', '25-40 娛樂/通知', '40-43 學業', '43-63 學業']);
+    assert.deepEqual(app.segs(), ['0-25 學業', '25-40 娛樂/通知', '40-43 無', '43-63 學業']);
     assert.equal(lib.pendingSlips(app.catalog.time, app.t).length, 0);
     app.wait(1);
     app.answerSlip(q.id, 10, '累了');           // 已回答的不能再切
