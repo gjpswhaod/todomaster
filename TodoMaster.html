@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.19.3 -任務管理工具</title>
+    <title>TodoMaster v8.19.4 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -143,7 +143,6 @@
         .clock-view .cv-summary { flex: 0.75 1 0; min-width: 230px; display: flex; flex-direction: column; justify-content: center; }
         .out-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
         /* 統計視窗：本日產出／上週 AI 週報（v8.6.0） */
-        .so-box { margin-top: 16px; }
         .so-box .sleep-day { font-size: 0.85rem; font-weight: 400; color: var(--text-secondary); }
         .so-table td.so-act { width: 34px; text-align: center; vertical-align: top; }
         .so-edit { background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 2px 4px; border-radius: 4px; }
@@ -169,9 +168,7 @@
         .hist-nav.center { justify-content: center; margin-bottom: 12px; font-weight: 600; }
         .hist-nav button { background: var(--bg-tertiary); border: none; color: var(--text-primary); border-radius: 6px; width: 30px; height: 28px; font-size: 1.05rem; cursor: pointer; }
         .hist-nav button:disabled { opacity: 0.35; cursor: default; }
-        .log-modes { display: inline-flex; gap: 4px; margin-bottom: 8px; }
-        .log-modes button { border: none; background: var(--bg-tertiary); color: var(--text-secondary); font: inherit; font-size: 0.82rem; padding: 5px 14px; border-radius: 6px; cursor: pointer; }
-        .log-modes button.active { background: var(--accent-primary); color: #fff; }
+        .log-modes { max-width: 260px; margin-bottom: 10px; }
         /* 💭 過程思考（v8.12.0） */
         .proc-panel { margin-top: 6px; }
         .proc-panel[hidden] { display: none; }
@@ -270,6 +267,11 @@
         /* 日、週視圖拖曳（v8.17.0）：落點時刻、放開後的確認列 */
         .drag-chip { position: fixed; z-index: 3000; transform: translateX(-50%); max-width: 260px; padding: 5px 10px; border-radius: 8px; background: #111; color: #fff; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
         .drag-confirm { position: fixed; inset: 0; z-index: 900; }
+        #intensityOptions input + textarea { margin-top: 6px; }
+        #taskMore .form-group > label { display: block; margin-bottom: 6px; }
+        #taskMore .form-group > :is(input, textarea) { width: 100%; }
+        .meal-row input { min-width: 0; }
+        @media (max-width: 768px) { body:has(.modal.active) .notification { top: 64px; bottom: auto; } }
         body:has(> .drag-confirm) .notification { top: 20px; bottom: auto; }
         .drag-bar { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(560px, calc(100vw - 24px)); box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid #34d399; background: var(--bg-secondary); color: var(--text-primary); font-size: 0.92rem; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55); }
         .drag-bar-text { flex: 1; min-width: 0; max-height: 30vh; overflow-y: auto; overflow-wrap: anywhere; }
@@ -542,15 +544,15 @@
             background-color: var(--bg-primary);
         }
 
-        #statsModal .btn-secondary.active:hover { background-color: var(--accent-primary); }   /* 選中的分頁滑過時文字不要變看不見 */
 
         .btn-danger {
-            background-color: var(--accent-secondary);
-            color: white;
+            background: none;
+            color: var(--accent-secondary);
+            border: 1px solid var(--accent-secondary);
         }
 
         .btn-danger:hover {
-            background-color: #ff5252;
+            background-color: color-mix(in srgb, var(--accent-secondary) 18%, transparent);
         }
 
         .btn-small {
@@ -612,33 +614,27 @@
         .reward-weight-badge { font-size: 0.8rem; padding: 2px 8px; border-radius: 10px; background: var(--bg-tertiary); white-space: nowrap; }
         .output-required-hint { color: var(--accent-secondary); font-size: 0.8rem; margin-top: 4px; }
         .modal [hidden] { display: none !important; }
-        #rewardModal .modal-footer { flex-wrap: wrap; }
         /* 睡眠鎖定（v8.2.3） */
         .sleep-banner { background: #2b2f36; color: #e5e7eb; border: 1px solid #4b5563; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px;
             display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: 0.92rem; }
         .sleep-banner[hidden] { display: none; }
         .sleep-banner .btn { padding: 4px 12px; font-size: 0.85rem; }
-        #sleepModal .modal-content { max-width: 640px; max-height: 90vh; overflow-y: auto; }
-        #sleepModal .modal-footer { flex-wrap: wrap; }
         .sleep-lead { font-size: 0.95rem; line-height: 1.6; }
-        .sleep-section { margin-top: 16px; }
-        .sleep-section h4 { margin: 0 0 8px; font-size: 0.95rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-        #sleepEditBox > summary { cursor: pointer; font-size: 0.95rem; font-weight: 700; padding: 6px 0; }
+        .sleep-section h4 { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
         .sleep-section h4 .btn { padding: 4px 12px; font-size: 0.85rem; }
         .sleep-day { font-weight: 400; color: var(--text-secondary); font-size: 0.85rem; }
         .sleep-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
         .sleep-table th, .sleep-table td { border: 1px solid var(--bg-tertiary); padding: 6px 8px; text-align: left; vertical-align: top; }
         .sleep-table td:first-child { width: 35%; }
         .sleep-reasons { margin-top: 8px; font-size: 0.85rem; }
-        .sleep-finish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; background: rgba(250, 204, 21, 0.12);
-            border: 1px solid rgba(250, 204, 21, 0.5); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.9rem; }
+        .sleep-finish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; background: var(--bg-tertiary); border-radius: 6px; padding: 10px 14px; margin-top: 12px; font-size: 0.9rem; }
         .sleep-finish[hidden] { display: none; }
         .sleep-finish-btns { display: flex; gap: 8px; flex-wrap: wrap; }
         body.sleep-locked .task-item.sleep-finish .task-checkbox, body.sleep-locked .task-item.sleep-finish .task-block { opacity: 1; }
         /* v8.8.0 睡眠豁免任務（例如每日復盤）：睡眠時段仍可開始、完成 */
         body.sleep-locked .task-item.sleep-exempt .task-checkbox, body.sleep-locked .task-item.sleep-exempt .task-block, body.sleep-locked .task-item.sleep-exempt .task-run-btn { opacity: 1; }
         /* v8.17.0 豁免編輯：今天完成的任務改用時、勾主任務 */
-        #sleepEditList { display: flex; flex-direction: column; max-height: 40vh; overflow-y: auto; }
+        #sleepEditList { display: flex; flex-direction: column; }
         .sleep-edit-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--bg-tertiary); font-size: 0.9rem; }
         .sleep-edit-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
         .sleep-edit-title .sleep-od-meta { display: inline-block; }
@@ -648,10 +644,10 @@
         #sleepExemptBox { display: flex; flex-direction: column; gap: 0; }
         #sleepExemptBox[hidden] { display: none; }
         .sleep-reasons ul { margin: 4px 0 0 18px; padding: 0; }
-        .sleep-empty, .sleep-hint { color: var(--text-secondary); font-size: 0.85rem; padding: 4px 0; }
+        .sleep-empty, .sleep-hint { color: var(--text-secondary); font-size: 0.82rem; padding: 4px 0; }
         .sleep-md-wrap { margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary); }
         .sleep-md { width: 100%; min-height: 100px; font-family: monospace; font-size: 0.78rem; margin-top: 4px; }
-        #sleepOverdue { display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow-y: auto; }
+        #sleepOverdue { display: flex; flex-direction: column; gap: 8px; }
         .sleep-od-title { font-weight: 600; }
         .sleep-od-meta { font-weight: 400; font-size: 0.8rem; color: var(--text-secondary); }
         .sleep-overdue-bar { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
@@ -716,16 +712,17 @@
             padding: 7px 12px;
             border: 1px solid var(--bg-tertiary);
             border-radius: 6px;
-            background: var(--bg-secondary);
+            background: var(--bg-tertiary);
             color: var(--text-primary);
-            font-size: 14px;
+            font-size: 0.9rem;
             cursor: pointer;
         }
         .seg-btn:hover { border-color: var(--accent-primary); }
         .seg-btn.active {
             background: var(--accent-primary);
             border-color: var(--accent-primary);
-            color: #fff;
+            color: var(--bg-primary);
+            font-weight: 600;
         }
 
 
@@ -1003,19 +1000,19 @@
         .catalog-section { margin-bottom: 8px; }
         .catalog-add { margin-top: 2px; }
         /* v8.2.0 時間統計摘要／AI 週報／批次選取 */
-        .sd-head { font-size: 0.85rem; color: var(--text-secondary); margin: 4px 0 6px; }
-        .sd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
+        .sd-head { font-size: 0.95rem; font-weight: 600; margin: 0 0 8px; }
+        .sd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
         .sd-box { background: var(--bg-tertiary); border-radius: 6px; padding: 8px; text-align: center; }
         .sd-title { font-size: 0.8rem; color: var(--text-secondary); }
         .sd-val { font-size: 1.1rem; font-weight: 600; margin: 2px 0; }
         .sd-sub { font-size: 0.72rem; color: var(--text-secondary); }
         .wr-section { margin-bottom: 14px; }
-        .wr-section h4 { margin: 0 0 6px; font-size: 0.95rem; }
+        .wr-section h4 { margin: 0 0 6px; }
         .wr-section ul { margin: 0; padding-left: 20px; font-size: 0.88rem; }
         .wr-ai { background: var(--bg-tertiary); border-radius: 6px; padding: 10px 12px; font-size: 0.9rem; line-height: 1.6; }
         .wr-ai h3 { font-size: 0.95rem; margin: 8px 0 4px; }
         .wr-ai ul, .wr-ai ol { padding-left: 20px; margin: 4px 0; }
-        .wr-note { font-size: 0.78rem; color: var(--text-secondary); margin-top: 6px; }
+        .wr-note { font-size: 0.82rem; color: var(--text-secondary); margin-top: 6px; }
         .task-select { width: 20px; height: 20px; accent-color: var(--accent-primary); flex-shrink: 0; cursor: pointer; }
         body.select-mode .task-item .task-checkbox { display: none; }
         body.select-mode .task-item.subtask .subtask-run, body.select-mode .task-item.subtask .subtask-del { display: none; }
@@ -1032,7 +1029,6 @@
         .batch-tag.add { border-style: solid; border-color: #51cf66; color: #51cf66; }
         .batch-tag.remove { border-style: solid; border-color: #ff6b6b; color: #ff6b6b; text-decoration: line-through; }
         .catalog-empty { color: var(--text-secondary); font-size: 0.85em; margin-bottom: 6px; }
-        #catalogBody { max-height: 60vh; overflow-y: auto; }
 
         /* 側欄標題右側的 ✏️ ＋：與標題文字同大小 */
         .section-title-row { display: flex; align-items: center; justify-content: space-between; }
@@ -1101,23 +1097,66 @@
             display: flex;
         }
 
+        /* 所有視窗同一套外框（v8.19.4）：標題列（右上 ✕）→ 分頁列（選用）→ 內容（唯一的捲軸）→ 固定在底部的按鈕列。
+           寬度三種：.s 420／預設 560／.l 720；.fix＝固定高度，切換分頁時不跳動。手機：中、大全螢幕，小視窗貼底 */
         .modal-content {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            width: calc(100% - 32px);
+            max-width: 560px;
+            max-height: 88vh;
             background-color: var(--bg-secondary);
             border: 1px solid var(--bg-tertiary);
             border-radius: 12px;
-            padding: 28px;
-            max-width: 500px;
-            width: 90%;
-            max-height: 90vh;
-            overflow-y: auto;
         }
-
-        .modal-header {
-            font-size: 1.4rem;
-            font-weight: 600;
-            margin-bottom: 20px;
-            color: var(--text-primary);
-        }
+        .modal.s .modal-content { max-width: 420px; }
+        .modal.l .modal-content { max-width: 720px; }
+        .modal.fix .modal-content { height: 88vh; }
+        .modal-content > form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+        .modal-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 8px 12px 8px 24px; border-bottom: 1px solid var(--bg-tertiary); }
+        .modal-header { flex: 1; min-width: 0; font-size: 1.2rem; font-weight: 600; overflow-wrap: anywhere; }
+        .modal-x { flex: none; width: 44px; height: 44px; border: none; border-radius: 6px; background: none; color: var(--text-secondary); font-size: 1.2rem; cursor: pointer; }
+        .modal-x:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+        .modal-tabs { flex: none; padding: 12px 24px; }
+        .modal-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 24px; }
+        .modal-tabs + .modal-body { padding-top: 6px; }
+        /* 分頁：和首頁「日／週／月」同一種 */
+        .tabs { display: flex; gap: 4px; padding: 4px; background: var(--bg-primary); border: 1px solid var(--bg-tertiary); border-radius: 8px; }
+        .tabs button { flex: 1 1 auto; padding: 8px 4px; border: none; border-radius: 6px; background: none; color: var(--text-secondary); font: inherit; font-size: 0.9rem; white-space: nowrap; cursor: pointer; }
+        .tabs button:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+        .tabs button.active { background: var(--accent-primary); color: var(--bg-primary); font-weight: 600; }
+        .share-src button { padding: 6px 12px; }
+        .tabs button:focus-visible, .modal-x:focus-visible, .seg-btn:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+        /* 段落：一種粗體標題，段落之間一條細線 */
+        .modal-body h4 { margin: 0 0 10px; font-size: 0.95rem; font-weight: 600; color: var(--text-primary); }
+        .sec, .sleep-section, .set-sec, .so-box { display: block; padding: 18px 0; border-top: 1px solid var(--bg-tertiary); }
+        .set-sec { scroll-margin-top: 0; }
+        .modal-body > .sec:first-of-type, .set-page > .set-sec:first-child { padding-top: 0; border-top: none; }
+        .modal-body > .sec > .form-group:last-child { margin-bottom: 0; }
+        .modal-body details.sec > summary, .modal-body details.sleep-section > summary { font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+        .modal-body details.sec[open] > summary { margin-bottom: 12px; }
+        .modal-body summary small { margin-left: 6px; font-weight: 400; color: var(--text-secondary); }
+        /* 編輯任務 */
+        .gcal-lock-notice + .sec { padding-top: 0; border-top: none; }
+        #dateInputGroup { margin-top: 10px; }
+        .date-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .date-pair label { display: block; }
+        .date-pair > div > :not(label) { width: 100%; }
+        .date-quick { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); }
+        .date-quick span { white-space: nowrap; }
+        .date-quick .btn { flex: 1; min-width: 0; padding: 8px 2px; justify-content: center; }
+        .opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .form-group.opt { position: relative; display: block; margin: 0; padding: 10px 4px; border: 1px solid var(--bg-tertiary); border-radius: 6px; background: var(--bg-tertiary); color: var(--text-primary); font-size: 0.9rem; text-align: center; cursor: pointer; }
+        .opt:hover { border-color: var(--accent-primary); }
+        .opt input { position: absolute; opacity: 0; pointer-events: none; }
+        .opt:has(:checked) { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--bg-primary); font-weight: 600; }
+        .opt:has(:focus-visible) { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+        #rewardOptions, #intensityOptions, #recurringOptions { margin-top: 14px; }
+        /* 統計 */
+        #statsTotals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; padding: 12px 6px; background: var(--bg-tertiary); border-radius: 6px; text-align: center; }
+        #statsTotals[hidden] { display: none; }
+        #categoryBreakdown, #dailyTrendChart { margin-top: 18px; }
 
         .form-group {
             margin-bottom: 18px;
@@ -1127,9 +1166,11 @@
 
         .weekday-picker { display: flex; gap: 6px; flex-wrap: wrap; }
         .weekday-chip { width: 38px; height: 34px; border-radius: 8px; border: 1px solid var(--border-color, #444); background: var(--bg-tertiary); color: var(--text-secondary); cursor: pointer; font-size: 0.9rem; }
-        .weekday-chip.active { background: var(--accent-primary); border-color: var(--accent-primary); color: #fff; font-weight: 600; }
+        .weekday-chip.active { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--bg-primary); font-weight: 600; }
         .weekday-chip:disabled { opacity: 0.4; cursor: not-allowed; }
-        .weekday-hint { font-size: 0.75rem; color: var(--text-secondary); margin-top: 6px; line-height: 1.5; }
+        .weekday-hint { font-size: 0.82rem; color: var(--text-secondary); margin-top: 6px; line-height: 1.5; }
+        .recurring-end-col input { width: 100%; min-width: 0; }
+
         .recurring-end-row {
             display: flex;
             align-items: flex-end;
@@ -1137,6 +1178,7 @@
         }
 
         .recurring-end-col {
+            min-width: 0;
             flex: 1;
             display: flex;
             flex-direction: column;
@@ -1159,8 +1201,8 @@
         .form-group label {
             font-weight: 500;
             margin-bottom: 6px;
-            color: var(--text-primary);
-            font-size: 0.95rem;
+            color: var(--text-secondary);
+            font-size: 0.88rem;
         }
 
         .form-group input[type="text"],
@@ -1199,8 +1241,8 @@
 
         .form-select {
             width: 100%;
-            padding: 8px 10px;
-            background-color: var(--bg-secondary);
+            padding: 9px 12px;
+            background-color: var(--bg-tertiary);
             border: 1px solid var(--bg-tertiary);
             border-radius: 6px;
             color: var(--text-primary);
@@ -1237,13 +1279,22 @@
             background-color: var(--bg-primary);
         }
 
-        .modal-footer {
-            display: flex;
-            gap: 12px;
-            justify-content: flex-end;
-            margin-top: 24px;
-            border-top: 1px solid var(--bg-tertiary);
-            padding-top: 20px;
+        .modal-footer { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 24px; border-top: 1px solid var(--bg-tertiary); }
+        .modal-footer .foot-left { display: flex; gap: 8px; margin-right: auto; }
+        #sleepUnlockBtn, #wrRegenBtn { margin-right: auto; }
+        #aiModal .modal-footer:has(#aiAddSelectedBtn[style*="none"]) { display: none; }   /* 解析出任務才有按鈕 */
+        @media (max-width: 768px) {
+            .modal.active { align-items: stretch; }
+            .modal.s.active { align-items: flex-end; }
+            .modal .modal-content, .modal.fix .modal-content { width: 100%; max-width: none; height: 100%; max-height: none; border: none; border-radius: 0; }
+            .modal.s .modal-content { max-width: none; height: auto; max-height: 90%; border-radius: 12px 12px 0 0; }
+            .modal-head { min-height: 56px; padding: 6px 8px 6px 16px; }
+            .modal-tabs { padding: 10px 16px; }
+            .modal-tabs .tabs button { font-size: 0.84rem; }
+            .modal-body { padding: 16px; }
+            .modal-body .seg-btn { padding: 7px 8px; }
+            .modal-footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+            .modal-footer .btn { padding: 9px 11px; font-size: 0.88rem; }
         }
 
         /* 空狀態 */
@@ -1295,7 +1346,7 @@
             white-space: nowrap;
         }
         .view-tab:hover { color: var(--text-primary); background-color: var(--bg-tertiary); }
-        .view-tab.active { background-color: var(--accent-primary); color: #fff; font-weight: 600; }
+        .view-tab.active { background-color: var(--accent-primary); color: var(--bg-primary); font-weight: 600; }
         .view-tab:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
         .running-box {
             flex: 1;
@@ -1316,7 +1367,7 @@
         }
 
         .stat-value {
-            font-size: 1.8rem;
+            font-size: 1.4rem;
             font-weight: 600;
             color: var(--accent-primary);
             margin-bottom: 4px;
@@ -1398,10 +1449,6 @@
             .task-item.desc-inline .task-line { flex-wrap: nowrap; }
             .task-item.desc-inline .task-line .task-description { flex: 1 1 auto; min-width: 0; }
             .task-item.desc-inline .task-line > .task-meta { flex: none; flex-wrap: nowrap; }
-
-            .modal-content {
-                max-width: 90%;
-            }
         }
 
         /* 過渡動畫 */
@@ -1434,16 +1481,8 @@
         .cloud-status.busy { color: var(--accent-primary); }
         .cloud-status.warn { color: var(--category-review); }
         .cloud-status.err { color: var(--accent-secondary); }
-        /* ⚙️ 設定視窗（v8.12.0）：四個分頁，標題與分頁列固定在上方 */
-        .set-modal { max-width: 640px; height: 86vh; padding-top: 0; }
-        .set-top { display: flex; justify-content: space-between; align-items: center; padding-top: 20px; }
-        .set-top .modal-header { margin: 0; }
-        .set-tabs { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--bg-secondary); padding: 12px 0; }
-        .set-tabs button { border: none; background: var(--bg-tertiary); color: var(--text-secondary); font: inherit; font-size: 0.88rem; padding: 9px 4px; border-radius: 6px; cursor: pointer; }
-        .set-tabs button.active { background: var(--accent-primary); color: #fff; font-weight: 600; }
+        /* ⚙️ 設定視窗（v8.12.0）的內容 */
         .set-page[hidden] { display: none; }
-        .set-sec { display: block; border-top: 1px solid var(--bg-tertiary); padding: 14px 0 18px; scroll-margin-top: 60px; }
-        .set-sec h4 { margin: 0 0 8px; font-size: 1rem; color: var(--text-primary); }
         .set-sub { margin-top: 12px; padding-left: 12px; border-left: 3px solid var(--bg-tertiary); }
         .set-line { display: flex; align-items: center; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
         .set-line .cloud-status { flex: 1 1 200px; margin: 0; }
@@ -1457,14 +1496,12 @@
         .set-sec .th-row input { width: 72px; }
         .set-inline { font-size: 0.88rem; color: var(--text-secondary); }
         .set-inline input { width: 64px; }
-        .set-note { font-size: 0.78rem; color: var(--text-secondary); line-height: 1.6; margin-top: 6px; }
-        .set-help { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.6; margin-top: 6px; }
+        .set-note { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.6; margin-top: 6px; }
+        .set-help { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.6; margin-top: 6px; }
         .set-help summary { cursor: pointer; }
         .set-help p { margin: 6px 0; }
         @media (max-width: 768px) {
-            .set-modal { width: 96%; padding: 0 14px 20px; }
-            .set-tabs button { font-size: 0.78rem; white-space: nowrap; }
-            .set-ico { display: block; }
+            .set-ico { display: none; }
             .set-grid { grid-template-columns: 1fr; gap: 4px; }
             .set-grid label { margin-top: 6px; }
         }
@@ -1673,8 +1710,6 @@
         .slip-ask button { min-height: 36px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--bg-secondary); background: var(--bg-secondary); color: var(--text-primary); font: inherit; font-size: 0.88rem; cursor: pointer; }
         .slip-ask button:hover, .slip-ask button.on { border-color: var(--accent-primary); }
         #rewardModal .slip-ask { margin-bottom: 12px; }
-        #taskModal .modal-footer { flex-wrap: wrap; }
-        #taskModal .modal-footer > div { flex-wrap: wrap; }
         .cancel-title { margin-bottom: 12px; font-weight: 600; overflow-wrap: anywhere; }
         .cancel-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin-bottom: 8px; border-radius: 8px; background: var(--bg-tertiary); cursor: pointer; }
         .cancel-opt[hidden] { display: none; }
@@ -1690,7 +1725,6 @@
         .clock-track:hover { opacity: 0.6; }
         .week-blk.track { --o: 0.2; }
         .week-blk.track > span { opacity: 0.55; }
-        #timeModal .modal-content { max-width: 560px; max-height: 88vh; overflow-y: auto; }
         .tl-sums { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; font-size: 0.85rem; }
         .tl-sum::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; background: var(--c); }
         .tl-sum.none::before { background: none; border: 1px dashed var(--text-secondary); }
@@ -1714,7 +1748,8 @@
         .pa-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .pa-num small { color: var(--text-secondary); }
         .time-advice { margin: 6px 0 12px; padding-left: 20px; font-size: 0.9rem; line-height: 1.7; }
-        #statsHistory .sd-head { margin-top: 14px; }
+        #statsHistory .sd-head { margin-top: 18px; }
+        #statsHistory .out-head .sd-head { margin: 0; }
         @media (max-width: 1100px) { .tb-kinds { grid-template-columns: repeat(3, 1fr); } }
         @media (max-width: 768px) {
             .tb-acts { width: 100%; }
@@ -1724,7 +1759,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.19.3';
+        const APP_VERSION = 'v8.19.4';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -3265,12 +3300,14 @@ function reply(obj) {
     <!-- 新增/編輯任務模態框 -->
     <div class="modal" id="taskModal">
         <div class="modal-content">
-            <div class="modal-header" id="modalTitle">新增任務</div>
+            <div class="modal-head"><div class="modal-header" id="modalTitle">新增任務</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
             <form id="taskForm">
+            <div class="modal-body">
                 <div class="gcal-lock-notice" id="gcalLockNotice" style="display: none;">
                     <span id="gcalLockText">📅 這是 Google 日曆活動：名稱、備註、日期、時刻、預計時間請至日曆編輯，TDM 也不能刪除。完成勾選、分類、標籤等仍可在這裡改。</span>
                     <a id="gcalLockLink" href="#" target="_blank" rel="noopener">在 Google 日曆開啟</a>
                 </div>
+                <div class="sec">
                 <div class="form-group">
                     <label>任務名稱 *</label>
                     <input type="text" id="taskTitle" required>
@@ -3282,79 +3319,24 @@ function reply(obj) {
                     <button type="button" class="btn btn-secondary btn-small" id="notesToSubtasksBtn" style="display:none; margin-top:6px;" title="備註每一行變成一個子任務，然後清空備註">🔀 轉換為子任務</button>
                 </div>
 
-                <div class="form-group">
-                    <label title="卡片上可切換 救命版／普通版／高強度">
-                        <input type="checkbox" id="taskIntensity">
-                        三種強度
-                    </label>
                 </div>
-
+                <div class="sec">
+                    <h4>時間</h4>
                 <div class="form-group">
-                    <label title="睡眠鎖定時，這個任務仍可開始、完成並登記用時（迴圈的下一次會沿用）。名稱是「每日復盤」的任務預設勾選">
-                        <input type="checkbox" id="taskSleepExempt">
-                        睡眠豁免
-                    </label>
-                </div>
-                <div id="intensityOptions" style="display: none;">
-                    <div class="form-group">
-                        <label>🆘 救命版 名稱（上方為普通版）</label>
-                        <input type="text" id="variantMinTitle" placeholder="最小可做的版本">
-                        <textarea id="variantMinDesc" placeholder="救命版備註..."></textarea>
-                    </div>
-                    <div class="form-group">
-                        <label>🔥 高強度 名稱</label>
-                        <input type="text" id="variantHighTitle" placeholder="高專注版本">
-                        <textarea id="variantHighDesc" placeholder="高強度備註..."></textarea>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label title="完成 block 後依權重隨機抽出，不排日期">
-                        <input type="checkbox" id="taskReward">
-                        獎勵任務
-                    </label>
-                    <div id="rewardOptions" style="display: none; margin-top: 8px;">
-                        <label style="font-size: 0.9em; color: var(--text-secondary);">🎲 出現權重（1–10，越高越常抽到）</label>
-                        <input type="number" id="rewardWeightInput" min="1" max="10" value="1" style="width: 80px; margin-top: 4px;">
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label>預定日期</label>
+                    <label>日期</label>
                     <select id="dateMode" class="form-select">
                         <option value="scheduled" selected>指定日期</option>
                         <option value="unscheduled" title="未排程，之後再排">📥 暫存區</option>
                         <option value="unlimited">不限期</option>
                     </select>
-                    <div id="dateInputGroup" style="margin-top: 8px;">
-                        <input type="date" id="taskDate" style="margin-bottom: 8px;">
-                        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
-                            <button type="button" class="btn btn-secondary btn-small" id="yesterdayBtn">昨天</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="todayBtn">今天</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="tomorrowBtn">明天</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="dayAfterBtn">後天</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="nextMonBtn">下週一</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="nextTueBtn">下週二</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="nextWedBtn">下週三</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="nextThuBtn">下週四</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="nextFriBtn">下週五</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="nextSatBtn">下週六</button>
-                            <button type="button" class="btn btn-secondary btn-small" id="nextSunBtn">下週日</button>
+                    <div id="dateInputGroup">
+                        <div class="date-pair">
+                            <div><label for="taskDate">哪一天</label><input type="date" id="taskDate"></div>
+                            <div title="一天內依時刻自動排序"><label for="taskTime">時刻（選填）</label><input type="time" id="taskTime"></div>
                         </div>
-                        <div style="margin-top: 10px;">
-                            <label style="font-size: 0.9em; color: var(--text-secondary); display: block; margin-bottom: 4px;">當天時刻 HH:MM（選填，一天內依時刻自動排序）</label>
-                            <input type="time" id="taskTime">
-                        </div>
+                        <div class="date-quick"><button type="button" class="btn btn-secondary btn-small" id="yesterdayBtn">昨天</button><button type="button" class="btn btn-secondary btn-small" id="todayBtn">今天</button><button type="button" class="btn btn-secondary btn-small" id="tomorrowBtn">明天</button><button type="button" class="btn btn-secondary btn-small" id="dayAfterBtn">後天</button></div>
+                        <div class="date-quick"><span>下週</span><button type="button" class="btn btn-secondary btn-small" id="nextMonBtn" title="下週一" aria-label="下週一">一</button><button type="button" class="btn btn-secondary btn-small" id="nextTueBtn" title="下週二" aria-label="下週二">二</button><button type="button" class="btn btn-secondary btn-small" id="nextWedBtn" title="下週三" aria-label="下週三">三</button><button type="button" class="btn btn-secondary btn-small" id="nextThuBtn" title="下週四" aria-label="下週四">四</button><button type="button" class="btn btn-secondary btn-small" id="nextFriBtn" title="下週五" aria-label="下週五">五</button><button type="button" class="btn btn-secondary btn-small" id="nextSatBtn" title="下週六" aria-label="下週六">六</button><button type="button" class="btn btn-secondary btn-small" id="nextSunBtn" title="下週日" aria-label="下週日">日</button></div>
                     </div>
-                </div>
-
-                <div class="form-group">
-                    <label>釘選</label>
-                    <select id="pinned" class="form-select">
-                        <option value="" selected>無</option>
-                        <option value="top">📌 置頂</option>
-                        <option value="bottom">📌 置底</option>
-                    </select>
                 </div>
 
                 <div class="form-group">
@@ -3369,22 +3351,17 @@ function reply(obj) {
                         <label>Block 數量（每 block = 30 分鐘）</label>
                         <div style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">
                             <input type="number" id="blockSelect" min="2" max="99" value="2"
-                                   style="width: 80px; padding: 6px 8px; border: 1px solid var(--bg-tertiary); border-radius: 6px; font-size: 14px; background: var(--bg-secondary); color: var(--text-primary);">
+                                   style="width: 80px;">
                             <span id="blockTimeCalc" style="color: var(--text-secondary); font-size: 13px;">= 60 分鐘（1 小時）</span>
                         </div>
                     </div>
                 </div>
 
-                <div class="form-group">
-                    <label>任務類型</label>
-                    <select id="taskType" class="form-select">
-                        <option value="accumulative" title="習慣養成（閱讀、運動）：多累積＝實際－預估；少做了＝預估－實際">📈 累積型</option>
-                        <option value="goal" selected title="超出預估 15% 以上＝浪費、少 15% 以上＝節省，其餘算準時">🎯 任務型</option>
-                    </select>
                 </div>
-
+                <div class="sec">
+                    <h4>分類</h4>
                 <div class="form-group">
-                    <label>分類</label>
+                    <label>類別</label>
                     <select id="category" class="form-select">
                         <option value="career" selected>💼 事業</option>
                         <option value="recharge">⚡ 充電活動</option>
@@ -3405,11 +3382,30 @@ function reply(obj) {
                     <div class="tag-container form-tag-picker" id="tagCheckboxes"></div>
                 </div>
 
-                <div class="form-group">
-                    <label>
-                        <input type="checkbox" id="taskRecurring">
-                        啟用定時迴圈
-                    </label>
+                </div>
+                <div class="sec">
+                    <h4>開關</h4>
+                    <div class="opts">
+                    <label class="form-group opt" title="卡片上可切換 救命版／普通版／高強度"><input type="checkbox" id="taskIntensity">三種強度</label>
+                    <label class="form-group opt" title="睡眠鎖定時，這個任務仍可開始、完成並登記用時（迴圈的下一次會沿用）。名稱是「每日復盤」的任務預設勾選"><input type="checkbox" id="taskSleepExempt">睡眠豁免</label>
+                    <label class="form-group opt" title="完成 block 後依權重隨機抽出，不排日期"><input type="checkbox" id="taskReward">獎勵任務</label>
+                    <label class="form-group opt" title="完成後自動排下一次"><input type="checkbox" id="taskRecurring">定時迴圈</label>
+                    </div>
+                <div id="rewardOptions" class="form-group" style="display: none;">
+                    <label for="rewardWeightInput">出現權重（1–10，越高越常抽到）</label>
+                    <input type="number" id="rewardWeightInput" min="1" max="10" value="1">
+                </div>
+                <div id="intensityOptions" style="display: none;">
+                    <div class="form-group">
+                        <label>🆘 救命版 名稱（上方為普通版）</label>
+                        <input type="text" id="variantMinTitle" placeholder="最小可做的版本">
+                        <textarea id="variantMinDesc" placeholder="救命版備註..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>🔥 高強度 名稱</label>
+                        <input type="text" id="variantHighTitle" placeholder="高專注版本">
+                        <textarea id="variantHighDesc" placeholder="高強度備註..."></textarea>
+                    </div>
                 </div>
 
                 <div id="recurringOptions" style="display: none;">
@@ -3495,6 +3491,26 @@ function reply(obj) {
                     </div>
                 </div>
 
+                </div>
+                <details class="sec" id="taskMore">
+                    <summary>其他 <small id="taskMoreHint"></small></summary>
+                <div class="form-group">
+                    <label>釘選</label>
+                    <select id="pinned" class="form-select">
+                        <option value="" selected>無</option>
+                        <option value="top">📌 置頂</option>
+                        <option value="bottom">📌 置底</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>任務類型</label>
+                    <select id="taskType" class="form-select">
+                        <option value="accumulative" title="習慣養成（閱讀、運動）：多累積＝實際－預估；少做了＝預估－實際">📈 累積型</option>
+                        <option value="goal" selected title="超出預估 15% 以上＝浪費、少 15% 以上＝節省，其餘算準時">🎯 任務型</option>
+                    </select>
+                </div>
+
                 <div class="form-group" id="actualTimeGroup" style="display: none;">
                     <label>實際完成時間（分鐘）</label>
                     <input type="number" id="actualTime" min="0">
@@ -3504,35 +3520,26 @@ function reply(obj) {
                     <label>本次產出和下一步建議</label>
                     <textarea id="editNextStepNotes" placeholder="記錄產出、改進方向、下一步計劃..."></textarea>
                 </div>
-
+                </details>
+            </div>
                 <div class="modal-footer">
-                    <div style="display: flex; gap: 6px; margin-right: auto;">
-                        <button type="button" class="btn btn-secondary btn-small" id="duplicateTaskBtn" style="display: none;">
-                            📋 複製
-                        </button>
-                        <button type="button" class="btn btn-danger btn-small" id="deleteTaskBtn" style="display: none;">
-                            🗑️ 刪除
-                        </button>
-                        <button type="button" class="btn btn-secondary btn-small" id="cancelTaskBtn" style="display: none;" title="決定不做了：記下理由，不算刪除也不算完成">
-                            🚫 取消安排
-                        </button>
+                    <div class="foot-left">
+                        <button type="button" class="btn btn-secondary" id="duplicateTaskBtn" style="display: none;">複製</button>
+                        <button type="button" class="btn btn-secondary" id="cancelTaskBtn" style="display: none;" title="決定不做了：記下理由，不算刪除也不算完成">取消安排</button>
+                        <button type="button" class="btn btn-danger" id="deleteTaskBtn" style="display: none;">刪除</button>
                     </div>
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('taskModal')">
-                        取消
-                    </button>
-                    <button type="submit" class="btn btn-primary">
-                        保存
-                    </button>
+                    <button type="submit" class="btn btn-primary">儲存</button>
                 </div>
             </form>
         </div>
     </div>
 
     <!-- 取消安排（v8.19.1） -->
-    <div class="modal" id="cancelModal">
-        <div class="modal-content" style="max-width: 460px;">
-            <div class="modal-header">🚫 取消安排</div>
+    <div class="modal s" id="cancelModal">
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header">🚫 取消安排</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
             <form id="cancelForm" autocomplete="off">
+            <div class="modal-body">
                 <div class="cancel-title" id="cancelTitle"></div>
                 <label class="cancel-opt"><input type="radio" name="cancelKind" value="all"><span><b>全部取消</b><small id="cancelAllHint"></small></span></label>
                 <label class="cancel-opt" id="cancelRestOpt"><input type="radio" name="cancelKind" value="rest"><span><b>未做取消</b><small id="cancelRestHint"></small></span></label>
@@ -3541,6 +3548,7 @@ function reply(obj) {
                     <label for="cancelReason">取消理由 *</label>
                     <textarea id="cancelReason" required maxlength="500" placeholder="為什麼決定不做？"></textarea>
                 </div>
+            </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" onclick="closeModal('cancelModal')">返回</button>
                     <button type="submit" class="btn btn-danger" id="cancelOkBtn" disabled>確定取消安排</button>
@@ -3552,29 +3560,29 @@ function reply(obj) {
     <!-- 編輯分類／群組／標籤模態框（v6.6.0） -->
     <div class="modal" id="catalogModal">
         <div class="modal-content">
-            <div class="modal-header">編輯分類／群組／標籤</div>
+            <div class="modal-head"><div class="modal-header">編輯分類／群組／標籤</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div id="catalogBody"></div>
+            </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('catalogModal')">取消</button>
                 <button type="button" class="btn btn-primary" id="catalogSaveBtn">儲存</button>
             </div>
         </div>
     </div>
 
     <!-- ⚙️ 設定（v8.5.1「變更金鑰」；v8.12.0 改成一個視窗四個分頁，欄位直接在裡面填，不再另開視窗） -->
-    <div class="modal" id="keysModal">
-        <div class="modal-content set-modal">
-            <div class="set-top">
-                <div class="modal-header">⚙️ 設定</div>
-                <button type="button" class="btn btn-secondary btn-small" onclick="closeModal('keysModal')">關閉</button>
-            </div>
-            <div class="set-tabs" id="setTabs" role="tablist" aria-label="設定分類">
+    <div class="modal l fix" id="keysModal">
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header">⚙️ 設定</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-tabs">
+            <div class="tabs" id="setTabs" role="tablist" aria-label="設定分類">
                 <button type="button" role="tab" data-tab="account" aria-controls="setAccount"><span class="set-ico">🔄</span> 帳號與同步</button>
                 <button type="button" role="tab" data-tab="routine" aria-controls="setRoutine"><span class="set-ico">🕐</span> 作息與課表</button>
                 <button type="button" role="tab" data-tab="records" aria-controls="setRecords"><span class="set-ico">⏱️</span> 任務與紀錄</button>
                 <button type="button" role="tab" data-tab="backup" aria-controls="setBackup"><span class="set-ico">💾</span> 備份</button>
             </div>
-
+            </div>
+            <div class="modal-body">
             <div class="set-page" id="setAccount" role="tabpanel">
                 <section class="set-sec" id="setGoogle">
                     <h4>🔑 Google 帳號</h4>
@@ -3762,6 +3770,7 @@ function reply(obj) {
                     <div class="set-line"><button type="button" class="btn btn-secondary btn-small" id="exportFileBtn">💾 匯出備份檔…</button><button type="button" class="btn btn-secondary btn-small" id="importFileBtn">📂 匯入備份檔（合併）…</button></div>
                 </section>
             </div>
+            </div>
         </div>
     </div>
 
@@ -3769,9 +3778,10 @@ function reply(obj) {
     <!-- 上課心得沒寫進 Notion 時的提示（不會自動消失） -->
     <div class="notion-notice" id="notionNotice" role="alert" hidden></div>
 
-    <div class="modal" id="fixedDoneModal">
-        <div class="modal-content" style="max-width: 420px;">
-            <div class="modal-header" id="fixedDoneTitle">完成</div>
+    <div class="modal s" id="fixedDoneModal">
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header" id="fixedDoneTitle">完成</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div class="sync-help" id="fixedDoneHint"></div>
             <div class="form-group">
                 <label for="fixedDoneProc">💭 過程思考（選填，自動儲存）</label>
@@ -3780,6 +3790,7 @@ function reply(obj) {
             <div class="form-group" style="margin-top: 10px;">
                 <label for="fixedDoneOutput">產出</label>
                 <textarea id="fixedDoneOutput" placeholder="這堂課學到什麼？有什麼想法或下一步？" style="min-height: 90px;"></textarea>
+            </div>
             </div>
             <div class="modal-footer">
                 <a id="fixedDoneLink" href="#" target="_blank" rel="noopener" style="margin-right: auto; align-self: center; color: var(--accent-primary);" hidden>在 Notion 開啟</a>
@@ -3791,8 +3802,9 @@ function reply(obj) {
 
     <!-- ✨ AI 新增任務：口語輸入 → Gemini 解析 → 預覽確認後才加入（只新增，不修改／刪除既有任務） -->
     <div class="modal" id="aiModal">
-        <div class="modal-content" style="max-width: 560px;">
-            <div class="modal-header">✨ AI 新增任務（Gemini）</div>
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header">✨ AI 新增任務（Gemini）</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div id="aiMain">
                 <div class="ai-key-status">
                     🔑 已設定 API Key ·
@@ -3813,8 +3825,8 @@ function reply(obj) {
                 </div>
                 <div id="aiPreview" class="ai-preview"></div>
             </div>
+            </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('aiModal')">關閉</button>
                 <button type="button" class="btn btn-primary" id="aiAddSelectedBtn" style="display: none;">加入勾選的任務</button>
             </div>
         </div>
@@ -3822,8 +3834,9 @@ function reply(obj) {
 
     <!-- 匯入備份檔：先選來源（資料夾或單一檔案），選了資料夾再列出裡面的備份檔 -->
     <div class="modal" id="backupImportModal">
-        <div class="modal-content" style="max-width: 520px;">
-            <div class="modal-header">📂 匯入備份檔</div>
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header">📂 匯入備份檔</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div class="sync-help">
                 請先選擇備份放在哪裡，不會自動載入任何檔案。載入是與目前資料「合併」，不會清空現有任務。
             </div>
@@ -3838,8 +3851,8 @@ function reply(obj) {
                 <div class="sync-help" id="backupListSummary" style="margin: 16px 0 8px;"></div>
                 <div id="backupList"></div>
             </div>
+            </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('backupImportModal')">取消</button>
                 <button type="button" class="btn btn-primary" id="backupLoadBtn" disabled>載入選取的備份</button>
             </div>
         </div>
@@ -3847,14 +3860,16 @@ function reply(obj) {
 
     <!-- 資料衝突模態框（雲端同步／匯入備份檔共用） -->
     <div class="modal" id="conflictModal">
-        <div class="modal-content" style="max-width: 600px;">
-            <div class="modal-header" id="conflictTitle">資料有衝突</div>
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header" id="conflictTitle">資料有衝突</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div class="sync-help" id="conflictSummary"></div>
             <div id="conflictList"></div>
             <div style="font-weight: 600; margin: 14px 0 8px;">要怎麼處理這些衝突？</div>
             <div id="conflictOptions"></div>
             <div class="sync-help" style="margin: 8px 0 0;">
                 沒有衝突的修改（例如兩台改的是不同任務）已自動合併，不受這個選擇影響。套用前會先備份本機資料。
+            </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="conflictLaterBtn">稍後再說</button>
@@ -3864,9 +3879,10 @@ function reply(obj) {
     </div>
 
     <!-- 完成時間詢問模態框 -->
-    <div class="modal" id="completeTimeModal">
-        <div class="modal-content" style="max-width: 400px;">
-            <div class="modal-header">任務已完成 ✅</div>
+    <div class="modal s" id="completeTimeModal">
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header">任務已完成 ✅</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div style="margin-bottom: 20px; color: var(--text-secondary);">
                 請輸入實際完成時間（分鐘）
             </div>
@@ -3888,10 +3904,10 @@ function reply(obj) {
             </div>
             <div class="form-group">
                 <label id="nextStepLabel">本次產出和下一步建議</label>
-                <textarea id="nextStepNotes" placeholder="這個 block 產出了什麼？下一步要做什麼？" style="min-height: 80px;"></textarea>
+                <textarea id="nextStepNotes" placeholder="這個 block 產出了什麼？下一步要做什麼？" ></textarea>
                 <div class="output-required-hint" id="nextStepHint" hidden>必填：寫下本次產出和下一步，才能領取獎勵</div>
             </div>
-
+            </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="app.cancelCompleteTime()">
                     取消
@@ -3907,9 +3923,10 @@ function reply(obj) {
     </div>
 
     <!-- Block 時間記錄模態框 -->
-    <div class="modal" id="blockTimeModal">
-        <div class="modal-content" style="max-width: 400px;">
-            <div class="modal-header" id="blockTimeModalTitle">Block X/Y 完成！</div>
+    <div class="modal s" id="blockTimeModal">
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header" id="blockTimeModalTitle">Block X/Y 完成！</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div style="margin-bottom: 16px; color: var(--text-secondary);" id="blockTimeModalHint">本段預計：30 分鐘</div>
             <div class="form-group">
                 <label>本段實際用時（分鐘）</label>
@@ -3924,8 +3941,9 @@ function reply(obj) {
             </div>
             <div class="form-group">
                 <label id="blockOutputLabel">本次產出和下一步建議</label>
-                <textarea id="blockOutput" placeholder="這個 block 產出了什麼？下一步要做什麼？" style="min-height: 80px;"></textarea>
+                <textarea id="blockOutput" placeholder="這個 block 產出了什麼？下一步要做什麼？" ></textarea>
                 <div class="output-required-hint" id="blockOutputHint" hidden>必填：寫下本次產出和下一步，才能領取獎勵</div>
+            </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="blockTimeUseEstimateBtn">使用預計時間 (30分)</button>
@@ -3935,9 +3953,10 @@ function reply(obj) {
     </div>
 
     <!-- 獎勵視窗（v8.1.0）：小視窗；不可點背景關閉，必須選「儲存」或「使用」 -->
-    <div class="modal" id="rewardModal" data-sticky="1">
-        <div class="modal-content" style="max-width: 420px;">
-            <div class="modal-header" id="rewardTitle">🎉 完成一個 block！</div>
+    <div class="modal s" id="rewardModal" data-sticky="1">
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header" id="rewardTitle">🎉 完成一個 block！</div></div>
+            <div class="modal-body">
             <div class="slip-ask" hidden></div>
             <div class="form-group" id="rewardOutputWrap" hidden>
                 <div class="form-group">
@@ -3967,6 +3986,7 @@ function reply(obj) {
             <div class="reward-cheer" id="rewardCheer"></div>
             <div class="reward-timer" id="rewardTimer" hidden></div>
             <div class="reward-full-msg" id="rewardFullMsg" hidden></div>
+            </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="rewardPutBackBtn" hidden>放回存摺</button>
                 <button type="button" class="btn btn-secondary" id="rewardSaveBtn">💾 儲存獎勵</button>
@@ -3977,12 +3997,22 @@ function reply(obj) {
     </div>
 
     <!-- 睡前視窗（v8.2.3）：睡眠時段自動跳出，不可點背景關閉；去睡覺提示＋當日彙整＋逾期處理＋緊急解鎖 -->
-    <div class="modal" id="sleepModal" data-sticky="1">
+    <div class="modal l" id="sleepModal" data-sticky="1">
         <div class="modal-content">
-            <div class="modal-header">🌙 該睡覺了</div>
+            <div class="modal-head"><div class="modal-header">🌙 該睡覺了</div></div>
+            <div class="modal-body">
             <div class="sleep-lead" id="sleepLead"></div>
             <div class="sleep-finish" id="sleepFinishBox" hidden></div>
             <div id="sleepExemptBox" hidden></div>
+            <div class="sleep-section">
+                <h4><span>⏰ 逾期處理 <span id="sleepOverdueCount"></span></span></h4>
+                <div class="sleep-hint">今天沒做完的任務，排到明天以後再睡（不改固定排程迴圈的基準日）。</div>
+                <div id="sleepOverdue"></div>
+                <div class="sleep-overdue-bar" id="sleepOverdueBar">
+                    <button type="button" class="btn btn-secondary" id="sleepOverdueTomorrow">全部改到明天</button>
+                    <button type="button" class="btn btn-primary" id="sleepOverdueApply">套用勾選的 0 項</button>
+                </div>
+            </div>
             <div class="sleep-section">
                 <h4><span>📋 今日彙整 <span class="sleep-day" id="sleepDayLabel"></span></span><button type="button" class="btn btn-secondary" id="sleepCopyBtn">📋 複製到 Obsidian</button></h4>
                 <div id="sleepSummaryTable"></div>
@@ -3996,18 +4026,10 @@ function reply(obj) {
                 <div class="sleep-hint">今天完成的任務可以在這裡改實際用時，改完自動儲存；✏️ 開啟任務編輯。</div>
                 <div id="sleepEditList"></div>
             </details>
-            <div class="sleep-section">
-                <h4><span>⏰ 逾期處理 <span id="sleepOverdueCount"></span></span></h4>
-                <div class="sleep-hint">今天沒做完的任務，排到明天以後再睡（不改固定排程迴圈的基準日）。</div>
-                <div id="sleepOverdue"></div>
-                <div class="sleep-overdue-bar" id="sleepOverdueBar">
-                    <button type="button" class="btn btn-secondary" id="sleepOverdueTomorrow">全部改到明天</button>
-                    <button type="button" class="btn btn-primary" id="sleepOverdueApply">套用勾選的 0 項</button>
-                </div>
-            </div>
             <div class="sleep-section" id="sleepUnlockBox" hidden>
                 <label for="sleepUnlockReason">緊急解鎖理由 *（會列在今天的彙整裡，過了 12 點也算今天）</label>
                 <textarea id="sleepUnlockReason" placeholder="為什麼今晚必須熬夜？" style="min-height: 60px;"></textarea>
+            </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="sleepUnlockBtn">🚨 緊急解鎖 1 小時</button>
@@ -4020,98 +4042,69 @@ function reply(obj) {
     <!-- 時間軸（v8.19.0）：補登、切開、改時間與分類 -->
     <div class="modal" id="timeModal">
         <div class="modal-content">
-            <div class="modal-header">🕘 時間軸</div>
+            <div class="modal-head"><div class="modal-header">🕘 時間軸</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div class="cv-datenav"><button type="button" id="timePrev" aria-label="前一天">‹</button><span class="cv-date" id="timeDay"></span><button type="button" id="timeNext" aria-label="後一天">›</button></div>
             <div class="tl-sums" id="timeSum"></div>
             <div id="timeLines"></div>
-            <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="closeModal('timeModal')">關閉</button></div>
+            </div>
         </div>
     </div>
 
     <!-- 時間統計模態框 -->
-    <div class="modal" id="statsModal">
-        <div class="modal-content" style="max-width: 700px; max-height: 80vh;">
-            <div class="modal-header">⏱️ 時間統計對比</div>
-
-            <div style="display: flex; gap: 8px; margin-bottom: 20px;">
-                <button class="btn btn-secondary" id="todayStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;">
-                    今天
-                </button>
-                <button class="btn btn-secondary" id="weekStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;" title="最近 7 天">
-                    本週
-                </button>
-                <button class="btn btn-secondary" id="lastWeekStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;" title="上週日～週六＋AI 週報">
-                    上週
-                </button>
-                <button class="btn btn-secondary" id="monthStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;">
-                    本月
-                </button>
-                <button class="btn btn-secondary" id="timeStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;" title="每週計時：計畫與實際、滑走原因、占比">
-                    計時
-                </button>
-                <button class="btn btn-secondary" id="historyStatsBtn" style="flex: 1; padding-left: 4px; padding-right: 4px; justify-content: center;" title="每週占比與封存的任務">
-                    歷史
-                </button>
-            </div>
-
-            <div style="overflow-y: auto; max-height: 500px;">
+    <div class="modal l fix" id="statsModal">
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header">📊 統計</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-tabs"><div class="tabs">
+                <button type="button" id="todayStatsBtn">今天</button>
+                <button type="button" id="weekStatsBtn" title="最近 7 天">本週</button>
+                <button type="button" id="lastWeekStatsBtn" title="上週日～週六＋AI 週報">上週</button>
+                <button type="button" id="monthStatsBtn">本月</button>
+                <button type="button" id="timeStatsBtn" title="每週計時：計畫與實際、滑走原因、占比">計時</button>
+                <button type="button" id="historyStatsBtn" title="每週占比與封存的任務">歷史</button>
+            </div></div>
+            <div class="modal-body">
                 <div id="statsHistory"></div>
                 <div id="statsWeekNav"></div>
+                <div id="statsTotals">
+                    <div><div class="stat-value" id="totalPlanned">0</div><div class="stat-label">預計時間</div></div>
+                    <div><div class="stat-value" id="totalActual">0</div><div class="stat-label">實際時間</div></div>
+                    <div><div class="stat-value" id="totalDiff">0</div><div class="stat-label">時間收支</div></div>
+                </div>
                 <div id="statsDefs"></div>
                 <div id="statsCancel"></div>
                 <div id="statsTable"></div>
-                <div id="nonContinuousCount" style="margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary);"></div>
+                <div id="nonContinuousCount" class="sleep-hint"></div>
                 <div id="statsOutputs"></div>
-                <div id="categoryBreakdown" style="margin-top: 16px;"></div>
-                <div id="dailyTrendChart" style="margin-top: 16px;"></div>
+                <div id="categoryBreakdown"></div>
+                <div id="dailyTrendChart"></div>
                 <div id="statsWeekly"></div>
-            </div>
-
-            <div id="statsTotals" style="margin-top: 20px; padding: 12px; background-color: var(--bg-tertiary); border-radius: 6px;">
-                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; text-align: center;">
-                    <div>
-                        <div class="stat-value" id="totalPlanned">0</div>
-                        <div class="stat-label">預計時間</div>
-                    </div>
-                    <div>
-                        <div class="stat-value" id="totalActual">0</div>
-                        <div class="stat-label">實際時間</div>
-                    </div>
-                    <div>
-                        <div class="stat-value" id="totalDiff">0</div>
-                        <div class="stat-label">時間收支</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('statsModal')">
-                    關閉
-                </button>
             </div>
         </div>
     </div>
 
 
     <!-- AI 週報（v8.2.0） -->
-    <div class="modal" id="weeklyReportModal">
-        <div class="modal-content" style="max-width: 640px; max-height: 85vh; overflow-y: auto;">
-            <div class="modal-header" id="wrTitle">🧠 AI 週報</div>
+    <div class="modal l" id="weeklyReportModal">
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header" id="wrTitle">🧠 AI 週報</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div id="wrBody"></div>
+            </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" id="wrRegenBtn">🔄 重新產生</button>
-                <button type="button" class="btn btn-primary" onclick="closeModal('weeklyReportModal')">知道了</button>
             </div>
         </div>
     </div>
 
     <!-- 批次修改（v8.2.0） -->
     <div class="modal" id="batchModal">
-        <div class="modal-content" style="max-width: 560px; max-height: 85vh; overflow-y: auto;">
-            <div class="modal-header" id="batchTitle">批次修改</div>
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header" id="batchTitle">批次修改</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body">
             <div id="batchBody"></div>
+            </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeModal('batchModal')">取消</button>
                 <button type="button" class="btn btn-primary" id="batchApplyBtn">套用</button>
             </div>
         </div>
@@ -6665,7 +6658,7 @@ function reply(obj) {
                     if (changed && this.cloud) this.cloud.markDirty();
                 } catch (e) {
                     console.error('保存數據失敗:', e);
-                    this.showNotification('⚠️ 保存數據失敗');
+                    this.showNotification('⚠️ 儲存資料失敗');
                 }
             }
 
@@ -6690,7 +6683,7 @@ function reply(obj) {
                     this._persist();
                 } catch (e) {
                     console.error('保存數據失敗:', e);
-                    this.showNotification('⚠️ 保存數據失敗');
+                    this.showNotification('⚠️ 儲存資料失敗');
                 }
                 this.updateUI();
             }
@@ -8848,7 +8841,7 @@ function reply(obj) {
                                 ${thresholds.keepDays ? `<button type="button" data-log-day="1" ${day >= today ? 'disabled' : ''} aria-label="後一天">›</button>` : ''}</div>
                             <button type="button" class="btn btn-secondary" id="soCopyBtn">📋 複製${LOG_MODES[mode]}表格</button>
                         </div>
-                        <div class="log-modes" role="group" aria-label="檢視內容">${Object.entries(LOG_MODES).map(([k, n]) => `<button type="button" data-log-mode="${k}" class="${k === mode ? 'active' : ''}" aria-pressed="${k === mode}">${n}</button>`).join('')}</div>
+                        <div class="log-modes tabs" role="group" aria-label="檢視內容">${Object.entries(LOG_MODES).map(([k, n]) => `<button type="button" data-log-mode="${k}" class="${k === mode ? 'active' : ''}" aria-pressed="${k === mode}">${n}</button>`).join('')}</div>
                         ${this._summaryTableHtml(sum, mode, true)}
                         <details class="sleep-md-wrap">
                             <summary>Markdown 原文（複製失敗時可手動選取）</summary>
@@ -11192,6 +11185,7 @@ function reply(obj) {
                     b.setAttribute('aria-selected', String(on));
                     $(b.getAttribute('aria-controls')).hidden = !on;
                 });
+                document.querySelector('#keysModal .modal-body').scrollTop = 0;
             }
             _fillSettings() {
                 this._fillGcalForm();
@@ -12881,6 +12875,8 @@ function reply(obj) {
                             }
                         }
                     }
+                    $('taskMore').open = false;
+                    this._taskMoreHint();
                 });
 
                 // 提交任務表單
@@ -12911,6 +12907,7 @@ function reply(obj) {
                     $('intensityOptions').style.display = e.target.checked ? 'block' : 'none';
                 });
                 $('taskReward').addEventListener('change', (e) => this.applyRewardFormMode(e.target.checked));
+                $('taskForm').addEventListener('change', () => this._taskMoreHint());
                 $('taskRecurring').addEventListener('change', (e) => {
                     $('recurringOptions').style.display = e.target.checked ? 'block' : 'none';
                 });
@@ -13203,6 +13200,7 @@ function reply(obj) {
             openModal(modalId, title = '') {
                 const modal = $(modalId);
                 modal.classList.add('active');
+                if (modalId !== 'sleepModal') modal.querySelector('.modal-body').scrollTop = 0;
                 if (modalId === 'taskModal') {
                     this.setFixedFormLock(null);
                     $('notesToSubtasksBtn').style.display = 'none';
@@ -13258,6 +13256,13 @@ function reply(obj) {
                         const grp = el.closest('.form-group');
                         if (grp) grp.classList.toggle('gcal-locked', locked);
                     });
+            }
+
+            // 「其他」收合時，標題旁寫出目前的值（v8.19.4）
+            _taskMoreHint() {
+                const pin = { top: '置頂', bottom: '置底' }[$('pinned').value] || '不釘選', used = $('actualTime').value;
+                $('taskMoreHint').textContent = [$('taskReward').checked ? '' : pin, $('taskType').value === 'goal' ? '任務型' : '累積型',
+                    $('actualTimeGroup').style.display !== 'none' && used ? `實際 ${used} 分` : ''].filter(Boolean).join('・');
             }
 
             openEditModal(taskId) {
@@ -13366,6 +13371,8 @@ function reply(obj) {
 
                 this.setFixedFormLock(task);
                 this._loadRecurTimes(task);
+                $('taskMore').open = !!task.completed;   // 完成的任務：直接看到實際時間與產出
+                this._taskMoreHint();
 
                 // v8.9.5 轉換為子任務（子任務本身、固定行程不顯示）
                 const n2s = $('notesToSubtasksBtn');
@@ -14250,6 +14257,7 @@ function reply(obj) {
                 });
                 this._statsPeriod = period;
                 this.renderStats(period);
+                document.querySelector('#statsModal .modal-body').scrollTop = 0;
             }
 
             selectFilterButton(btn, filterValue) {
@@ -15333,13 +15341,13 @@ function reply(obj) {
                     .concat([...new Set(all.flatMap(r => Object.keys(r.pct)))].filter(c => !CATEGORY_META[c]));
                 const f = v => (Number.isFinite(v) ? v.toFixed(1) : '–');
                 const sum = r => Object.values(r.pct).reduce((a, b) => a + b, 0);
-                const tab = (k, l) => `<button type="button" class="btn ${src === k ? 'btn-primary' : 'btn-secondary'} btn-small" data-share-src="${k}">${l}</button>`;
+                const tab = (k, l) => `<button type="button" class="${src === k ? 'active' : ''}" aria-pressed="${src === k}" data-share-src="${k}">${l}</button>`;
                 const notes = rows.filter(r => r.note);
                 const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
                 const range = w => { const { start, end } = shareWeekRange(w); return `${md(start)}–${md(end)}`; };
                 el.innerHTML = `
-                    <div class="out-head"><div class="sd-head" style="margin:0;">每週占比（％，週日～週六，24 小時 × 7 天＝100）</div>
-                        <span class="so-btns" style="margin:0;">${tab('toggl', 'Toggl')} ${tab('time', '計時')} ${tab('tdm', 'TDM 任務')}</span></div>
+                    <div class="out-head"><div class="sd-head">每週占比（％，週日～週六，24 小時 × 7 天＝100）</div>
+                        <span class="tabs share-src">${tab('toggl', 'Toggl')} ${tab('time', '計時')} ${tab('tdm', 'TDM 任務')}</span></div>
                     ${rows.length ? `<div class="share-wrap"><table class="share-table"><thead><tr><th>週次</th>${cols.map(c => `<th>${escapeHtml(kinds ? c : categoryText(c))}</th>`).join('')}${src === 'tdm' ? '<th>合計</th><th>任務</th>' : ''}</tr></thead>
                         <tbody>${rows.map(r => `<tr><td>${escapeHtml(r.week)} <small>${range(r.week)}</small>${r.open ? ' <small>進行中</small>' : r.partial ? ' <small>不完整</small>' : ''}</td>${cols.map(c => `<td>${f(r.pct[c])}</td>`).join('')}${src === 'tdm' ? `<td>${f(sum(r))}</td><td>${r.n}</td>` : ''}</tr>`).join('')}</tbody></table></div>`
                         : '<div class="sleep-hint">還沒有紀錄。</div>'}
@@ -15564,17 +15572,17 @@ function reply(obj) {
                 const catEl = $('categoryBreakdown');
                 const catKeys = Object.keys(byCategory);
                 if (catKeys.length >= 2) {
-                    let catHtml = `<div style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:8px;">分類分析</div>
-                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px,1fr)); gap:8px;">`;
+                    let catHtml = `<div class="sd-head">分類分析</div>
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(100px,1fr)); gap:8px;">`;
                     catKeys.forEach(cat => {
                         const d = byCategory[cat];
                         const catTb = d.timeBalance;
                         const diffColor = catTb >= 0 ? '#51cf66' : '#ff6b6b';
-                        catHtml += `<div style="background:var(--bg-tertiary);padding:10px;border-radius:6px;text-align:center;">
-                            <div style="font-weight:600;margin-bottom:4px;">${escapeHtml(categoryText(cat))}</div>
+                        catHtml += `<div style="background:var(--bg-tertiary);padding:10px 6px;border-radius:6px;text-align:center;">
+                            <div style="font-size:0.85rem;font-weight:600;margin-bottom:4px;">${escapeHtml(categoryText(cat))}</div>
                             <div style="font-size:0.8rem;color:var(--text-secondary);">${d.count} 個任務</div>
-                            <div style="font-size:0.8rem;">${d.planned}分 → ${d.actual}分</div>
-                            <div style="font-size:0.8rem;color:${diffColor};">${catTb >= 0 ? '+' : ''}${catTb}分（時間收支）</div>
+                            <div style="font-size:0.8rem;">${d.planned} → ${d.actual} 分</div>
+                            <div style="font-size:0.8rem;color:${diffColor};">收支 ${catTb >= 0 ? '+' : ''}${catTb}分</div>
                         </div>`;
                     });
                     catHtml += '</div>';
@@ -15677,7 +15685,7 @@ function reply(obj) {
                         return `<text x="${xAt(i)}" y="${chartH - 8}" font-size="${period === 'month' ? 10 : 12}" fill="var(--text-secondary)" text-anchor="middle">${text}</text>`;
                     }).join('');
 
-                    let trendHtml = `<div style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:8px;">每日預定／實際時間（分鐘）</div>
+                    let trendHtml = `<div class="sd-head">每日預定／實際時間（分鐘）</div>
                         <svg viewBox="0 0 ${chartW} ${chartH}" style="width:100%; height:auto; display:block;">
                             <line x1="${padL}" y1="${padTop + plotH}" x2="${chartW - padR}" y2="${padTop + plotH}" stroke="var(--text-secondary)" stroke-opacity="0.3" stroke-width="1"></line>
                             <polyline points="${toPoints(dailyPlanned)}" fill="none" stroke="${plannedColor}" stroke-width="2"></polyline>
@@ -16122,10 +16130,10 @@ function reply(obj) {
         // 關閉模態框（點擊外部）
         document.querySelectorAll('.modal').forEach(modal => {
             modal.addEventListener('click', (e) => {
-                if (e.target === modal && !modal.dataset.sticky) {
-                    modal.classList.remove('active');
-                }
+                if (e.target === modal && !modal.dataset.sticky) closeModal(modal.id);
             });
+            // ✕＝點視窗外：完成用時、資料衝突等視窗的「取消」處理都掛在那裡（v8.19.4）
+            modal.querySelector('.modal-x')?.addEventListener('click', () => modal.click());
         });
 
         // 初始化
