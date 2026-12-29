@@ -23,8 +23,8 @@ function timedApp(tasks, t = T0) {
     return app;
 }
 
-test('類別：分類、名稱推測；指定的優先；子任務跟主任務', () => {
-    const k = (title, category, extra) => lib.timeKindOf({ title, category, ...extra });
+test('舊的名稱推測（只給 v8.19.2 的一次性轉換用）', () => {
+    const k = (title, category, extra) => lib.legacyKindGuess({ title, category, ...extra });
     assert.equal(k('複習免疫', 'career'), '學業');
     assert.equal(k('回rp', 'recharge', { groupId: 'grp_reward' }), '輸出');
     assert.equal(k('看DC私訊／企劃旁觀', 'recharge'), '娛樂');
@@ -32,8 +32,7 @@ test('類別：分類、名稱推測；指定的優先；子任務跟主任務',
     assert.equal(k('運動或拉筋', 'life'), '身體');
     assert.equal(k('洗衣服', 'life'), '生活');
     assert.equal(k('週復盤', 'review'), '復盤');
-    assert.equal(k('回rp', 'recharge', { timeKind: '娛樂' }), '娛樂');
-    assert.equal(lib.timeKindOf({ title: 'a' }, { title: 'b', category: 'life' }), '生活');
+    assert.equal(lib.legacyKindGuess({ title: 'a' }, { title: 'b', category: 'life' }), '生活');
 });
 
 test('執行就計時、一次只計一件事；獎勵、作息會停掉學業', () => {
@@ -189,7 +188,7 @@ test('封存檔損毀：不覆寫', async () => {
 });
 
 test('計畫快照：任務分類加總、睡眠與用餐、第一件學業', () => {
-    const app = makeApp(lib, [task('A', { time: '08:00' }), task('B', { time: '10:00', category: 'recharge', title: '回rp' }), task('C', { date: '2020-01-01' }), task('n', { estimatedTime: 'non-continuous' })]);
+    const app = makeApp(lib, [task('A', { time: '08:00' }), task('B', { time: '10:00', category: 'recharge', title: '回rp', timeKind: '輸出' }), task('C', { date: '2020-01-01' }), task('n', { estimatedTime: 'non-continuous' })]);
     const p = app.planOfDay(today);
     assert.equal(p.min['學業'], 30); assert.equal(p.min['輸出'], 30); assert.equal(p.first, 480);
     assert.equal(p.min['睡覺'], 420); assert.ok(p.min['生活'] > 60);

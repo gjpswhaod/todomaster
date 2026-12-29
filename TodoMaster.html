@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.19.1 -任務管理工具</title>
+    <title>TodoMaster v8.19.2 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -684,10 +684,10 @@
             border-color: var(--accent-primary);
             background-color: var(--bg-tertiary);
         }
-        /* v8.3.0：卡片底色依分類（顏色同時鐘視圖，低透明度避免妨礙閱讀；v8.3.1 再調暗 14%→8%） */
-        .task-item.cat-tint { background-color: color-mix(in srgb, var(--cat-color) 8%, var(--bg-secondary)); }
+        /* v8.3.0：卡片底色依作息（v8.19.2；顏色同時鐘視圖，低透明度避免妨礙閱讀；v8.3.1 再調暗 14%→8%；v8.19.2 九種顏色要分得出來，改 20%） */
+        .task-item.cat-tint { background-color: color-mix(in srgb, var(--cat-color) 20%, var(--bg-secondary)); }
         .form-group .form-tag-picker .tag-item { margin-bottom: 0; font-weight: normal; user-select: none; }
-        .task-item.cat-tint:hover { background-color: color-mix(in srgb, var(--cat-color) 13%, var(--bg-secondary)); }
+        .task-item.cat-tint:hover { background-color: color-mix(in srgb, var(--cat-color) 27%, var(--bg-secondary)); }
         /* v8.4.3：Google 日曆活動卡片底色一律黑色（不套分類顏色），側邊色條＝日曆顏色 */
         /* v8.5.2：日曆活動有顏色時用 cat-tint（和一般任務同樣的淡化程度，顏色＝日曆顏色）；沒有顏色時黑色 */
         .task-item.gcal-card { background-color: #000; }
@@ -997,7 +997,7 @@
         .catalog-row input { padding: 6px 8px; border: 1px solid var(--bg-tertiary); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); font-size: 14px; }
         .catalog-row .catalog-emoji { width: 3.2em; text-align: center; flex: none; }
         .catalog-row .catalog-name { flex: 1; min-width: 0; }
-        .catalog-row .catalog-color { width: 34px; height: 30px; padding: 2px; flex: none; cursor: pointer; }
+        .catalog-row .catalog-kind { flex: none; padding: 6px 4px; border: 1px solid var(--bg-tertiary); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); font-size: 14px; }
         .catalog-row.catalog-deleted .catalog-name { text-decoration: line-through; opacity: 0.5; }
         .catalog-row.catalog-dragging { opacity: 0.6; outline: 2px dashed var(--text-secondary); border-radius: 6px; }
         .catalog-handle { cursor: grab; touch-action: none; user-select: none; padding: 4px 2px; color: var(--text-secondary); flex: none; }
@@ -1725,7 +1725,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.19.1';
+        const APP_VERSION = 'v8.19.2';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;
         // ===== 獎勵任務（v8.1.0）=====
@@ -2418,16 +2418,14 @@ function reply(obj) {
             } else L.push('- （沒有）');
             return L.join('\n') + '\n';
         }
-        // 預設 4 個分類；名稱/emoji/顏色/順序可自訂，也可新增分類（key = c_xxx），皆存在 catalog.categories，
+        // 預設 4 個分類；名稱/emoji/預設作息（kind，v8.19.2 起取代分類顏色）/順序可自訂，也可新增分類（key = c_xxx），皆存在 catalog.categories，
         // applyCategoryCatalog() 依 order 重建 CATEGORY_META（物件鍵順序即顯示順序）
         const CATEGORY_DEFAULTS = {
-            career: { emoji: '💼', label: '事業', color: '#465bb3' },
-            recharge: { emoji: '⚡', label: '充電活動', color: '#990099' },
-            life: { emoji: '🏠', label: '生活必須', color: '#2da608' },
-            review: { emoji: '🔍', label: '復盤', color: '#e36a00' }
+            career: { emoji: '💼', label: '事業', kind: '學業' },
+            recharge: { emoji: '⚡', label: '充電活動', kind: '放鬆' },
+            life: { emoji: '🏠', label: '生活必須', kind: '生活' },
+            review: { emoji: '🔍', label: '復盤', kind: '復盤' }
         };
-        // v8.19.0 以前的預設色：編輯過名稱等而一併存下來的，視為沒改過顏色
-        const CATEGORY_OLD_COLORS = { career: '#4a9eff', recharge: '#a78bfa', life: '#34d399', review: '#fbbf24' };
         const CATEGORY_META = Object.fromEntries(Object.entries(CATEGORY_DEFAULTS).map(([k, v]) => [k, { ...v }]));
         // 依 order 排序 keys；沒有 order 的以它在原清單的位置當作 order（同值時維持原順序）
         function sortKeysByOrder(keys, orderOf) {
@@ -2440,9 +2438,9 @@ function reply(obj) {
             const keys = [...Object.keys(CATEGORY_DEFAULTS), ...Object.keys(over).filter(k => !CATEGORY_DEFAULTS[k] && over[k].label && !over[k].deleted)];
             for (const k of Object.keys(CATEGORY_META)) delete CATEGORY_META[k];
             for (const k of sortKeysByOrder(keys, k => over[k] && over[k].order)) {
-                const def = CATEGORY_DEFAULTS[k] || { emoji: '📁', label: k, color: '#94a3b8' };
+                const def = CATEGORY_DEFAULTS[k] || { emoji: '📁', label: k, kind: '學業' };
                 const o = over[k] || {};
-                CATEGORY_META[k] = { emoji: o.emoji || def.emoji, label: o.label || def.label, color: o.color && o.color.toLowerCase() !== CATEGORY_OLD_COLORS[k] ? o.color : def.color };
+                CATEGORY_META[k] = { emoji: o.emoji || def.emoji, label: o.label || def.label, kind: TOGGL_KINDS.includes(o.kind) ? o.kind : def.kind };
             }
         }
         function categoryText(key) {
@@ -3349,13 +3347,6 @@ function reply(obj) {
                 </div>
 
                 <div class="form-group">
-                    <label for="taskTimeKind">計時類別</label>
-                    <select id="taskTimeKind" class="form-select" title="執行這個任務時，時間算在哪一類；自動＝依分類和名稱判斷">
-                        <option value="" selected>自動</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
                     <label>釘選</label>
                     <select id="pinned" class="form-select">
                         <option value="" selected>無</option>
@@ -3397,6 +3388,13 @@ function reply(obj) {
                         <option value="recharge">⚡ 充電活動</option>
                         <option value="life">🏠 生活必須</option>
                         <option value="review">🔍 復盤</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="taskTimeKind">預設作息</label>
+                    <select id="taskTimeKind" class="form-select" title="執行這個任務時計在哪一類，也是卡片的顏色；依分類＝用分類的預設作息">
+                        <option value="" selected>依分類</option>
                     </select>
                 </div>
 
@@ -4215,7 +4213,7 @@ function reply(obj) {
         // w＝滑走的原因、q＝這段問過「有滑走嗎」、ai＝按「等 AI」幾次、tired＝從「累了」開始的休息、auto＝完成任務時自動停的（of＝停之前在做什麼）、del＝已刪除的切換點
         // catalog.plan['日期'] = { min: { 類別: 分鐘 }, first, at }：當天一早的計畫（之後改期、刪除都不影響），first＝第一件學業的預定時刻（分鐘）
         // catalog.share['k_<週次>'] = 每週彙整（timeWeek）；catalog.prefs.timeArch = { until, purge, at }：早於 until 的已封存、早於 purge 的已移除（毫秒）
-        // 顏色＝使用者 Toggl 專案的顏色（v8.19.1，取自截圖）；任務四大類型 CATEGORY_DEFAULTS 用同一組，兩邊要一起改
+        // 顏色＝使用者 Toggl 專案的顏色（v8.19.1，取自截圖）；任務卡片、鐘面、週、月都用這一組（taskColor）
         const TIME_KIND_META = {
             睡覺: { emoji: '😴', color: '#525266' }, 生活: { emoji: '🏠', color: '#2da608' }, 身體: { emoji: '🏃', color: '#06a893' },
             學業: { emoji: '📖', color: '#465bb3' }, 輸入: { emoji: '📥', color: '#0b83d9' }, 放鬆: { emoji: '🍃', color: '#990099' },
@@ -4230,9 +4228,14 @@ function reply(obj) {
         const STUDY_KIND = '學業', SLIP_KIND = '娛樂', SLIP_TITLE = '滑走';
         const SLIP_REASONS = { 通知: '🔔 看到通知', 累了: '😮‍💨 累了', 等AI: '⏳ 等 AI', 其他: '其他' };
         const TIME_MISCLICK_MS = 30000, TIME_GAP_MS = 5 * 60000, SLIP_ASK_MS = 10 * 60000, SLIP_ASK_WITHIN_MS = 12 * 3600000;
-        // 任務的計時類別：表單有指定就用指定的，否則依分類與名稱推測（使用者 2026-12-29：「執行任務時不用再多操作一次」）
+        // 任務的作息（v8.19.2）：任務的「預設作息」（子任務沒設就看主任務）→ 所屬分類的預設作息。正在計時的那一類最優先，見 TodoApp.kindNow()
         function timeKindOf(task, parent = null) {
             for (const t of [task, parent]) if (t && TOGGL_KINDS.includes(t.timeKind)) return t.timeKind;
+            const src = parent || task || {}, cat = CATEGORY_META[src.category];
+            return src.course || !cat ? STUDY_KIND : cat.kind;
+        }
+        // v8.19.0–8.19.1 依分類與名稱推測的作息，只給 seedKinds() 轉換舊任務用
+        function legacyKindGuess(task, parent = null) {
             const src = parent || task || {}, title = `${(parent && parent.title) || ''} ${(task && task.title) || ''}`;
             if (src.course) return STUDY_KIND;
             if (src.category === 'review') return '復盤';
@@ -6498,6 +6501,7 @@ function reply(obj) {
 
             init() {
                 try {
+                    this._bootAt = Date.now();
                     this.loadFromStorage();
                     this._loadRunning(true);
                     this.ensureRewardGroup();
@@ -6742,7 +6746,7 @@ function reply(obj) {
                     const g = stripFixedLocked(task, updates);
                     if (g.blocked) this.showNotification(fixedLockMsg(task));
                     updates = g.updates;
-                    const blocksBefore = task.completedBlocks || 0;
+                    const blocksBefore = task.completedBlocks || 0, kindBefore = this.timeKind(task);
                     const before = `${task.date}|${task.time}|${task.estimatedTime}`;
                     const size = `${task.estimatedTime}|${task.blocks || 0}`;
                     // v8.9.15：舊的迴圈任務沒有排程基準日 → 延後前先記下原日期，延到今天後才算得出「還要補 n 次」
@@ -6763,6 +6767,7 @@ function reply(obj) {
                     else if (updates.completed === false) delete task.doneIntensity;
                     this._syncSegLog(task);
                     this.saveToStorage();
+                    if ('timeKind' in updates || 'category' in updates) this._retrack(task, kindBefore);
                     if (updates.completed || 'completedBlocks' in updates) this._trackProgress(task, blocksBefore);
                 }
             }
@@ -7059,6 +7064,7 @@ function reply(obj) {
                 const c = this.cloud;
                 if (c && c.configured && !['auth', 'error'].includes(c.state)
                     && (c.state === 'syncing' || c.state === 'conflict' || c.meta.lastSyncedAt < getTodayMidnight().getTime())) return;
+                try { if (this.seedKinds()) this.renderTasks(); } catch (e) { console.error('預設作息轉換失敗:', e); }
                 try { this.splitDoneSegments(); } catch (e) { console.error('每日成果拆分失敗:', e); }
             }
 
@@ -7125,7 +7131,8 @@ function reply(obj) {
 
             _createSubtaskCard(sub, ctx) {
                 const li = document.createElement('li');
-                li.className = 'task-item subtask fade-in' + (sub.completed ? ' completed' : '');
+                li.className = 'task-item subtask fade-in cat-tint' + (sub.completed ? ' completed' : '');
+                li.style.setProperty('--cat-color', this._taskColor(sub));
                 li.draggable = !!ctx?.isDraggable;
                 li.dataset.taskId = sub.id;
                 if (this.runningTaskId === sub.id && !sub.completed) li.classList.add('running');
@@ -7329,10 +7336,43 @@ function reply(obj) {
                 this.renderTimeBar();
                 return true;
             }
-            timeNow() { return timeEvents(this.catalog.time).pop() || null; }
+            timeNow() {
+                if (this._nowOf !== this.catalog.time) { this._nowOf = this.catalog.time; this._nowEv = timeEvents(this.catalog.time).pop() || null; }
+                return this._nowEv;
+            }
             _track(val, { force = false, s = this._now() } = {}) { return this._timeWrite(switchTime(this.catalog.time, s, val, () => this._timeId(), force)); }
             _paint(from, to, val) { return this._timeWrite(paintTime(this.catalog.time, from, to, val, () => this._timeId())); }
             timeKind(task) { return timeKindOf(task, task && task.parentId ? this.getTaskById(task.parentId) : null); }
+            // 卡片、鐘面、週、月的顏色用這個：正在計時的那一類 > 任務的預設作息 > 分類的預設作息；子任務在計時，主任務也跟著
+            kindNow(task) {
+                const cur = this.timeNow();
+                if (cur && cur.k && cur.t && !task.completed && (cur.t === task.id || (this.getTaskById(cur.t) || {}).parentId === task.id)) return cur.k;
+                return this.timeKind(task);
+            }
+            // 改了預設作息或分類：正在計時的這段原本用預設的，跟著改（在時間軸另外指定過的不動）。before＝改之前的 timeKind
+            _retrack(task, before) {
+                const cur = this.timeNow(), run = cur && cur.t ? this.getTaskById(cur.t) : null;
+                if (!run || cur.r || cur.k !== before || (run.id !== task.id && run.parentId !== task.id)) return;
+                const k = this.timeKind(run), { id, at, ...v } = cur;
+                if (k !== before) this._timeWrite({ [id]: { ...v, k } });
+            }
+            // 一次性轉換：以前依名稱推測、和分類預設不同的作息，寫成任務的「預設作息」，歸類才不會悄悄改變。
+            // 有設同步時等這次開 App 後同步過才做，免得蓋掉別台較新的修改
+            seedKinds() {
+                if (this.catalog.prefs.kindSeed) return 0;
+                const c = this.cloud;
+                if (c && c.configured && (c.state === 'syncing' || c.state === 'conflict' || !(c.meta.lastSyncedAt > this._bootAt))) return 0;
+                let n = 0;
+                for (const t of [...this.tasks].sort((a, b) => !!a.parentId - !!b.parentId)) {
+                    const p = t.parentId ? this.getTaskById(t.parentId) : null;
+                    if (t.completed || t.compressed || TOGGL_KINDS.includes(t.timeKind) || (p && TOGGL_KINDS.includes(p.timeKind))) continue;
+                    const k = legacyKindGuess(t, p);
+                    if (k !== timeKindOf(t, p)) { t.timeKind = k; n++; }
+                }
+                this.catalog.prefs = { ...this.catalog.prefs, kindSeed: { at: this._now() } };
+                this.saveToStorage();
+                return n;
+            }
             _timeTitle(task) { const p = task.parentId ? this.getTaskById(task.parentId) : null; return p ? `${p.title}／${task.title}` : task.title; }
             _trackTask(task, opts) { return this._track({ k: this.timeKind(task), t: task.id, n: this._timeTitle(task) }, opts); }
             // 「現在執行中」改變時跟著計時；停止執行只停任務的計時，手動點的作息不動
@@ -7347,7 +7387,7 @@ function reply(obj) {
                 const cur = this.timeNow();
                 if (!cur || cur.t !== task.id || cur.r) return;
                 if (task.completed) this._track({ k: '', auto: 1 });
-                else if ((task.completedBlocks || 0) > beforeBlocks) this._trackTask(task, { force: true });
+                else if ((task.completedBlocks || 0) > beforeBlocks) this._track({ k: cur.k, t: task.id, n: this._timeTitle(task) }, { force: true });
             }
             // 這個任務從上一段完成後計了幾分鐘（完成視窗預填）；沒計時＝0
             trackedMinutes(task) {
@@ -7554,8 +7594,7 @@ function reply(obj) {
                 $('timePrev').onclick = () => this.openTimeline(addDaysToDate(this._lineDay, -1));
                 $('timeNext').onclick = () => this.openTimeline(addDaysToDate(this._lineDay, 1));
                 $('sleepTrackBtn').onclick = () => { this.startRoutine('睡覺'); this._sleepTrackBtn(); };
-                ['taskTitle', 'category', 'taskReward'].forEach(id => $(id).addEventListener('input', () => this._timeKindHint()));
-                ['category', 'taskReward'].forEach(id => $(id).addEventListener('change', () => this._timeKindHint()));
+                $('category').addEventListener('change', () => this._timeKindHint());
                 this._snapshotPlan();
             }
             _sleepTrackBtn() {
@@ -7563,11 +7602,11 @@ function reply(obj) {
                 $('sleepTrackBtn').disabled = on;
                 $('sleepTrackBtn').textContent = on ? '😴 睡覺計時中' : '😴 開始計時睡覺';
             }
-            // 任務表單「計時類別」的「自動」選項：顯示目前會歸到哪一類
-            _timeKindHint() {
-                const ed = this.currentEditingTask, parent = ed && ed.parentId ? this.getTaskById(ed.parentId) : null;
-                const guess = timeKindOf({ ...(ed || {}), timeKind: null, title: $('taskTitle').value, category: $('category').value, groupId: $('taskReward').checked ? REWARD_GROUP_ID : null }, parent);
-                $('taskTimeKind').options[0].textContent = `自動（${guess}）`;
+            // 任務表單「預設作息」的第一個選項：沒指定時會用哪一類
+            _timeKindHint(ed = this.currentEditingTask) {
+                const parent = ed && ed.parentId ? this.getTaskById(ed.parentId) : null;
+                const k = timeKindOf({ ...(ed || {}), timeKind: null, category: $('category').value }, parent);
+                $('taskTimeKind').options[0].textContent = `${parent ? '跟主任務' : '依分類'}（${k}）`;
             }
 
             // --- 每天的計畫快照：早上到開始第一件學業（最晚 10:00）為止跟著更新，之後固定 ---
@@ -7690,15 +7729,15 @@ function reply(obj) {
                 if (end <= from) return '結束要晚於開始';
                 if (end > now) return '還沒到的時間不能登記';
                 const live = this.timeNow();
-                const same = k === x.k && n === (x.n || '');
-                const val = k ? { k, n, w, q: 1, ai: x.ai, tired: x.tired, ...(same || k === x.k ? { t: x.t, r: x.r } : {}) } : { k: '' };
+                const same = k === x.k || (k !== '睡覺' && !!n && n === (x.n || ''));   // 只改類別、名稱沒動＝還是同一個任務（v8.19.2）
+                const val = k ? { k, n, w, q: 1, ai: x.ai, tired: x.tired, ...(same ? { t: x.t, r: x.r } : {}) } : { k: '' };
                 const mk = () => this._timeId();
                 const step1 = from > x.s || (to !== null && to < x.e) ? paintTime(this.catalog.time, x.s, x.open ? null : x.e, { k: '' }, mk) : {};
                 const mid = { ...this.catalog.time };
                 for (const [id, v] of Object.entries(step1)) mid[id] = { ...v, at: now };
                 const step2 = paintTime(mid, from, to, val, mk);
                 this._timeWrite({ ...step1, ...step2 });
-                // 正在計時的那段改成別的類別 → 執行中的任務也停下來
+                // 正在計時的那段改成別的事 → 執行中的任務也停下來
                 if (x.open && live && live.t && !val.t && this.runningTaskId === live.t) this._setRunning(null);
                 return '';
             }
@@ -9072,7 +9111,7 @@ function reply(obj) {
                 const ph = { categories: '分類名稱', groups: '群組名稱', tags: '標籤名稱' }[kind];
                 let extra = '';
                 if (kind === 'categories') {
-                    extra = `<input type="color" class="catalog-color" value="${escapeHtml(d.color || '#94a3b8')}" aria-label="顏色">`;
+                    extra = `<select class="catalog-kind" aria-label="預設作息" title="預設作息：這個分類的任務沒指定時用這一類計時和上色">${TOGGL_KINDS.map(k => `<option value="${k}"${k === (d.kind || STUDY_KIND) ? ' selected' : ''}>${k}</option>`).join('')}</select>`;
                     if (key !== null && CATEGORY_DEFAULTS[key]) {
                         const def = CATEGORY_DEFAULTS[key];
                         extra += `<button type="button" class="btn btn-secondary btn-small catalog-reset" title="恢復預設：${escapeHtml(def.emoji + ' ' + def.label)}">↺</button>`;
@@ -9103,7 +9142,7 @@ function reply(obj) {
                         <button type="button" class="btn btn-secondary btn-small catalog-add">＋ 新增${title.replace('迴圈', '')}</button>
                     </div>`;
                 const catRows = Object.keys(CATEGORY_META).map(k =>
-                    this._catalogRowHtml('categories', k, { emoji: CATEGORY_META[k].emoji, name: CATEGORY_META[k].label, color: CATEGORY_META[k].color })).join('');
+                    this._catalogRowHtml('categories', k, { emoji: CATEGORY_META[k].emoji, name: CATEGORY_META[k].label, kind: CATEGORY_META[k].kind })).join('');
                 const groupRows = this.allGroupIds().map(id =>
                     this._catalogRowHtml('groups', id, { emoji: this.groupEmoji(id), name: this.groupDisplayName(id) })).join('');
                 const tagRows = this.sortedTags().map(tag =>
@@ -9116,7 +9155,7 @@ function reply(obj) {
 
                 const addRow = (sec) => {
                     const kind = sec.dataset.kind;
-                    const d = kind === 'categories' ? { emoji: '📁', color: '#94a3b8' } : kind === 'groups' ? { emoji: '🔁' } : {};
+                    const d = kind === 'categories' ? { emoji: '📁' } : kind === 'groups' ? { emoji: '🔁' } : {};
                     sec.querySelector('.catalog-list').insertAdjacentHTML('beforeend', this._catalogRowHtml(kind, null, d));
                     const input = sec.querySelector('.catalog-row:last-child .catalog-name');
                     input.focus();
@@ -9132,10 +9171,10 @@ function reply(obj) {
                         const def = CATEGORY_DEFAULTS[row.dataset.key];
                         row.querySelector('.catalog-emoji').value = def.emoji;
                         row.querySelector('.catalog-name').value = def.label;
-                        row.querySelector('.catalog-color').value = def.color;
+                        row.querySelector('.catalog-kind').value = def.kind;
                     } else if (btn.classList.contains('catalog-del')) {
                         const del = row.classList.toggle('catalog-deleted');
-                        row.querySelectorAll('input').forEach(el => { el.disabled = del; });
+                        row.querySelectorAll('input, select').forEach(el => { el.disabled = del; });
                         if (!btn.dataset.delTitle) btn.dataset.delTitle = btn.title;
                         btn.textContent = del ? '↩️' : '🗑️';
                         btn.title = del ? '取消刪除' : btn.dataset.delTitle;
@@ -9194,7 +9233,7 @@ function reply(obj) {
                     isNew: !!row.dataset.new,
                     emoji: row.querySelector('.catalog-emoji').value.trim(),
                     name: row.querySelector('.catalog-name').value.trim(),
-                    color: row.querySelector('.catalog-color') ? row.querySelector('.catalog-color').value : null,
+                    kind: row.querySelector('.catalog-kind') ? row.querySelector('.catalog-kind').value : null,
                     deleted: row.classList.contains('catalog-deleted')
                 })).filter(r => !(r.isNew && !r.name));   // 沒填名稱的新增列直接略過
                 const cats = rowsOf('categories'), groups = rowsOf('groups'), tagRows = rowsOf('tags');
@@ -9241,9 +9280,9 @@ function reply(obj) {
                     const key = r.isNew ? `c_${genId()}` : r.key;
                     const cur = CATEGORY_META[key];
                     const effective = cur
-                        ? { emoji: cur.emoji, label: cur.label, color: cur.color, order: cat.categories[key]?.order ?? catKeys.indexOf(key) }
+                        ? { emoji: cur.emoji, label: cur.label, kind: cur.kind, order: cat.categories[key]?.order ?? catKeys.indexOf(key) }
                         : {};
-                    put(cat.categories, key, effective, { emoji: r.emoji || (cur ? cur.emoji : '📁'), label: r.name, color: r.color || '#94a3b8', order: i });
+                    put(cat.categories, key, effective, { emoji: r.emoji || (cur ? cur.emoji : '📁'), label: r.name, kind: r.kind || STUDY_KIND, order: i });
                 });
                 applyCategoryCatalog(cat);
 
@@ -9986,7 +10025,7 @@ function reply(obj) {
                 li.classList.add(`time-${task.estimatedTime}`);
 
                 li.dataset.taskId = task.id;
-                // v8.3.0：卡片底色＝分類顏色（與時鐘視圖相同，透明度較低）；分類／標籤／預計時間不再顯示在卡片上
+                // v8.3.0：卡片底色＝作息顏色（v8.19.2，原本是分類顏色）（與時鐘視圖相同，透明度較低）；分類／標籤／預計時間不再顯示在卡片上
                 // v8.4.3：Google 日曆活動卡片不用分類顏色；v8.5.2：底色＝日曆顏色，淡化程度和一般任務相同（沒有顏色時黑色）
                 if (isFixedTask(task)) {
                     const gc = gcalCardColors(fixedTaskColor(task));
@@ -11742,12 +11781,9 @@ function reply(obj) {
                 const md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`, end = lastDayOf(task);
                 return end > task.date ? ` ${md(task.date)}–${md(end)}` : '';
             }
-            _taskColor(task) {
-                const c = CATEGORY_META[task.category] && CATEGORY_META[task.category].color;
-                return /^#[0-9a-f]{6}$/i.test(c || '') ? c : '#94a3b8';
-            }
+            _taskColor(task) { return TIME_KIND_META[this.kindNow(task)].color; }   // v8.19.2：作息顏色
 
-            // v8.4.3：時鐘視圖顏色——Google 日曆活動用日曆上設定的顏色（task.gcal.color），其他任務用分類顏色
+            // v8.4.3：時鐘視圖顏色——Google 日曆活動用日曆上設定的顏色（task.gcal.color），其他任務用作息顏色
             _clockColor(task) {
                 if (isFixedTask(task) && fixedTaskColor(task)) return fixedTaskColor(task);
                 return this._taskColor(task);
@@ -11837,7 +11873,7 @@ function reply(obj) {
                         const title = `<title>${escapeHtml(busyBlockLabel(b) + tail)}</title>`;
                         if (b.kind === 'sleep') { svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-sleep">${title}</path>`; return; }
                         if (b.kind === 'meal') {
-                            const lc = this._taskColor({ category: 'life' });   // v8.9.2：「生活」分類顏色，鐘面上不放 emoji
+                            const lc = TIME_KIND_META.生活.color;   // v8.9.2：「生活」顏色，鐘面上不放 emoji
                             svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-meal${b.end <= nowMin ? ' done' : ''}" style="fill:${lc};stroke:${lc}" data-meal="${b.meal}">${title}</path>`;
                             return;
                         }
@@ -11857,7 +11893,7 @@ function reply(obj) {
                     // 實際使用獎勵的時間（v8.17.0）：疊在最上面，不佔環
                     rewards.forEach((x, i) => {
                         const m0 = Math.max(x.start, off), m1 = Math.min(x.end, off + 720);
-                        if (m1 > m0) svg += `<path d="${arc(m0, m1, 36, R - 2)}" class="clock-reward" style="fill:${this._taskColor({ category: 'recharge' })}" data-reward="${i}"><title>${escapeHtml(x.label)}</title></path>`;
+                        if (m1 > m0) svg += `<path d="${arc(m0, m1, 36, R - 2)}" class="clock-reward" style="fill:${TIME_KIND_META.放鬆.color}" data-reward="${i}"><title>${escapeHtml(x.label)}</title></path>`;
                     });
                     // 刻度與數字
                     for (let h = 0; h < 12; h++) {
@@ -11945,7 +11981,7 @@ function reply(obj) {
                 const LO = lo * 60, HI = hi * 60;
                 this._weekHours = { lo, hi };
                 const pos = (a, b) => `top:calc(var(--wh) * ${((a - LO) / 60).toFixed(4)});height:calc(var(--wh) * ${((b - a) / 60).toFixed(4)})`;
-                const lifeColor = this._taskColor({ category: 'life' });
+                const lifeColor = TIME_KIND_META.生活.color;
                 const bars = layoutDayBars(this.tasks.filter(t => !isSubtask(t) && isAllDayEvent(t)), days);
                 let heads = '', cols = '';
                 this._weekItems = {};   // 日期 → 那欄畫出來的方塊（拖曳預覽用，順序同 data-k）
@@ -11971,7 +12007,7 @@ function reply(obj) {
                     const tracks = segs.filter(x => x.end > LO && x.start < HI).map(x => `<button type="button" class="week-blk track" data-seg="${escapeHtml(x.id)}" data-day="${d}" style="--c:${x.color};${pos(Math.max(LO, x.start), Math.min(HI, x.end))};left:0;width:100%" title="${escapeHtml(x.label)}" aria-label="${escapeHtml(x.label)}">${x.end - x.start >= 20 ? `<span>${escapeHtml(x.name)}</span>` : ''}</button>`).join('');
                     const gifts = rewards.filter(x => x.end > LO && x.start < HI).map(x => {   // 實際使用獎勵的時間（v8.17.0）：窄條，疊在右邊
                         rewardLabels.push(x.label);
-                        return `<button type="button" class="week-reward" data-reward="${rewardLabels.length - 1}" style="--c:${this._taskColor({ category: 'recharge' })};${pos(Math.max(LO, x.start), Math.min(HI, x.end))}" title="${escapeHtml(x.label)}" aria-label="${escapeHtml(x.label)}"></button>`;
+                        return `<button type="button" class="week-reward" data-reward="${rewardLabels.length - 1}" style="--c:${TIME_KIND_META.放鬆.color};${pos(Math.max(LO, x.start), Math.min(HI, x.end))}" title="${escapeHtml(x.label)}" aria-label="${escapeHtml(x.label)}"></button>`;
                     }).join('');
                     const blocks = splitColumns(this._weekItems[d]).map(x => `<button type="button" class="week-blk ${x.cls}" ${x.attr} data-k="${x.k}" style="--c:${x.color};${pos(x.start, x.end)};left:${(x.lane / x.lanes * 100).toFixed(2)}%;width:${(100 / x.lanes).toFixed(2)}%" title="${escapeHtml(x.tip)}" aria-label="${escapeHtml(x.tip)}">${x.end - x.start >= 20 ? `<span>${escapeHtml(x.name)}</span>` : ''}</button>`).join('');
                     heads += `<div class="week-hd${d === today ? ' today' : ''}">${WEEKDAY_LABELS[dayOfWeek(d)]}<strong>${md(d)}</strong>${nightChips}</div>`;
@@ -13161,10 +13197,10 @@ function reply(obj) {
                     const grp = $(id).closest('.form-group');
                     if (grp) grp.style.display = on ? 'none' : '';
                 });
-                this._timeKindHint();
                 const rec = $('taskRecurring');
                 // v8.2.5：新增到獎勵任務的任務一律預設「充電」分類（編輯既有任務不改）
                 if (on && !this.currentEditingTask && CATEGORY_META.recharge) $('category').value = 'recharge';
+                this._timeKindHint();
                 if (on) {
                     rec.checked = false;
                     $('taskGroup').checked = false;
@@ -13259,7 +13295,7 @@ function reply(obj) {
 
                 $('category').value = task.category;
                 $('taskTimeKind').value = task.timeKind || '';   // v8.19.0
-                $('taskTimeKind').options[0].textContent = `自動（${this.timeKind({ ...task, timeKind: null })}）`;
+                this._timeKindHint(task);
 
                 $('taskRecurring').checked = task.recurring && task.recurring.enabled;
                 $('recurringOptions').style.display = task.recurring && task.recurring.enabled ? 'block' : 'none';
@@ -14398,7 +14434,7 @@ function reply(obj) {
                     title: '名稱', description: '備註', date: '日期', time: '時刻', category: '分類', taskType: '任務類型',
                     estimatedTime: '預計時間', blocks: 'Block 數', completedBlocks: '已完成 Block', blockTimes: 'Block 用時', blockAt: 'Block 完成時間', segLog: '每段紀錄', splitBase: '已移出段數', splitOrig: '拆分前大小', splitFrom: '拆分自', parentId: '主任務',
                     tags: '標籤', completed: '完成狀態', completedAt: '完成時間', completedDate: '完成日期', actualTime: '實際用時',
-                    timeBalance: '時間收支', nextStepNotes: '下一步', timeKind: '計時類別', pinned: '釘選', recurring: '迴圈設定', intensityEnabled: '強度選擇', intensity: '目前強度', doneIntensity: '完成的強度', sleepExempt: '睡眠豁免', variants: '強度版本',
+                    timeBalance: '時間收支', nextStepNotes: '下一步', timeKind: '預設作息', pinned: '釘選', recurring: '迴圈設定', intensityEnabled: '強度選擇', intensity: '目前強度', doneIntensity: '完成的強度', sleepExempt: '睡眠豁免', variants: '強度版本',
                     recurringCreated: '已建立下一次', groupId: '群組', groupName: '群組名稱', groupCycleMode: '群組週期',
                     groupDelayMode: '群組順延', seriesId: '系列', paused: '暫停迴圈'
                 };
