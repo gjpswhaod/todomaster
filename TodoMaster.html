@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.20.0 -任務管理工具</title>
+    <title>TodoMaster v8.21.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1726,6 +1726,12 @@
         .tb-title small { color: var(--text-secondary); }
         .tb-acts, .slip-btns, .tb-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
         .tb-acts .btn { padding: 9px 14px; }
+        .tb-breaks, .sleep-timer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .tb-breaks > span { color: var(--text-secondary); font-size: 0.88rem; }
+        .tb-break { min-width: 96px; }
+        .sleep-timer { flex-basis: 100%; }
+        .sleep-timer .btn-secondary { background: var(--bg-secondary); }
+        .sleep-timer:empty { display: none; }
         .tb-next { width: 100%; padding: 12px 14px; font-size: 1rem; justify-content: center; }
         .tb-kinds { display: grid; grid-template-columns: repeat(9, 1fr); }
         .tb-kind { min-height: 44px; padding: 9px 8px; border-radius: 8px; border: none; background: var(--c); color: var(--ink); font: inherit; font-size: 0.9rem; white-space: nowrap; cursor: pointer; justify-content: center; }
@@ -1792,7 +1798,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.20.0';
+        const APP_VERSION = 'v8.21.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;         // 排程佔用的時間
         const BLOCK_FOCUS_MINUTES = 25;   // 其中專注的時間：和實際用時比較（統計、收支、計畫對照）一律用這個（v8.19.5）
@@ -4255,7 +4261,7 @@ function reply(obj) {
         // ===== 計時（v8.19.0）=====
         // catalog.time：每筆是「從這一刻起在做什麼」的切換點 { s, k, t?, n?, r?, w?, q?, ai?, tired?, auto?, of?, del?, at }，結束時間＝下一筆的開始 → 同一時間只會有一件事，
         // 兩台裝置各記各的，合併後照時間排好也不會重疊。s＝開始（毫秒）、k＝類別（TOGGL_KINDS；''＝沒在計時／未記錄）、t／n＝任務 id／名稱、r＝獎勵、
-        // w＝滑走的原因、q＝這段問過「有滑走嗎」、ai＝按「等 AI」幾次、tired＝從「累了」開始的休息、auto＝完成任務時自動停的（of＝停之前在做什麼）、del＝已刪除的切換點
+        // w＝滑走的原因、q＝這段問過「有滑走嗎」、ai＝按「等 AI」幾次、tired＝從「累了」開始的休息、i＝插入的小事（TIME_BREAKS，v8.21.0；結束後回到前一件）、auto＝完成任務時自動停的（of＝停之前在做什麼）、del＝已刪除的切換點
         // catalog.plan['日期'] = { min: { 類別: 分鐘 }, first, at }：當天一早的計畫（之後改期、刪除都不影響），first＝第一件學業的預定時刻（分鐘）
         // catalog.share['k_<週次>'] = 每週彙整（timeWeek）；catalog.prefs.timeArch = { until, purge, at }：早於 until 的已封存、早於 purge 的已移除（毫秒）
         // 顏色＝使用者 Toggl 專案的顏色（v8.19.1，取自截圖）；任務卡片、鐘面、週、月都用這一組（taskColor）
@@ -4272,6 +4278,10 @@ function reply(obj) {
         const kindStyle = k => `--c:${TIME_KIND_META[k].color};--ink:${inkOn(TIME_KIND_META[k].color)}`;
         const STUDY_KIND = '學業', SLIP_KIND = '娛樂', SLIP_TITLE = '滑走';
         const SLIP_REASONS = { 通知: '🔔 看到通知', 累了: '😮‍💨 累了', 等AI: '⏳ 等 AI', 其他: '其他' };
+        // 插入計時（v8.21.0）：任務或作息進行中臨時去做的事，時間另外記，不算進任務用時
+        const TIME_BREAKS = { 規劃: { emoji: '📝', k: '復盤' }, 廁所: { emoji: '🚻', k: '生活' } };
+        const breakText = n => `${(TIME_BREAKS[n] || { emoji: '⏱' }).emoji} ${n}`;
+        const BREAK_MISCLICK_MS = 5000;
         const TIME_MISCLICK_MS = 30000, SLIP_ASK_MS = 10 * 60000, SLIP_ASK_WITHIN_MS = 12 * 3600000;
         // 任務的作息（v8.19.2）：任務的「預設作息」（子任務沒設就看主任務）→ 所屬分類的預設作息。正在計時的那一類最優先，見 TodoApp.kindNow()
         function timeKindOf(task, parent = null) {
@@ -4314,7 +4324,7 @@ function reply(obj) {
         // 切換點的內容（不含識別與時間）
         function timeValue(x) {
             const out = { k: (x && x.k) || '' };
-            for (const f of ['t', 'n', 'r', 'w', 'q', 'ai', 'tired']) if (x && x[f]) out[f] = x[f];
+            for (const f of ['t', 'n', 'r', 'w', 'q', 'ai', 'tired', 'i']) if (x && x[f]) out[f] = x[f];
             return out;
         }
         // 把 from～to 改成 val（to＝null：一直到現在，繼續計時）。回傳要寫入的切換點 { id: 紀錄 }（不含 at）
@@ -4331,7 +4341,7 @@ function reply(obj) {
         function switchTime(time, s, val, mk, force = false) {
             const patch = {};
             const ev = timeEvents(time).filter(x => x.s <= s);
-            const same = x => (x ? x.k : '') === (val.k || '') && ((x && x.t) || '') === (val.t || '') && ((x && x.n) || '') === (val.n || '');
+            const same = x => (x ? x.k : '') === (val.k || '') && ((x && x.t) || '') === (val.t || '') && ((x && x.n) || '') === (val.n || '') && !!(x && x.i) === !!val.i;
             let cur = ev.pop() || null;
             // 更晚的切換點（別台裝置時鐘較快）→ 由這次取代
             for (const x of timeEvents(time)) if (x.s > s) patch[x.id] = { s: x.s, del: 1 };
@@ -4342,9 +4352,25 @@ function reply(obj) {
             patch[mk()] = { s, ...timeValue(val), ...(val.auto ? { auto: 1 } : {}) };
             return patch;
         }
-        // 還沒問過「中間有滑走嗎」的學業（最近 12 小時、10 分鐘以上、已結束），新的在前
+        // 還沒問過「中間有滑走嗎」的學業（最近 12 小時、10 分鐘以上、已結束），新的在前。
+        // 被插入計時隔開的同一件學業算一段，整段結束才問，只問其中最長的那截（v8.21.0）
         function pendingSlips(time, now) {
-            return timeSegments(time, now, now - SLIP_ASK_WITHIN_MS).filter(x => x.k === STUDY_KIND && !x.open && !x.q && x.e - x.s >= SLIP_ASK_MS).reverse();
+            const segs = timeSegments(time, now, now - SLIP_ASK_WITHIN_MS), out = [];
+            let run = [];
+            const flush = () => {
+                const x = run.reduce((a, b) => (a && a.e - a.s >= b.e - b.s ? a : b), null);
+                if (x && !run.some(y => y.q) && x.e - x.s >= SLIP_ASK_MS) out.push(x);
+                run = [];
+            };
+            segs.forEach((x, i) => {
+                if (x.i) return;
+                const last = run[run.length - 1];
+                if (!(last && segs[i - 1].i && x.k === STUDY_KIND && x.t === last.t)) flush();
+                if (x.k === STUDY_KIND) run.push(x);
+            });
+            const end = segs[segs.length - 1];
+            if (end && !(end.open && (end.i || end.k === STUDY_KIND))) flush();
+            return out.reverse();
         }
         const dayMs = day => dateAtMidnight(day).getTime();
         // 一週的彙整（週日～週六）。min＝各類分鐘、rec＝有記錄的分鐘、span＝開始計時後這週已過的分鐘、slip＝滑走原因、
@@ -4378,6 +4404,11 @@ function reply(obj) {
                 slip: round(slip), ai, tired, plan: round(plan), act: round(act), pd, ...(lateN ? { late: Math.round(lateSum / lateN) } : {}) };
         }
         const hmText = m => { const a = Math.abs(Math.round(m)), h = Math.floor(a / 60), r = a % 60; return (m < 0 ? '-' : '') + (h ? `${h}h` : '') + (r || !h ? `${r}m` : ''); };   // 1h1m、2h、45m
+        // 計時用，精確到秒：45s、25m03s、1h02m03s（v8.21.0）
+        const hmsText = ms => {
+            const a = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(a / 3600), m = Math.floor(a / 60) % 60, p = v => String(v).padStart(2, '0');
+            return h ? `${h}h${p(m)}m${p(a % 60)}s` : m ? `${m}m${p(a % 60)}s` : `${a}s`;
+        };
         const slipTotal = r => Object.values((r && r.slip) || {}).reduce((a, b) => a + b, 0);
         const topSlip = r => Object.entries((r && r.slip) || {}).sort((a, b) => b[1] - a[1])[0] || null;
         // 計畫與實際差在哪、怎麼改（依規則產生，不經 AI）
@@ -7589,21 +7620,21 @@ function reply(obj) {
                 else if ((task.completedBlocks || 0) > beforeBlocks) this._track({ k: cur.k, t: task.id, n: this._timeTitle(task) }, { force: true });
             }
             // 這個任務從上一段完成後計了幾分鐘（完成視窗預填）；沒計時＝0
-            trackedMinutes(task) {
+            trackedMinutes(task) { return Math.round(this._trackedMs(task) / 60000); }
+            _trackedMs(task) {
                 const last = (task.blockAt || []).filter(Boolean).pop() || task.timeFrom, since = last ? new Date(last).getTime() : -Infinity;
-                const ms = timeSegments(this.catalog.time, this._now(), since).filter(x => x.t === task.id && !x.r && x.k).reduce((a, x) => a + x.e - x.s, 0);
-                return Math.round(ms / 60000);
+                return timeSegments(this.catalog.time, this._now(), since).filter(x => x.t === task.id && !x.r && x.k).reduce((a, x) => a + x.e - x.s, 0);
             }
             _fillTracked(inputId, hintId, task, base = 0) {
                 const m = this.trackedMinutes(task);
                 if (m < 1) return;
                 $(inputId).value = base + m;
-                $(hintId).textContent += `；⏱ 計時 ${m} 分鐘（已填入，可修改）`;
+                $(hintId).textContent += `；⏱ 計時 ${hmsText(this._trackedMs(task))}（已填入 ${m} 分鐘，可修改）`;
             }
             // 手動點的作息：停止執行中的任務，改計這一類
             startRoutine(kind) {
                 const cur = this.timeNow();
-                if (cur && cur.k === kind && !cur.t) return;
+                if (cur && cur.k === kind && !cur.t && !cur.i) return;
                 this._endAiWait();
                 if (this.runningTaskId) this._setRunning(null);
                 this._track({ k: kind });
@@ -7617,6 +7648,93 @@ function reply(obj) {
                 this._track({ k: '' });
                 this.renderTasks();
             }
+            // 停止前先問（v8.21.0）：按鈕、右鍵、手機捷徑都走這裡，以免誤觸
+            async confirmStop() {
+                const cur = this.timeNow(), on = !!(cur && cur.k), run = this._runningAlive();
+                if (!on && !run) { this.showNotification('目前沒有在計時'); return; }
+                if (document.querySelector('.ask-modal')) return;
+                const nap = on && cur.k === '睡覺' && !cur.i;
+                const text = on ? `${run ? `「${this._timeTitle(run)}」\n` : ''}${cur.i ? breakText(cur.n) : `${TIME_KIND_META[cur.k].emoji} ${cur.k}`} 已計時 ${hmsText(this.timeRun().ms)}` : `「${this._timeTitle(run)}」`;
+                if (await this.askConfirm({ title: nap ? '要停止睡覺計時嗎？' : '要停止計時嗎？', text, ok: nap ? '☀️ 起床' : '⏹ 停止', cancel: '繼續計時' }) !== true) return;
+                const had = run ? run.timeIn || 0 : 0;
+                if (this.sleepStatus().buffer && this.runningTaskId) { this.stopTracking(); return; }   // 緩衝結束，toggleRunning 會說明
+                this.stopTracking();
+                const added = run ? (run.timeIn || 0) - had : 0;
+                this.showNotification(`⏹ 已停止計時${added > 0 ? `；「${run.title}」用時 +${added} 分鐘` : ''}`);
+            }
+            _runningAlive() { const t = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null; return t && !t.completed ? t : null; }
+            // 現在這件事累計多久 { ms, since }：同一件事分成好幾段時接著算，中間插入的規劃、廁所不算在內（v8.21.0）
+            timeRun() {
+                const now = this._now(), cur = this.timeNow();
+                if (!cur) return { ms: 0, since: now };
+                let ms = Math.max(0, now - cur.s), since = cur.s;
+                if (cur.k) for (const x of timeSegments(this.catalog.time, now).reverse()) {
+                    if (x.id === cur.id || (x.i && !cur.i)) continue;
+                    if (x.k !== cur.k || (x.t || '') !== (cur.t || '') || !!x.i !== !!cur.i || (cur.i && x.n !== cur.n)) break;
+                    ms += x.e - x.s; since = x.s;
+                }
+                return { ms, since };
+            }
+            // --- 插入計時（v8.21.0）：執行中的任務不停，時間記到規劃或廁所；結束後回到原本那件接著計 ---
+            startBreak(name) {
+                const cur = this.timeNow(), b = TIME_BREAKS[name];
+                if (!b || !cur || !cur.k || cur.r || (cur.i && cur.n === name)) return;
+                this._endAiWait();
+                this._track({ k: b.k, n: name, i: 1 }, { force: true });
+                this.renderTasks();
+            }
+            // 插入計時結束後要回到哪裡：手動點的作息 → 那一類；否則是執行中的任務；都沒有 → 停止
+            _breakBack() {
+                const back = timeEvents(this.catalog.time).filter(x => !x.i).pop(), run = this._runningAlive();
+                if (back && back.k && !back.t && !back.r) return { val: { k: back.k, ...(back.n ? { n: back.n } : {}) }, back, label: back.n || back.k };
+                return run ? { val: { k: this.timeKind(run), t: run.id, n: this._timeTitle(run) }, back, label: this._timeTitle(run) } : { val: { k: '' }, back, label: '' };
+            }
+            endBreak() {
+                const cur = this.timeNow();
+                if (!cur || !cur.i) return;
+                const { val, back } = this._breakBack(), prev = timeEvents(this.catalog.time).slice(-2)[0];
+                // 5 秒內就結束＝按錯：拿掉這段，當作沒中斷
+                if (this._now() - cur.s < BREAK_MISCLICK_MS && back && prev.id === back.id && back.k === val.k && (back.t || '') === (val.t || '')) this._timeWrite({ [cur.id]: { s: cur.s, del: 1 } });
+                else this._track(val, { force: true });
+                this.renderTasks();
+            }
+            _breakBtns(cur) {
+                if (!cur || !cur.k || cur.r) return '';
+                const main = cur.i ? this._breakBack().val.k : cur.k;   // 本來就在復盤或睡覺 → 不用「規劃」
+                return Object.entries(TIME_BREAKS).filter(([n, b]) => !(cur.i && cur.n === n) && (n === '廁所' || (main !== b.k && main !== '睡覺')))
+                    .map(([n, b]) => `<button type="button" class="tb-kind tb-break" data-break="${n}" style="${kindStyle(b.k)}" title="${n}算${b.k}，不算進任務用時；結束後回到原本的事接著計時">${breakText(n)}</button>`).join('');
+            }
+            _bindTimer(box) {
+                box.querySelectorAll('[data-break]').forEach(b => { b.onclick = () => this.startBreak(b.dataset.break); });
+                box.querySelectorAll('[data-break-end]').forEach(b => { b.onclick = () => this.endBreak(); });
+            }
+            // 每秒只更新數字，不重畫整塊
+            _tickClock() {
+                const cur = this.timeNow();
+                if (document.hidden || !cur || !cur.k || !this._clockFrom) return;
+                const text = hmsText(this._now() - this._clockFrom);
+                document.querySelectorAll('.run-clock').forEach(el => { if (el.textContent !== text) el.textContent = text; });
+            }
+            // 睡前視窗裡睡眠豁免任務（每日復盤）的計時：開始、停止、廁所
+            _renderSleepTimers() {
+                document.querySelectorAll('#sleepModal .sleep-timer').forEach(box => {
+                    const t = this.getTaskById(box.dataset.task);
+                    if (!t || t.completed) { box.innerHTML = box._html = ''; return; }
+                    const cur = this.timeNow(), run = this._runningAlive(), mine = run && (run.id === t.id || run.parentId === t.id);
+                    const go = mine ? run : this.hasSubs(t) ? this.getSubtasks(t.id).find(x => !x.completed) : t;
+                    const live = mine && cur && cur.k && (cur.i || cur.t === run.id);
+                    const html = live
+                        ? `<span class="tb-label" style="${kindStyle(cur.k)}">${cur.i ? breakText(cur.n) : `${TIME_KIND_META[cur.k].emoji} 計時中`}</span><strong class="run-clock tb-min">${hmsText(this.timeRun().ms)}</strong>
+                            ${cur.i ? `<button type="button" class="btn btn-primary" data-break-end>↩ 回到${escapeHtml(t.title)}</button>` : ''}${this._breakBtns(cur)}<button type="button" class="btn btn-secondary" data-timer="stop">⏹ 停止計時</button>`
+                        : go ? `<button type="button" class="btn btn-secondary" data-timer="go">▶ ${mine || this.trackedMinutes(go) ? '接著計時' : '開始計時'}${go !== t ? `：${escapeHtml(go.title)}` : ''}</button>` : '';
+                    const key = html.replace(/(run-clock tb-min">)[^<]*/, '$1');   // 只有秒數不同就不重畫，焦點才不會跑掉
+                    if (box._html === key) return;
+                    box._html = key;
+                    box.innerHTML = html;
+                    this._bindTimer(box);
+                    box.querySelectorAll('[data-timer]').forEach(b => { b.onclick = () => { if (b.dataset.timer === 'stop') this.confirmStop(); else if (mine) this.startNextUp(); else this.toggleRunning(go.id); }; });
+                });
+            }
             // 首頁「開始下一個」：正在進行的課程或日曆活動優先，其次是今天清單上第一個能做的任務
             nextUp() {
                 const now = new Date(), today = localDateStr(now), m = now.getHours() * 60 + now.getMinutes();
@@ -7625,6 +7743,7 @@ function reply(obj) {
             }
             startNextUp() {
                 const cur = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null, time = this.timeNow();
+                if (time && time.i) { this.endBreak(); return; }
                 if (cur && !cur.completed) {
                     if (time && time.t === cur.id && time.k) { this.showNotification(`▶ 已經在執行：${cur.title}`); return; }
                     if (!this._isSleepExemptTask(cur) && this.sleepBlocks()) return;
@@ -7646,7 +7765,7 @@ function reply(obj) {
                 if (wait) await Promise.race([wait, new Promise(r => setTimeout(r, 5000))]);
                 if (act === 'next') this.startNextUp();
                 else if (act === 'tired') this.openTired();
-                else if (act === 'stop') { this.stopTracking(); this.showNotification('⏹ 已停止計時'); }
+                else if (act === 'stop') this.confirmStop();
             }
             // 提醒：畫面上的訊息＋震動；App 不在前景時送系統通知（要先允許）
             _remind(title, body = '') {
@@ -7773,23 +7892,27 @@ function reply(obj) {
                 if (!bar || !bar.classList) return;
                 const now = this._now(), cur = this.timeNow(), on = !!(cur && cur.k), study = on && cur.k === STUDY_KIND;
                 const run = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null, alive = run && !run.completed;
-                const paused = alive && !(on && cur.t === run.id) ? run : null;
-                const next = paused || (alive ? null : this.nextUp());
-                // 同一件事分成好幾個切換點時，時間接著算
-                let since = cur ? cur.s : now;
-                if (on) for (const x of timeSegments(this.catalog.time, now).reverse()) { if (x.k === cur.k && (x.t || '') === (cur.t || '') && x.s <= since && x.e >= since) since = x.s; else if (x.s < since) break; }
-                const mins = Math.floor((now - since) / 60000), long = on && mins >= (cur.k === '睡覺' ? 12 * 60 : 3 * 60);
+                const inBreak = on && cur.i ? this._breakBack() : null;
+                const paused = alive && !inBreak && !(on && cur.t === run.id) ? run : null;
+                const next = paused || (alive || inBreak ? null : this.nextUp());
+                const { ms, since } = this.timeRun();
+                this._clockFrom = on ? now - ms : null;
+                const mins = Math.floor(ms / 60000), long = on && mins >= (inBreak ? 60 : cur.k === '睡覺' ? 12 * 60 : 3 * 60);
+                const breaks = this._breakBtns(cur);
                 const w = study ? this._aiWait : null;
                 const left = w ? Math.max(0, Math.ceil((w.end - Date.now()) / 1000)) : 0;
                 const btn = (act, label, cls = '') => `<button type="button" class="btn ${cls || 'btn-secondary'}" data-time="${act}">${label}</button>`;
-                const chip = k => `<button type="button" class="tb-kind${on && cur.k === k && !cur.t ? ' on' : ''}" data-kind="${k}" style="${kindStyle(k)}" aria-pressed="${on && cur.k === k && !cur.t}">${TIME_KIND_META[k].emoji} ${k}</button>`;
+                const picked = k => on && cur.k === k && !cur.t && !cur.i;
+                const chip = k => `<button type="button" class="tb-kind${picked(k) ? ' on' : ''}" data-kind="${k}" style="${kindStyle(k)}" aria-pressed="${picked(k)}">${TIME_KIND_META[k].emoji} ${k}</button>`;
                 const card = on && alive && cur.t === run.id;   // 下面就是這個任務的卡片，名稱不重複寫
                 bar.innerHTML = `
                     <div class="tb-now${on ? '' : ' idle'}" style="${on ? kindStyle(cur.k) : ''}">
-                        <div class="tb-info"><span class="tb-label">${on ? `${TIME_KIND_META[cur.k].emoji} ${cur.k}` : '⏸ 沒在計時'}</span><strong class="tb-min">${on || cur ? hmText(mins) : ''}</strong>
-                            <span class="tb-title">${on ? `${card ? '' : escapeHtml(cur.n || '')} <small>${localTimeStr(new Date(since))} 起</small>` : cur ? `<small>${localTimeStr(new Date(cur.s))} 起未記錄</small>` : '<small>開始任務或選作息就會計時</small>'}</span></div>
-                        <div class="tb-acts">${study && !w ? btn('ai', '⏳ 等 AI') : ''}${study ? btn('tired', '😮‍💨 累了') : ''}${on || alive ? btn('stop', on && cur.k === '睡覺' ? '☀️ 起床' : '⏹ 停止') : ''}${btn('line', '🕘 時間軸')}<button type="button" class="btn btn-secondary" data-time="kinds" aria-expanded="${!!this._kindsOpen}" aria-controls="tbKinds">作息 ${this._kindsOpen ? '▴' : '▾'}</button></div>
+                        <div class="tb-info"><span class="tb-label">${inBreak ? breakText(cur.n) : on ? `${TIME_KIND_META[cur.k].emoji} ${cur.k}` : '⏸ 沒在計時'}</span><strong class="tb-min${on ? ' run-clock' : ''}">${on ? hmsText(ms) : cur ? hmText(mins) : ''}</strong>
+                            <span class="tb-title">${on ? `${card || inBreak ? '' : escapeHtml(cur.n || '')} <small>${localTimeStr(new Date(since))} 起</small>` : cur ? `<small>${localTimeStr(new Date(cur.s))} 起未記錄</small>` : '<small>開始任務或選作息就會計時</small>'}</span></div>
+                        <div class="tb-acts">${study && !w ? btn('ai', '⏳ 等 AI') : ''}${study ? btn('tired', '😮‍💨 累了') : ''}${on || alive ? btn('stop', on && cur.k === '睡覺' && !inBreak ? '☀️ 起床' : '⏹ 停止') : ''}${btn('line', '🕘 時間軸')}<button type="button" class="btn btn-secondary" data-time="kinds" aria-expanded="${!!this._kindsOpen}" aria-controls="tbKinds">作息 ${this._kindsOpen ? '▴' : '▾'}</button></div>
                     </div>
+                    ${inBreak ? `<button type="button" class="btn btn-primary tb-next" data-break-end>↩ 結束${escapeHtml(cur.n)}${inBreak.label ? `，回到：${escapeHtml(inBreak.label)}` : ''}</button>` : ''}
+                    ${breaks ? `<div class="tb-breaks"><span>${inBreak ? '改記' : '暫時去'}</span>${breaks}</div>` : ''}
                     ${this._kindsOpen ? `<div class="tb-kinds" id="tbKinds">${TOGGL_KINDS.map(chip).join('')}</div>` : ''}
                     ${next ? `<button type="button" class="btn btn-primary tb-next${paused ? '' : ' dup'}" data-time="next"${this._lockedNow(next) ? ' disabled title="睡眠時段不能開始任務"' : ''}>▶ ${paused ? '接著做' : '開始下一個'}：${escapeHtml(next.title)}</button>` : ''}
                     ${w ? `<div class="tb-ai${w.rang ? ' rang' : ''}"><div>${w.rang ? '<b>⏰ 回來看 AI 的回覆</b>' : `<b>等 AI 的 <span id="aiLeft">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span></b>　${wikiLinks(escapeHtml(w.list[w.i % w.list.length]))}`}</div>
@@ -7798,12 +7921,14 @@ function reply(obj) {
                     <div class="slip-ask" hidden></div>`;
                 this._renderSlipAsk();
                 bar.querySelectorAll('[data-kind]').forEach(b => { b.onclick = () => { this._kindsOpen = false; this.startRoutine(b.dataset.kind); this.renderTimeBar(); }; });
+                this._bindTimer(bar);
+                this._renderSleepTimers();
                 bar.querySelectorAll('[data-time]').forEach(b => { b.onclick = () => this._timeAct(b.dataset.time, cur); });
                 this.renderNextThree();
             }
             _timeAct(act, cur) {
                 if (act === 'next') this.startNextUp();
-                else if (act === 'stop') this.stopTracking();
+                else if (act === 'stop') this.confirmStop();
                 else if (act === 'tired') this.openTired();
                 else if (act === 'ai') this.startAiWait();
                 else if (act === 'ai-end') this._endAiWait();
@@ -7817,6 +7942,7 @@ function reply(obj) {
                 $('taskTimeKind').insertAdjacentHTML('beforeend', TOGGL_KINDS.map(k => `<option value="${k}">${TIME_KIND_META[k].emoji} ${k}</option>`).join(''));
                 if (!timeEvents(this.catalog.time).length && this.runningTaskId) this._trackRunning();   // 升級時正在執行的任務：從現在開始計
                 setInterval(() => { if (!document.hidden) this.renderTimeBar(); this._snapshotPlan(); }, 20000);
+                setInterval(() => this._tickClock(), 1000);
                 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (this._aiWait) this._tickAiWait(); this.renderTimeBar(); } });
                 $('timePrev').onclick = () => this.openTimeline(addDaysToDate(this._lineDay, -1));
                 $('timeNext').onclick = () => this.openTimeline(addDaysToDate(this._lineDay, 1));
@@ -7902,15 +8028,15 @@ function reply(obj) {
             }
             renderTimeline() {
                 const day = this._lineDay, now = this._now(), d0 = dayMs(day), d1 = dayMs(addDaysToDate(day, 1)), today = localDateStr(new Date(now));
-                const segs = timeSegments(this.catalog.time, now, d0, d1).filter(x => x.e - x.s >= 30000 || x.open || x.id === this._lineEdit);
+                const segs = timeSegments(this.catalog.time, now, d0, d1).filter(x => x.e - x.s >= 1000 || x.open || x.id === this._lineEdit);
                 $('timeDay').textContent = `${Number(day.slice(5, 7))}/${Number(day.slice(8))}（${WEEKDAY_LABELS[dayOfWeek(day)]}）`;
                 $('timeNext').disabled = day >= today;
                 const sum = {};
-                segs.forEach(x => { if (x.k) sum[x.k] = (sum[x.k] || 0) + (x.e - x.s) / 60000; });
-                const p = this.catalog.plan[day], gap = segs.filter(x => !x.k).reduce((a, x) => a + (x.e - x.s) / 60000, 0);
+                segs.forEach(x => { if (x.k) sum[x.k] = (sum[x.k] || 0) + (x.e - x.s); });
+                const p = this.catalog.plan[day], gap = segs.filter(x => !x.k).reduce((a, x) => a + (x.e - x.s), 0);
                 const kinds = TOGGL_KINDS.filter(k => sum[k] || (p && p.min[k]));
-                $('timeSum').innerHTML = kinds.map(k => `<span class="tl-sum" style="--c:${TIME_KIND_META[k].color}">${k} <b>${hmText(sum[k] || 0)}</b>${p ? `<small>／計畫 ${hmText(p.min[k] || 0)}</small>` : ''}</span>`).join('')
-                    + (gap >= 1 ? `<span class="tl-sum none">未記錄 <b>${hmText(gap)}</b></span>` : '');
+                $('timeSum').innerHTML = kinds.map(k => `<span class="tl-sum" style="--c:${TIME_KIND_META[k].color}">${k} <b>${hmsText(sum[k] || 0)}</b>${p ? `<small>／計畫 ${hmText(p.min[k] || 0)}</small>` : ''}</span>`).join('')
+                    + (gap >= 60000 ? `<span class="tl-sum none">未記錄 <b>${hmsText(gap)}</b></span>` : '');
                 const hm = ms => (ms === d1 ? '24:00' : localTimeStr(new Date(ms)));
                 const opts = sel => ['', ...TOGGL_KINDS].map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${k ? `${TIME_KIND_META[k].emoji} ${k}` : '未記錄'}</option>`).join('');
                 const form = x => `<form class="tl-form" autocomplete="off">
@@ -7920,7 +8046,7 @@ function reply(obj) {
                     <div class="tl-times"><button type="submit" class="btn btn-primary btn-small">儲存</button><button type="button" class="btn btn-secondary btn-small" data-tl="cancel">取消</button>${x.e - x.s >= 120000 ? `<span class="tl-cut"><input type="time" id="tlCut" value="${localTimeStr(new Date(x.s + Math.round((x.e - x.s) / 120000) * 60000))}" aria-label="切開的時刻"><button type="button" class="btn btn-secondary btn-small" data-tl="cut">✂️ 從這裡切開</button></span>` : ''}</div>
                     <div class="sync-msg err" id="tlMsg"></div></form>`;
                 $('timeLines').innerHTML = segs.length ? [...segs].reverse().map(x => `<div class="tl-row${x.k ? '' : ' none'}" style="--c:${x.k ? TIME_KIND_META[x.k].color : 'transparent'}">
-                    <button type="button" class="tl-head" data-id="${escapeHtml(x.id)}" aria-expanded="${x.id === this._lineEdit}"><span class="tl-at">${hm(x.s)}–${x.open ? '現在' : hm(x.e)}</span><span class="tl-name">${x.k ? `<b>${x.k}</b> ${escapeHtml(x.n || '')}${x.w ? ` <small>${escapeHtml(SLIP_REASONS[x.w] || x.w)}</small>` : ''}` : '未記錄，點一下補登'}</span><span class="tl-len">${hmText((x.e - x.s) / 60000)}</span></button>
+                    <button type="button" class="tl-head" data-id="${escapeHtml(x.id)}" aria-expanded="${x.id === this._lineEdit}"><span class="tl-at">${hm(x.s)}–${x.open ? '現在' : hm(x.e)}</span><span class="tl-name">${x.k ? `<b>${x.k}</b> ${escapeHtml(x.n || '')}${x.w ? ` <small>${escapeHtml(SLIP_REASONS[x.w] || x.w)}</small>` : ''}` : '未記錄，點一下補登'}</span><span class="tl-len">${hmsText(x.e - x.s)}</span></button>
                     ${x.id === this._lineEdit ? form(x) : ''}</div>`).join('') : '<div class="sleep-hint">這天沒有計時紀錄。</div>';
                 $('timeLines').querySelectorAll('.tl-head').forEach(b => { b.onclick = () => { this._lineEdit = this._lineEdit === b.dataset.id ? null : b.dataset.id; this.renderTimeline(); }; });
                 const f = $('timeLines').querySelector('.tl-form'), x = segs.find(s => s.id === this._lineEdit);
@@ -7959,7 +8085,7 @@ function reply(obj) {
                 if (end > now) return '還沒到的時間不能登記';
                 const live = this.timeNow();
                 const same = k === x.k || (k !== '睡覺' && !!n && n === (x.n || ''));   // 只改類別、名稱沒動＝還是同一個任務（v8.19.2）
-                const val = k ? { k, n, w, q: 1, ai: x.ai, tired: x.tired, ...(same ? { t: x.t, r: x.r } : {}) } : { k: '' };
+                const val = k ? { k, n, w, q: 1, ai: x.ai, tired: x.tired, ...(same ? { t: x.t, r: x.r, i: x.i } : {}) } : { k: '' };
                 const mk = () => this._timeId();
                 const step1 = from > x.s || (to !== null && to < x.e) ? paintTime(this.catalog.time, x.s, x.open ? null : x.e, { k: '' }, mk) : {};
                 const mid = { ...this.catalog.time };
@@ -7967,7 +8093,7 @@ function reply(obj) {
                 const step2 = paintTime(mid, from, to, val, mk);
                 this._timeWrite({ ...step1, ...step2 });
                 // 正在計時的那段改成別的事 → 執行中的任務也停下來
-                if (x.open && live && live.t && !val.t && this.runningTaskId === live.t) this._setRunning(null);
+                if (x.open && live && ((live.t && !val.t && this.runningTaskId === live.t) || (live.i && !val.i && this.runningTaskId))) this._setRunning(null);
                 return '';
             }
 
@@ -9001,13 +9127,14 @@ function reply(obj) {
                 // v8.2.6：緩衝中的任務也顯示；還有不只一段時給兩個按鈕（完成這個 block／完成整個任務），都會詢問用時
                 let fin = st.quiet && !st.unlock ? this._sleepFinishTask(st.day) : null;
                 if (!fin && st.buffer) fin = this.getTaskById(st.buffer.taskId) || null;
+                const timer = t => `<div class="sleep-timer" data-task="${escapeHtml(t.id)}"></div>`;   // 內容由 _renderSleepTimers 畫
                 const finBox = $('sleepFinishBox');
                 finBox.hidden = !fin;
                 const multi = fin && this._remainingSegments((fin.parentId && this.getTaskById(fin.parentId)) || fin) > 1;
                 finBox.innerHTML = fin ? `<div>⏳ 進行中的任務「<strong>${escapeHtml(fin.title)}</strong>」還沒標示完成：可以先完成、填寫產出和下一步，再回到這裡結算。${multi ? `<br><span class="sleep-hint">「完成整個任務」＝剩下的段一併完成，不會再要求安排到明天。</span>` : ''}</div>
                     <div class="sleep-finish-btns">${multi
                         ? `<button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 完成這個 block</button><button type="button" class="btn btn-secondary" id="sleepFinishAllBtn">🏁 完成整個任務</button>`
-                        : `<button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 標示完成並填寫下一步</button>`}</div>` : '';
+                        : `<button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 標示完成並填寫下一步</button>`}</div>${this._isSleepExemptTask(fin) ? timer(fin) : ''}` : '';
                 if (fin) $('sleepFinishBtn').onclick = () => this.finishSleepTask(fin.id);
                 if (multi) $('sleepFinishAllBtn').onclick = () => this.finishSleepTask(fin.id, { all: true });
                 // v8.8.0：睡眠豁免任務（例如每日復盤）今天以前還沒完成的，直接在這裡完成並登記用時
@@ -9015,8 +9142,9 @@ function reply(obj) {
                 const exBox = $('sleepExemptBox');
                 exBox.hidden = !exempt.length;
                 exBox.innerHTML = exempt.map(t => `<div class="sleep-finish"><div>🌙「<strong>${escapeHtml(t.title)}</strong>」${t.date < st.day ? `（${escapeHtml(t.date.slice(5))}）` : ''}睡眠時段也可以完成</div>
-                    <div class="sleep-finish-btns"><button type="button" class="btn btn-primary sleep-exempt-btn" data-id="${escapeHtml(t.id)}">✅ 完成並登記用時</button></div></div>`).join('');
+                    <div class="sleep-finish-btns"><button type="button" class="btn btn-primary sleep-exempt-btn" data-id="${escapeHtml(t.id)}">✅ 完成並登記用時</button></div>${timer(t)}</div>`).join('');
                 exBox.querySelectorAll('.sleep-exempt-btn').forEach(b => { b.onclick = () => this.finishSleepTask(b.dataset.id); });
+                this._renderSleepTimers();
                 this._renderSleepEdit(st, exempt.map(t => t.id));
                 $('sleepMarkdown').value = sleepSummaryMarkdown(sum);
                 this.renderSleepOverdue(st.day);
@@ -10022,7 +10150,7 @@ function reply(obj) {
                 if (e.target.closest && e.target.closest('a, input, textarea')) return;
                 e.preventDefault();
                 if (e.pointerType === 'touch' || e.pointerType === 'pen' || (!e.pointerType && matchMedia('(pointer: coarse)').matches)) return;
-                this.toggleRunning(id);
+                if (this.runningTaskId === id && this._runningAlive()) this.confirmStop(); else this.toggleRunning(id);
             }
             toggleRunning(id) {
                 const cur = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
