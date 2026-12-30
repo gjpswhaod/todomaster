@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.19.4 -任務管理工具</title>
+    <title>TodoMaster v8.19.5 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1662,6 +1662,10 @@
         .notion-notice .nn-item + .nn-item { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--bg-tertiary); }
         .notion-notice .nn-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 
+        .notification:has(> .notification-btn) { z-index: 2001; max-width: calc(100vw - 40px); display: flex; align-items: center; }   /* 復原要按得到，不被後來的通知蓋住 */
+        .notification-btn { flex: none; margin-left: 12px; padding: 6px 14px; min-height: 36px; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+        .ask-modal { z-index: 1900 !important; }
+
         @keyframes slideIn {
             from {
                 transform: translateX(400px);
@@ -1759,9 +1763,10 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.19.4';
+        const APP_VERSION = 'v8.19.5';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
-        const BLOCK_MINUTES = 30;
+        const BLOCK_MINUTES = 30;         // 排程佔用的時間
+        const BLOCK_FOCUS_MINUTES = 25;   // 其中專注的時間：和實際用時比較（統計、收支、計畫對照）一律用這個（v8.19.5）
         // ===== 獎勵任務（v8.1.0）=====
         // 一個 block＝25 分鐘專注＋5 分鐘獎勵（排程仍以 30 分鐘計）。勾完 30 分鐘／多 blocks 任務、或點掉多 block 任務的一段＝完成一個 block
         // → 填「本次產出和下一步建議」→ 跳出獎勵視窗，從內建群組「🎁 獎勵任務」依權重隨機抽一個；每 4 個 block 換成 10 分鐘大獎勵。
@@ -1854,13 +1859,14 @@
         // 舊的整包 catalog.reward.state 保留為「起點」（v8.2.1 起不再寫入）。
         // 裝置紀錄：blocks＝完成 block 數、day/dayCount＝該裝置今天的 block、minis＝完成的 10 分鐘任務數、miniLog＝最近 4 個 10 分鐘任務、
         //           in5/in10＝存入存摺的 5／10 分鐘獎勵數、out5/out10＝從存摺用掉的數量（v8.12.1 前），
-        //           outMin＝從存摺用掉的分鐘數（v8.12.1 起可自訂用掉多久）
+        //           outMin＝從存摺用掉的分鐘數（v8.12.1 起可自訂用掉多久），
+        //           unBlocks／unMinis＝取消完成退回的數量、unDay＝其中屬於 day 那天的 block（v8.19.5）
         const REWARD_DEV_PREFIX = 'd_';
         function normalizeRewardDev(d) {
             const src = d && typeof d === 'object' ? d : {};
             const int = v => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
             const out = { day: typeof src.day === 'string' ? src.day : '' };
-            for (const k of ['blocks', 'dayCount', 'minis', 'in5', 'in10', 'out5', 'out10', 'outMin']) out[k] = int(src[k]);
+            for (const k of ['blocks', 'dayCount', 'minis', 'in5', 'in10', 'out5', 'out10', 'outMin', 'unBlocks', 'unMinis', 'unDay']) out[k] = int(src[k]);
             out.miniLog = Array.isArray(src.miniLog) ? src.miniLog.filter(m => m && typeof m.id === 'string')
                 .map(m => ({ id: m.id, title: String(m.title || ''), t: Number(m.t) || 0 })).slice(-MINI_PER_REWARD) : [];
             // log（v8.17.0）：實際使用過的獎勵 [{ s, e, min, title }]，s／e＝開始、結束（毫秒），min＝預定分鐘數
@@ -1884,19 +1890,19 @@
             const base = normalizeRewardState(reward && reward.state);
             const devs = Object.entries(reward || {}).filter(([k]) => k.startsWith(REWARD_DEV_PREFIX)).map(([, v]) => normalizeRewardDev(v));
             const sum = k => devs.reduce((a, d) => a + d[k], 0);
-            const blocks = base.progress + sum('blocks');
-            const dayCount = (base.day === today ? base.dayCount : 0) + devs.reduce((a, d) => a + (d.day === today ? d.dayCount : 0), 0);
+            const blocks = Math.max(0, base.progress + sum('blocks') - sum('unBlocks'));
+            const dayCount = Math.max(0, (base.day === today ? base.dayCount : 0) + devs.reduce((a, d) => a + (d.day === today ? d.dayCount - d.unDay : 0), 0));
             const n5 = Math.max(0, base.bank.filter(m => m === REWARD_SMALL_MIN).length + sum('in5') - sum('out5'));
             const n10 = Math.max(0, base.bank.filter(m => m === REWARD_BIG_MIN).length + sum('in10') - sum('out10'));
             // 自訂分鐘數（outMin）從小筆的開始扣，扣到一半的那筆留下剩餘分鐘
             let used = sum('outMin');
             const bank = [...Array(n5).fill(REWARD_SMALL_MIN), ...Array(n10).fill(REWARD_BIG_MIN)]
                 .map(m => { const cut = Math.min(m, used); used -= cut; return m - cut; }).filter(m => m > 0);
-            const miniCount = base.mini.length + sum('minis');
+            const miniCount = Math.max(0, base.mini.length + sum('minis') - sum('unMinis'));
             const pending = miniCount % MINI_PER_REWARD;
             const log = [...base.mini.map((m, i) => ({ ...m, t: i })), ...devs.flatMap(d => d.miniLog)].sort((a, b) => a.t - b.t);
             return {
-                progress: blocks % REWARD_BIG_EVERY, total: base.total + sum('blocks'), day: today, dayCount,
+                progress: blocks % REWARD_BIG_EVERY, total: Math.max(0, base.total + sum('blocks') - sum('unBlocks')), day: today, dayCount,
                 bank,
                 mini: pending ? log.slice(-pending).map(({ id, title }) => ({ id, title })) : []
             };
@@ -2352,6 +2358,8 @@ function reply(obj) {
             const oneLine = v => String(v ?? '').trim().replace(/\s*\r?\n\s*/g, ' ');
             const cellOf = v => oneLine(v).replace(/\|/g, '\\|');
             const plan = t => (Number(t.plannedTime) > 0 ? Number(t.plannedTime) : getTaskPlannedMinutes(t));
+            const focus = t => getTaskFocusMinutes(t, subsIn(state.tasks, t.id));   // v8.19.5：和實際比較時，一個 block 算專注 25 分
+            const balance = t => (num(t.timeBalance) === null ? null : timeBalanceOf(t.taskType, focus(t), num(t.actualTime) ?? focus(t)));
             const cat = t => categoryText(t.category) || '未分類';
             const num = v => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null);
             const signed = n => (n > 0 ? `+${n}` : `${n}`);
@@ -2369,7 +2377,7 @@ function reply(obj) {
             const dayList = d => tasks.filter(t => t.date === d && !t.compressed && !isRewardTask(t)).sort(byTime);
             const doneOn = d => tasks.filter(t => t.completed && t.completedDate === d && !isRewardTask(t));
             const planVsActual = t => {
-                const p = plan(t), a = num(t.actualTime), b = num(t.timeBalance);
+                const p = focus(t), a = num(t.actualTime), b = balance(t);
                 return `- ${oneLine(t.title)}：預估 ${p || '?'} 分，實際 ${a ?? '?'} 分${b !== null ? `（收支 ${signed(b)}）` : ''}`;
             };
             const loss = ((state && state.overdueLossLog) || []).filter(l => Number(l.minutes) > 0);   // 0 分＝同一天內重排，不算損失
@@ -2424,16 +2432,16 @@ function reply(obj) {
                 wk.forEach(t => {
                     const k = cat(t);
                     const r = by.get(k) || { n: 0, p: 0, a: 0 };
-                    r.n++; r.p += plan(t) || 0; r.a += num(t.actualTime) || 0;
+                    r.n++; r.p += focus(t) || 0; r.a += num(t.actualTime) || 0;
                     by.set(k, r);
                 });
                 L.push('', '| 類別 | 項數 | 預估（分） | 實際（分） |', '| --- | --- | --- | --- |');
                 [...by.entries()].sort((a, b) => b[1].n - a[1].n).forEach(([k, r]) => L.push(`| ${cellOf(k)} | ${r.n} | ${r.p} | ${r.a} |`));
-                const over = wk.filter(t => num(t.timeBalance) !== null && num(t.timeBalance) < 0)
-                    .sort((a, b) => num(a.timeBalance) - num(b.timeBalance)).slice(0, 5);
+                const over = wk.filter(t => balance(t) !== null && balance(t) < 0)
+                    .sort((a, b) => balance(a) - balance(b)).slice(0, 5);
                 if (over.length) {
                     L.push('', '**超時最多**');
-                    over.forEach(t => L.push(`- ${t.completedDate} ${oneLine(t.title)}：${signed(num(t.timeBalance))} 分`));
+                    over.forEach(t => L.push(`- ${t.completedDate} ${oneLine(t.title)}：${signed(balance(t))} 分`));
                 }
             }
             const wLoss = loss.filter(l => inWeek(l.date));
@@ -2652,7 +2660,7 @@ function reply(obj) {
                 lateNight: 0, items: []
             };
             for (const t of timed) {
-                const planned = t.plannedTime ?? getTaskPlannedMinutes(t);
+                const planned = getTaskFocusMinutes(t, subsIn(tasks, t.id));
                 const actual = t.actualTime ?? planned;
                 const tc = timeControlOf(t.taskType, planned, actual);
                 const plan = planStatusOf(t, lossLog);
@@ -2946,6 +2954,19 @@ function reply(obj) {
             const estimatedMap = { '10min': 10, '30min': 30 };
             return estimatedMap[task.estimatedTime] ?? 0;
         }
+        // 計畫裡的休息分鐘（v8.19.5）：每個 block 30 分＝專注 25＋獎勵 5。有子任務時只算 30 分鐘的子任務（10 分鐘的沒有獎勵時間）
+        function taskBreakMinutes(task, subs = null) {
+            if (!countsAsBlock(task)) return 0;
+            const rest = BLOCK_MINUTES - BLOCK_FOCUS_MINUTES;
+            if (task.compressed) return Number.isFinite(task.breakMin) ? task.breakMin : task.plannedTime % BLOCK_MINUTES === 0 ? task.plannedTime / BLOCK_MINUTES * rest : 0;
+            const n = task.estimatedTime === '30plus' ? task.blocks || 0 : 1;
+            return rest * (subs && subs.length ? Math.min(n, subs.filter(countsAsBlock).length) : n);
+        }
+        // 預計要專注多久：和實際用時比較時用；排程、鐘面仍用 getTaskPlannedMinutes()
+        function getTaskFocusMinutes(task, subs = null) {
+            return Math.max(0, (task.plannedTime ?? getTaskPlannedMinutes(task)) - taskBreakMinutes(task, subs));
+        }
+        const subsIn = (tasks, id) => tasks.filter(t => t && t.parentId === id);
         function formatDuration(minutes) {
             const hrs = minutes / 60;
             const hrsText = Number.isInteger(hrs) ? `${hrs}` : hrs.toFixed(1);
@@ -2962,10 +2983,10 @@ function reply(obj) {
             const w = planWindow(task);
             return !!w && now.getTime() >= w.to;
         }
-        function getTimingSymbol(diffMinutes) {
-            if (diffMinutes < -10) return '⏩';
-            if (diffMinutes > 10) return '⚠️';
-            return '✅';
+        // 準時的標準和 timeControlOf() 相同：預計的 ±15%（v8.19.5，原本這裡是固定 ±10 分鐘）
+        function getTimingSymbol(diffMinutes, planned) {
+            const tol = (planned || 0) * TIME_TOLERANCE;
+            return diffMinutes < -tol ? '⏩' : diffMinutes > tol ? '⚠️' : '✅';
         }
         function bindEnterToClick(inputId, btnId) {
             $(inputId).onkeypress = (e) => {
@@ -3550,7 +3571,7 @@ function reply(obj) {
                 </div>
             </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('cancelModal')">返回</button>
+                    <button type="button" class="btn btn-secondary" onclick="$('cancelModal').click()">返回</button>
                     <button type="submit" class="btn btn-danger" id="cancelOkBtn" disabled>確定取消安排</button>
                 </div>
             </form>
@@ -3794,7 +3815,7 @@ function reply(obj) {
             </div>
             <div class="modal-footer">
                 <a id="fixedDoneLink" href="#" target="_blank" rel="noopener" style="margin-right: auto; align-self: center; color: var(--accent-primary);" hidden>在 Notion 開啟</a>
-                <button type="button" class="btn btn-secondary" onclick="app.cancelFixedDone()">取消</button>
+                <button type="button" class="btn btn-secondary" onclick="$('fixedDoneModal').click()">取消</button>
                 <button type="button" class="btn btn-primary" id="fixedDoneConfirm">確認完成</button>
             </div>
         </div>
@@ -3909,7 +3930,7 @@ function reply(obj) {
             </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="app.cancelCompleteTime()">
+                <button type="button" class="btn btn-secondary" onclick="$('completeTimeModal').click()">
                     取消
                 </button>
                 <button type="button" class="btn btn-secondary" id="useEstimateBtn">
@@ -3927,7 +3948,7 @@ function reply(obj) {
         <div class="modal-content">
             <div class="modal-head"><div class="modal-header" id="blockTimeModalTitle">Block X/Y 完成！</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
             <div class="modal-body">
-            <div style="margin-bottom: 16px; color: var(--text-secondary);" id="blockTimeModalHint">本段預計：30 分鐘</div>
+            <div style="margin-bottom: 16px; color: var(--text-secondary);" id="blockTimeModalHint">本段預計：專注 25 分鐘</div>
             <div class="form-group">
                 <label>本段實際用時（分鐘）</label>
                 <div style="display: flex; gap: 8px;">
@@ -3946,7 +3967,7 @@ function reply(obj) {
             </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" id="blockTimeUseEstimateBtn">使用預計時間 (30分)</button>
+                <button type="button" class="btn btn-secondary" id="blockTimeUseEstimateBtn">使用預計時間 (25分)</button>
                 <button type="button" class="btn btn-primary" id="blockTimeConfirmBtn">確認</button>
             </div>
         </div>
@@ -4059,7 +4080,7 @@ function reply(obj) {
                 <button type="button" id="todayStatsBtn">今天</button>
                 <button type="button" id="weekStatsBtn" title="最近 7 天">本週</button>
                 <button type="button" id="lastWeekStatsBtn" title="上週日～週六＋AI 週報">上週</button>
-                <button type="button" id="monthStatsBtn">本月</button>
+                <button type="button" id="monthStatsBtn">近 28 天</button>
                 <button type="button" id="timeStatsBtn" title="每週計時：計畫與實際、滑走原因、占比">計時</button>
                 <button type="button" id="historyStatsBtn" title="每週占比與封存的任務">歷史</button>
             </div></div>
@@ -4199,7 +4220,7 @@ function reply(obj) {
                 const week = shareWeekKey(day);
                 if (!out.has(week)) out.set(week, { week, start: shareWeekStart(day), min: {}, n: 0 });
                 if (t.parentId || isRewardTask(t) || t.estimatedTime === 'non-continuous') continue;
-                const r = out.get(week), m = t.actualTime ?? t.plannedTime ?? getTaskPlannedMinutes(t);
+                const r = out.get(week), m = t.actualTime ?? getTaskFocusMinutes(t);
                 r.min[t.category] = (r.min[t.category] || 0) + (Number.isFinite(m) ? m : 0);
                 r.n++;
             }
@@ -6740,6 +6761,7 @@ function reply(obj) {
                     const g = stripFixedLocked(task, updates);
                     if (g.blocked) this.showNotification(fixedLockMsg(task));
                     updates = g.updates;
+                    if (this._isLateMove(task, updates)) this.recordOverdueLoss(task, 'date' in updates ? updates.date : task.date);
                     const blocksBefore = task.completedBlocks || 0, kindBefore = this.timeKind(task);
                     const before = `${task.date}|${task.time}|${task.estimatedTime}`, actualBefore = task.actualTime ?? null;
                     const size = `${task.estimatedTime}|${task.blocks || 0}`;
@@ -6789,7 +6811,7 @@ function reply(obj) {
                         start = new Date(Math.max(run.since, prev)).toISOString();
                     }
                     log.push({
-                        plan: multi ? BLOCK_MINUTES : getTaskPlannedMinutes(task), actual: null, start,
+                        plan: multi ? BLOCK_FOCUS_MINUTES : getTaskFocusMinutes(task), actual: null, start,
                         at: (multi && (task.blockAt || [])[i]) || (task.completed || i === n - 1 ? now : null)   // 舊版做完的段查不到時間就留空
                     });
                 }
@@ -6809,6 +6831,89 @@ function reply(obj) {
                 if (isFixedTask(this.getTaskById(id))) { this.showNotification(fixedLockMsg(this.getTaskById(id))); return false; }
                 this.tasks = this.tasks.filter(t => t.id !== id && t.parentId !== id);
                 this.saveToStorage();
+            }
+
+            // 刪除並在通知上留「復原」（v8.19.5）；子任務一起刪、一起回來
+            deleteWithUndo(id) {
+                const task = this.getTaskById(id);
+                if (!task || isFixedTask(task)) return this.deleteTask(id);
+                const gone = JSON.parse(JSON.stringify([task, ...this.getSubtasks(id)]));
+                if (isSubtask(task)) this.deleteSubtask(task);
+                else { this.deleteTask(id); this.updateUI(); }
+                this.showNotification(`🗑️ 已刪除「${task.title}」`, { label: '復原', action: () => this.restoreDeleted(gone) });
+            }
+            restoreDeleted(gone) {
+                const task = gone[0], ids = new Set(gone.map(t => t.id)), parent = task.parentId ? this.getTaskById(task.parentId) : null;
+                if (task.parentId && !parent) { this.showNotification('主任務已經不在了，無法復原這個子任務'); return false; }
+                if (this.tasks.some(t => ids.has(t.id))) return false;
+                this.tasks.push(...gone);
+                for (const x of ids) delete this.deletedTasks[x];
+                if (parent) {
+                    if (task.completed) this.adjustParentActual(parent, task.actualTime || 0);
+                    this.syncBlocksFromSubtasks(parent);
+                }
+                this.saveToStorage();
+                this.updateUI();
+                this.showNotification('↩️ 已復原');
+                return true;
+            }
+
+            // ===== 取消完成（v8.19.5）=====
+            // 收回這次完成帶來的東西：自動建立的下一次、block 數、還沒用掉的存摺獎勵。寫過的產出留著
+            uncompleteTask(id) {
+                const task = this.getTaskById(id);
+                if (!task || !task.completed) return;
+                const day = completedDayOf(task), u = { completed: false };
+                if (task.estimatedTime === '30plus' && task.blocks > 1 && !this.hasSubs(task)) {
+                    // 逐段做完的退一段；一次勾完的退回勾之前做好的段數
+                    const times = (task.blockTimes || []).slice(0, task.blocks), n = times.filter(Number.isFinite).length;
+                    const keep = n >= task.blocks ? n - 1 : n;
+                    Object.assign(u, { completedBlocks: keep, blockTimes: times.slice(0, keep), blockAt: (task.blockAt || []).slice(0, keep), completedAt: null, completedDate: null });
+                    if (n > keep) Object.assign(u, { actualTime: Math.max(0, (task.actualTime || 0) - (times[keep] || 0)), timeIn: task.timeIn || 0 });
+                }
+                this.updateTask(id, u);
+                const back = [...this._undoReward(task, day), ...this._undoNextRecurring(task)];
+                this.saveToStorage();
+                this.updateUI();
+                this.showNotification(`↩️ 已取消完成${back.length ? `，收回${back.join('、')}` : ''}`);
+            }
+            // 已領過的段數比現在完成的多 → 退回。計數用「退回幾個」另外累加（各裝置只寫自己的紀錄，不能直接減別台的）
+            _undoReward(task, day) {
+                const now = rewardUnitsDone(task);
+                if (!((task.rewardUnits || 0) > now)) return [];
+                const log = [...(task.rewardLog || [])], gone = [];
+                while (log.length && log[log.length - 1].u > now) gone.push(log.pop());
+                if (!gone.length) gone.push({});   // v8.19.5 以前完成的沒有紀錄，退一個
+                task.rewardUnits = now;
+                if (log.length) task.rewardLog = log; else delete task.rewardLog;
+                const dev = this._rewardDev(), today = localDateStr(), mini = countsAsMini(task);
+                if (dev.day !== today) Object.assign(dev, { day: today, dayCount: 0, unDay: 0 });
+                if (mini) { dev.unMinis += gone.length; dev.miniLog = dev.miniLog.filter(m => m.id !== task.id); }
+                else {
+                    dev.unBlocks += gone.length;
+                    dev.unDay += gone.filter(g => (g.day || day) === today).length;
+                }
+                const back = Math.min(rewardBankTotal(this.rewardState()), gone.reduce((a, g) => a + (g.saved ? g.m : 0), 0));
+                dev.outMin += back;
+                this._saveRewardDev(dev);
+                return [mini ? '1 個 10 分鐘任務' : ` ${gone.length} 個 block`, ...(back ? [`存摺 ${back} 分鐘`] : [])];
+            }
+            _undoNextRecurring(task) {
+                const rec = task.recurring;
+                if (!rec || !rec.enabled || !task.recurringCreated) return [];
+                const next = this.getTaskById(nextRecurringId(task));
+                if (!next) {   // 已經是最後一次：退回次數
+                    if (rec.repeatCount && recurDone(rec) >= rec.repeatCount) this.updateTask(task.id, { recurring: { ...rec, completedCount: Math.max(0, (rec.completedCount || 0) - 1) }, recurringCreated: false });
+                    return [];
+                }
+                const src = task.splitOrig || task;
+                const same = !next.completed && !next.completedBlocks && !next.actualTime && !next.nextStepNotes && this.runningTaskId !== next.id && !this.getSubtasks(next.id).length
+                    && next.title === task.title && (next.description || '') === (task.description || '') && next.estimatedTime === src.estimatedTime && (next.blocks || 0) === (src.blocks || 0)
+                    && (next.groupId || !next.recurring || next.date === (next.recurring.anchorDate || '9999-12-31'));
+                if (!same) { return []; }   // 已經改過或開始做了 → 留著，不丟掉使用者的內容
+                this.tasks = this.tasks.filter(t => t.id !== next.id);
+                this.updateTask(task.id, { recurringCreated: false });
+                return ['下一次任務'];
             }
 
             // ===== 取消安排（v8.19.1）=====
@@ -7019,7 +7124,7 @@ function reply(obj) {
                 const at = mine[mine.length - 1].at;
                 if (!this.getTaskById(id) && !this.deletedTasks[id]) {
                     const done = JSON.parse(JSON.stringify(task));
-                    for (const k of ['timeIn', 'timeFrom', 'seriesId', 'recurringCreated', 'splitBase', 'splitOrig', 'updatedAt', 'orderAt', 'groupCycleMode', 'groupDelayMode']) delete done[k];
+                    for (const k of ['timeIn', 'timeFrom', 'seriesId', 'recurringCreated', 'splitBase', 'splitOrig', 'updatedAt', 'orderAt', 'groupCycleMode', 'groupDelayMode', 'rewardLog']) delete done[k];
                     // 預定日還沒到、不限期、暫存區 → 記在完成那天；原本就排在那天以前的保留原日期（計畫安排才判斷得出補做）
                     const keepDate = !!task.date && task.date <= day;
                     const n = doneSize.blocks || 0;
@@ -7043,6 +7148,7 @@ function reply(obj) {
                     actualTime: Math.max(0, (task.actualTime || 0) - minutes) || null,
                     rewardUnits: Math.max(0, (task.rewardUnits || 0) - (subs.length ? 0 : mine.length))
                 });
+                delete task.rewardLog;   // 段數已重編，對不上了
                 const rest = segs.slice(mine.length);
                 if (subs.length) this.syncBlocksFromSubtasks(task);
                 else if (task.blocks > 1) Object.assign(task, { completedBlocks: rest.length, blockTimes: rest.map(s => s.min), blockAt: rest.map(s => s.at) });
@@ -7117,6 +7223,7 @@ function reply(obj) {
                 this.syncBlocksFromSubtasks(parent);
                 this.saveToStorage();
                 this.updateUI();
+                if ($('taskModal')._base && $('taskModal')._base.set) $('taskModal')._base.set($('taskDescription'), '');   // 已經存好，關視窗時不用再問
                 this.showNotification(`🔀 已轉換為 ${titles.length} 個子任務`);
                 return titles.length;
             }
@@ -7161,8 +7268,14 @@ function reply(obj) {
                     } else {
                         const parent = this.getTaskById(sub.parentId);
                         this.adjustParentActual(parent, -(sub.actualTime || 0));
+                        const day = completedDayOf(sub);
                         this.updateTask(sub.id, { completed: false, completedAt: null, completedDate: null, actualTime: null });
-                        if (parent && parent.completed) this.updateTask(parent.id, { completed: false, completedAt: null, completedDate: null });   // v8.17.0：主任務跟著回到未完成
+                        const back = this._undoReward(sub, day);   // v8.19.5
+                        if (parent && parent.completed) {
+                            this.updateTask(parent.id, { completed: false, completedAt: null, completedDate: null });   // v8.17.0：主任務跟著回到未完成
+                            back.push(...this._undoNextRecurring(parent));
+                        }
+                        if (back.length) this.showNotification(`↩️ 已取消完成，收回${back.join('、')}`);
                         this.syncBlocksFromSubtasks(parent);
                         this.saveToStorage();
                         this.updateUI();
@@ -7170,7 +7283,7 @@ function reply(obj) {
                 });
                 li.querySelector('.subtask-del').addEventListener('click', e => {
                     e.stopPropagation();
-                    this.deleteSubtask(sub);
+                    this.deleteWithUndo(sub.id);
                 });
                 if (this.selectMode) this._applySelectMode(li, sub);   // v8.9.6 子任務也能批次選取
                 li.querySelector('.task-title').addEventListener('click', e => {
@@ -7200,11 +7313,11 @@ function reply(obj) {
             openSubtaskTimeModal(subId, { finishAll = false } = {}) {
                 const sub = this.getTaskById(subId);
                 if (!sub) return;
-                const estimate = getTaskPlannedMinutes(sub);
+                const estimate = getTaskFocusMinutes(sub);
                 const modal = $('blockTimeModal');
                 const others = this.getSubtasks(sub.parentId).filter(s => !s.completed && s.id !== subId);
                 $('blockTimeModalTitle').textContent = finishAll ? `🏁 完成整個任務（這段：${sub.title}）` : `子任務完成：${sub.title}`;
-                $('blockTimeModalHint').textContent = `預計：${estimate} 分鐘` + (finishAll && others.length ? `；其餘 ${others.length} 個子任務和主任務一併標示完成` : '');
+                $('blockTimeModalHint').textContent = `預計：${estimate} 分鐘${countsAsBlock(sub) ? '（專注，另有 5 分鐘獎勵）' : ''}` + (finishAll && others.length ? `；其餘 ${others.length} 個子任務和主任務一併標示完成` : '');
                 $('blockTimeInput').value = '';
                 this._fillTracked('blockTimeInput', 'blockTimeModalHint', sub);
                 $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${estimate}分)`;
@@ -7651,7 +7764,9 @@ function reply(obj) {
                 const list = this.tasks.filter(t => !isSubtask(t) && !isRewardTask(t) && !isAllDayEvent(t) && t.date === day && t.estimatedTime !== 'non-continuous' && !t.paused);
                 for (const t of list) {
                     const k = this.timeKind(t), at = timeToMinutes(t.time);
-                    add(k, getTaskPlannedMinutes(t));
+                    const subs = this.getSubtasks(t.id);
+                    add(k, getTaskFocusMinutes(t, subs));
+                    add('放鬆', taskBreakMinutes(t, subs));   // v8.19.5：block 裡的獎勵時間是計畫中的休息
                     if (k === STUDY_KIND && at !== null && (first === null || at < first)) first = at;
                 }
                 for (const b of busyBlocksOn(this.tasks, day, undefined, true)) if (b.kind === 'sleep') add('睡覺', b.end - b.start); else if (b.kind === 'meal') add('生活', b.end - b.start);
@@ -7928,11 +8043,12 @@ function reply(obj) {
                 const st = this.rewardState();
                 const dev = this._rewardDev();
                 const today = localDateStr();
-                if (dev.day !== today) { dev.day = today; dev.dayCount = 0; }
+                if (dev.day !== today) { dev.day = today; dev.dayCount = 0; dev.unDay = 0; }
                 dev.dayCount++;
                 dev.blocks++;
                 const big = st.progress + 1 >= REWARD_BIG_EVERY;
                 const minutes = big ? REWARD_BIG_MIN : REWARD_SMALL_MIN;
+                task.rewardLog = [...(task.rewardLog || []), { u: units, m: minutes, day: today }];   // v8.19.5：取消完成時退回用
                 this._saveRewardDev(dev);
                 this.openRewardModal({ mode: 'earn', minutes, big, taskId, needOutput });
                 return { minutes, big };
@@ -7942,6 +8058,7 @@ function reply(obj) {
             grantMiniReward(task) {
                 if (!task || !task.completed || (task.rewardUnits || 0) >= 1) return null;
                 task.rewardUnits = 1;
+                task.rewardLog = [{ u: 1, m: REWARD_BIG_MIN, day: localDateStr() }];
                 const dev = this._rewardDev();
                 dev.minis++;
                 dev.miniLog = [...dev.miniLog.filter(m => m.id !== task.id), { id: task.id, title: task.title, t: this._now() }].slice(-MINI_PER_REWARD);
@@ -8145,6 +8262,8 @@ function reply(obj) {
                 if (!this._rewardCommitOutput()) return;
                 const dev = this._rewardDev();
                 dev['in' + ctx.minutes]++;
+                const from = this.getTaskById(ctx.taskId), log = from && from.rewardLog;
+                if (log && log.length) from.rewardLog = [...log.slice(0, -1), { ...log[log.length - 1], saved: 1 }];
                 this._saveRewardDev(dev);
                 closeModal('rewardModal');
                 this.showNotification(`💾 已存入存摺（${rewardBankTotal(this.rewardState())}/${REWARD_BANK_MAX} 分）`);
@@ -8661,7 +8780,7 @@ function reply(obj) {
                 const rows = [];
                 for (const t of this.tasks) {
                     if (t.compressed || isFixedTask(t) || isRewardTask(t) || t.estimatedTime === 'non-continuous' || this.hasSubs(t)) continue;
-                    const row = { id: t.id, seg: null, title: t.title, plan: getTaskPlannedMinutes(t), min: t.actualTime ?? null, at: t.completedAt };
+                    const row = { id: t.id, seg: null, title: t.title, plan: getTaskFocusMinutes(t), min: t.actualTime ?? null, at: t.completedAt };
                     if (isSubtask(t)) {
                         const p = this.getTaskById(t.parentId);
                         if (p && !isFixedTask(p) && !isRewardTask(p) && t.completed && on(t.completedAt)) rows.push({ ...row, title: `${p.title}／${t.title}` });
@@ -8673,7 +8792,7 @@ function reply(obj) {
                     if (n && times.filter(Number.isFinite).length === n && times.reduce((a, b) => a + b, 0) === (t.completed ? t.actualTime || 0 : this._actualWith(t, 0))) {
                         times.forEach((min, i) => {
                             const at = (t.blockAt || [])[i] || (t.completed ? t.completedAt : null);
-                            if (on(at)) rows.push({ ...row, seg: i, title: `${t.title}（Block ${i + 1}/${t.blocks}）`, plan: BLOCK_MINUTES, min, at });
+                            if (on(at)) rows.push({ ...row, seg: i, title: `${t.title}（Block ${i + 1}/${t.blocks}）`, plan: BLOCK_FOCUS_MINUTES, min, at });
                         });
                     } else if (t.completed && on(t.completedAt)) rows.push(row);
                 }
@@ -9038,7 +9157,6 @@ function reply(obj) {
                 }
                 const groups = new Set();
                 for (const { t, u } of plans) {
-                    this.recordOverdueLoss(t, u.date);
                     this.updateTask(t.id, u);
                     this.recomputeRecurringUntil(this.getTaskById(t.id));
                     if (t.groupId && getRecurMode(t) === 'auto') groups.add(t.groupId);
@@ -10010,7 +10128,7 @@ function reply(obj) {
                     if (spec.done === 'done' && this.subsLeft(t)) {   // v8.14.0：子任務還沒做完，主任務不能直接完成
                         if (!did) { skipped++; continue; }
                     } else if (spec.done === 'done' && !t.completed) {
-                        const planned = getTaskPlannedMinutes(t);
+                        const planned = getTaskFocusMinutes(t, this.getSubtasks(id));
                         this._bankTime(t);
                         const actual = t.actualTime ?? planned;
                         this.updateTask(id, { ...this.buildCompletionUpdates(t), actualTime: t.estimatedTime === 'non-continuous' ? null : actual,
@@ -10018,7 +10136,7 @@ function reply(obj) {
                         if (t.recurring && t.recurring.enabled && !t.recurringCreated) this.createNextRecurringTask(t);
                         did = true;
                     } else if (spec.done === 'undone' && t.completed) {
-                        this.updateTask(id, { completed: false });
+                        this.uncompleteTask(id);
                         did = true;
                     }
                     if (did) changed++;
@@ -10160,7 +10278,7 @@ function reply(obj) {
                         return;
                     }
 
-                    if (checkbox.checked && !task.completed && !this.hasSubs(task) && (!task.actualTime || (!task.completedAt && !this._actualWith(task, 0)) || isFixedTask(task) || (countsAsMini(task) && !task.rewardUnits))) {   // v8.8.7：固定行程每次都問產出；v8.9.15：10 分鐘任務先記過用時的也要填產出
+                    if (checkbox.checked && !task.completed && !this.hasSubs(task) && (!task.actualTime || (!task.completedAt && !this._actualWith(task, 0)) || isFixedTask(task) || (countsAsMini(task) && !task.rewardUnits && !task.nextStepNotes))) {   // v8.8.7：固定行程每次都問產出；v8.9.15：10 分鐘任務先記過用時的也要填產出
                         // 完成任務但未設置實際時間，詢問用戶（v8.5.3：按確認才真正完成，見 beginCompleteTask）
                         li.classList.add('completed');   // 只改畫面，讓卡片立即變半透明；資料不動
                         this.beginCompleteTask(task.id, checkbox);
@@ -10176,11 +10294,9 @@ function reply(obj) {
                         }
                         this.updateUI();
                         // 獎勵（v8.1.0）：沒經過用時視窗，產出改在獎勵視窗裡填
-                        this.grantBlockReward(task.id, { needOutput: !isFixedTask(task) });
+                        this.grantBlockReward(task.id, { needOutput: !isFixedTask(task) && !task.nextStepNotes });   // v8.19.5：取消完成時產出留著，再勾不用重寫
                     } else {
-                        // 取消完成
-                        this.updateTask(task.id, { completed: false });
-                        this.updateUI();
+                        this.uncompleteTask(task.id);   // v8.19.5
                     }
                 });
 
@@ -10210,6 +10326,7 @@ function reply(obj) {
                             e.stopPropagation();
                             // 切換該塊的完成狀態
                             const completedBlocks = task.completedBlocks || 0;
+                            if (task.completed) { this.uncompleteTask(task.id); return; }   // v8.19.5：整個完成後點進度條＝取消完成、退一段
                             if (index < completedBlocks) {
                                 // 取消該塊
                                 const canceledTime = (task.blockTimes || [])[completedBlocks - 1] || 0;
@@ -10219,6 +10336,8 @@ function reply(obj) {
                                     blockAt: (task.blockAt || []).slice(0, completedBlocks - 1),
                                     actualTime: Math.max(0, (task.actualTime || 0) - canceledTime), timeIn: task.timeIn || 0
                                 });
+                                const back = this._undoReward(task, localDateStr(new Date((task.blockAt || [])[completedBlocks - 1] || Date.now())));
+                                if (back.length) { this.saveToStorage(); this.showNotification(`↩️ 已取消這一段，收回${back.join('、')}`); }
                             } else {
                                 // v8.2.6：點進度條上任何一個未完成的格子＝完成「下一個」block（詢問用時）
                                 if (this.sleepBlocks(task.id)) return;   // v8.2.3
@@ -10962,6 +11081,7 @@ function reply(obj) {
                         count('weekly') ? `${count('weekly')} 份較早的週檢討` : ''].filter(Boolean);
                     if (lose.length && !confirm(`儲存後會立刻清除 ${lose.join('、')}，無法復原。要繼續嗎？`)) return;
                     this.saveThresholds(v);
+                    this._settled('#setRecords');
                     this.showNotification('⏱️ 設定已儲存');
                 });
             }
@@ -11020,6 +11140,7 @@ function reply(obj) {
                 $('mealSaveBtn').addEventListener('click', () => {
                     const err = this.saveMealSettings(this._mealFormValue(), this._sleepFormValue());
                     if (err) { this._checkMealForm(); this.showNotification(`⚠️ ${err}`); return; }
+                    this._settled('#setMeal');
                     this.checkSleepLock();
                     this.updateUI();
                     this.showNotification('🌙 作息時段已更新');
@@ -11040,6 +11161,7 @@ function reply(obj) {
                     const plan = this._coursePlan;
                     if (!plan) return;
                     const r = this.courseApply(plan);
+                    this._settled('#setCourse');
                     this.updateUI();
                     this.renderCourseStatus();
                     $('courseMsg').textContent = `✅ 已匯入：新增 ${r.added}、更新 ${r.updated}、移除 ${r.removed}。${this._courseStatusText()}`;
@@ -12727,11 +12849,16 @@ function reply(obj) {
 
             // ===== 工具函數 =====
             // link { label, url }：訊息後面加一個連結（多留幾秒）
+            // link { label, action }：後面加一個按鈕，按了執行 action（例如復原），留 8 秒（v8.19.5）
             showNotification(message, link = null) {
                 const notification = document.createElement('div');
                 notification.className = 'notification';
                 notification.textContent = message;
-                if (link) {
+                if (link && link.action) {
+                    const b = document.createElement('button');
+                    Object.assign(b, { type: 'button', className: 'notification-btn', textContent: link.label, onclick: () => { notification.remove(); link.action(); } });
+                    notification.appendChild(b);
+                } else if (link) {
                     const a = document.createElement('a');
                     Object.assign(a, { href: link.url, target: '_blank', rel: 'noopener', textContent: link.label });
                     a.style.cssText = 'color: inherit; margin-left: 10px; text-decoration: underline;';
@@ -12741,7 +12868,66 @@ function reply(obj) {
 
                 setTimeout(() => {
                     notification.remove();
-                }, link ? 6000 : 3000);
+                }, link ? (link.action ? 8000 : 6000) : 3000);
+            }
+            // 兩個按鈕直接寫動作的確認視窗（v8.19.5），用在瀏覽器內建「確定／取消」容易看反的地方。回傳 Promise<boolean>；Esc、點外面＝取消
+            askConfirm({ title, text = '', ok, cancel, danger = false }) {
+                return new Promise(resolve => {
+                    const m = document.createElement('div');
+                    m.className = 'modal s active ask-modal';
+                    m.innerHTML = `<div class="modal-content" role="alertdialog" aria-modal="true"><div class="modal-head"><div class="modal-header">${escapeHtml(title)}</div></div>
+                        <div class="modal-body" style="white-space: pre-line;">${escapeHtml(text)}</div>
+                        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-act="cancel">${escapeHtml(cancel)}</button>
+                        <button type="button" class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-act="ok">${escapeHtml(ok)}</button></div></div>`;
+                    const done = v => { window.removeEventListener('keydown', onKey, true); m.remove(); resolve(v); };
+                    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
+                    m.addEventListener('click', e => {
+                        const b = e.target.closest('[data-act]');
+                        if (b) done(b.dataset.act === 'ok'); else if (e.target === m) done(false);
+                    });
+                    window.addEventListener('keydown', onKey, true);
+                    document.body.appendChild(m);
+                    m.querySelector('[data-act="cancel"]').focus();
+                });
+            }
+            // ===== 沒存的內容（v8.19.5）=====
+            // 開視窗時記下各欄位的值，按 ✕、取消或點外面時和現在比；設定視窗的欄位會被同步更新，只看使用者動過的
+            _formState(modal) {
+                return [...modal.querySelectorAll('input, textarea, select')].filter(el => !el.closest('#completeProc, #blockProc, #fixedDoneProc') && el.type !== 'file' && !el.readOnly)
+                    .map(el => [el, el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value]);
+            }
+            _markClean(modal) { modal._base = new Map(this._formState(modal)); modal._touched = new Set(); modal._dels = modal.querySelectorAll('.catalog-deleted').length; }
+            _hasUnsaved(modal) {
+                if (!modal._base) return false;
+                const now = this._formState(modal);
+                if (modal.id === 'keysModal') return now.some(([el, v]) => modal._touched.has(el) && modal._base.has(el) && modal._base.get(el) !== v);
+                return now.length !== modal._base.size || now.some(([el, v]) => modal._base.get(el) !== v) || modal.querySelectorAll('.catalog-deleted').length !== modal._dels;
+            }
+            // 設定視窗存好一段 → 那一段不再算沒存
+            _settled(sel) {
+                const modal = $('keysModal');
+                if (modal._base) for (const [el, v] of this._formState(modal)) if (el.closest(sel)) { modal._base.set(el, v); modal._touched.delete(el); }
+            }
+            setupUnsavedGuard() {
+                const ids = ['taskModal', 'catalogModal', 'aiModal', 'batchModal', 'cancelModal', 'completeTimeModal', 'blockTimeModal', 'fixedDoneModal', 'keysModal'];
+                const keys = $('keysModal');
+                for (const ev of ['input', 'change']) keys.addEventListener(ev, e => { if (keys._touched) keys._touched.add(e.target); });
+                for (const [btn, sec] of [['thResetBtn', '#setRecords'], ['mealResetBtn', '#setMeal']]) $(btn).addEventListener('click', () => keys.querySelectorAll(`${sec} input, ${sec} select`).forEach(el => keys._touched && keys._touched.add(el)));
+                // 送出的表單（金鑰、同步設定）由各自的處理接手
+                keys.addEventListener('submit', e => { const id = e.target.id; if (id) this._settled('#' + id); }, true);
+                document.addEventListener('click', e => {   // capture：排在各視窗自己的關閉處理之前
+                    const modal = e.target;
+                    if (!modal.classList || !modal.classList.contains('modal') || !ids.includes(modal.id) || !modal.classList.contains('active')) return;
+                    if (modal._discard || !this._hasUnsaved(modal)) return;
+                    e.stopImmediatePropagation();
+                    if (document.querySelector('.ask-modal')) return;
+                    this.askConfirm({ title: '還沒儲存', text: '這個視窗裡有還沒儲存的內容，關閉後會不見。', ok: '放棄修改', cancel: '繼續編輯', danger: true }).then(ok => {
+                        if (!ok) return;
+                        modal._discard = true;
+                        modal.click();
+                        modal._discard = false;
+                    });
+                }, true);
             }
 
             // ===== 事件設置 =====
@@ -12778,6 +12964,7 @@ function reply(obj) {
             }
 
             setupEventListeners() {
+                this.setupUnsavedGuard();
                 // 任務名稱搜尋：即時過濾（只重繪任務清單，統計卡不受影響）；Esc 或 ✕ 清空
                 const searchInput = $('taskSearchInput');
                 const searchClear = $('taskSearchClear');
@@ -13201,6 +13388,8 @@ function reply(obj) {
                 const modal = $(modalId);
                 modal.classList.add('active');
                 if (modalId !== 'sleepModal') modal.querySelector('.modal-body').scrollTop = 0;
+                modal._base = null;
+                setTimeout(() => { if (modal.classList.contains('active')) this._markClean(modal); }, 0);   // 等呼叫的地方把欄位填好
                 if (modalId === 'taskModal') {
                     this.setFixedFormLock(null);
                     $('notesToSubtasksBtn').style.display = 'none';
@@ -13384,12 +13573,8 @@ function reply(obj) {
                 $('cancelTaskBtn').style.display = this.canCancel(task) ? 'block' : 'none';
                 $('cancelTaskBtn').onclick = () => this.openCancelModal(taskId);
                 $('deleteTaskBtn').onclick = () => {
-                    if (confirm('確定要刪除此任務嗎？')) {
-                        this.deleteTask(taskId);
-                        this.updateUI();
-                        closeModal('taskModal');
-                        this.showNotification('✅ 任務已刪除');
-                    }
+                    closeModal('taskModal');
+                    this.deleteWithUndo(taskId);
                 };
             }
 
@@ -13544,9 +13729,9 @@ function reply(obj) {
 
                 // 設置預計時間提示
                 const estimateTimeHint = $('estimateTimeHint');
-                const estimateTime = getTaskPlannedMinutes(task);
+                const estimateTime = getTaskFocusMinutes(task);
 
-                estimateTimeHint.textContent = `預計時間：${estimateTime} 分鐘`;
+                estimateTimeHint.textContent = `預計時間：${estimateTime} 分鐘${taskBreakMinutes(task) ? '（專注，另有獎勵時間）' : ''}`;
 
                 // 初始化輸入框
                 $('completeTimeInput').value = task.actualTime || '';
@@ -13632,10 +13817,10 @@ function reply(obj) {
                 if (finishAll) newCompleted = totalBlocks;
 
                 $('blockTimeModalTitle').textContent = finishAll ? `🏁 完成整個任務：${task.title}` : `Block ${newCompleted}/${totalBlocks} 完成！`;
-                $('blockTimeModalHint').textContent = `本段預計：${BLOCK_MINUTES} 分鐘（25 分鐘專注＋5 分鐘獎勵）` + (finishAll && rest > 0 ? `；其餘 ${rest} 個 block 一併標示完成` : '');
+                $('blockTimeModalHint').textContent = `本段預計：專注 ${BLOCK_FOCUS_MINUTES} 分鐘（另有 5 分鐘獎勵）` + (finishAll && rest > 0 ? `；其餘 ${rest} 個 block 一併標示完成` : '');
                 $('blockTimeInput').value = '';
                 this._fillTracked('blockTimeInput', 'blockTimeModalHint', task);
-                $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${BLOCK_MINUTES}分)`;
+                $('blockTimeUseEstimateBtn').textContent = `使用預計時間 (${BLOCK_FOCUS_MINUTES}分)`;
                 $('blockTimeModal').onclick = null;
                 const needOut = !isFixedTask(task);
                 this._setupOutputField('blockOutput', 'blockOutputLabel', 'blockOutputHint', needOut, task.nextStepNotes);
@@ -13653,19 +13838,18 @@ function reply(obj) {
                     const updates = { completedBlocks: newCompleted, blockTimes, blockAt, actualTime: runningActual };
 
                     if (newCompleted === totalBlocks) {
-                        const totalPlanned = totalBlocks * BLOCK_MINUTES;
+                        const totalPlanned = totalBlocks * BLOCK_FOCUS_MINUTES;
                         updates.completed = true;
                         updates.timeBalance = this.calcTimeBalance(task, runningActual);
                         this.updateTask(taskId, updates);
                         if (task.recurring && task.recurring.enabled) this.createNextRecurringTask(task);
                         closeModal('blockTimeModal');
-                        const diffSymbol = ' ' + getTimingSymbol(runningActual - totalPlanned);
+                        const diffSymbol = ' ' + timeControlOf(task.taskType, totalPlanned, runningActual).label;
                         this.showNotification(`✅ 全部 ${totalBlocks} blocks 完成！總用時 ${runningActual}分 vs 預計 ${totalPlanned}分${diffSymbol}`);
                     } else {
                         this.updateTask(taskId, updates);
                         closeModal('blockTimeModal');
-                        const diff = minutes - BLOCK_MINUTES;
-                        const diffSymbol = diff < -10 ? ` ⏩ 節省 ${Math.abs(diff)}分` : diff > 10 ? ` ⚠️ 超時 ${diff}分` : ` ${getTimingSymbol(diff)}`;
+                        const diffSymbol = ' ' + timeControlOf(task.taskType, BLOCK_FOCUS_MINUTES, minutes).label;
                         this.showNotification(`Block ${newCompleted}/${totalBlocks} 完成，用時 ${minutes}分${diffSymbol}`);
                     }
                     this.updateUI();
@@ -13675,10 +13859,10 @@ function reply(obj) {
                 const segNo = blockIndex + 1;
                 const updatesNotes = text => this._saveOutputToTask(this.getTaskById(taskId), text, `【Block ${segNo}/${totalBlocks}】`, `${task.title}（Block ${segNo}/${totalBlocks}）`);
 
-                $('blockTimeUseEstimateBtn').onclick = () => confirmBlock(BLOCK_MINUTES);
+                $('blockTimeUseEstimateBtn').onclick = () => confirmBlock(BLOCK_FOCUS_MINUTES);
                 $('blockTimeConfirmBtn').onclick = () => {
                     const val = parseInt($('blockTimeInput').value);
-                    confirmBlock(isNaN(val) || val < 0 ? BLOCK_MINUTES : val);
+                    confirmBlock(isNaN(val) || val < 0 ? BLOCK_FOCUS_MINUTES : val);
                 };
                 bindEnterToClick('blockTimeInput', 'blockTimeConfirmBtn');
 
@@ -13764,6 +13948,7 @@ function reply(obj) {
                     newGroupOrder = activeTasks.length + 1;
                 }
 
+                if (this.deletedTasks) delete this.deletedTasks[nextId];   // 取消完成時收回過 → 這次重新建立
                 const nextTime = nextRecurTime(completedTask);
                 const newTask = {
                     id: nextId,
@@ -13849,11 +14034,19 @@ function reply(obj) {
             calcTimeBalance(task, actualTime) {
                 if (task.estimatedTime === 'non-continuous') return null;
                 // v8.2.0：時間收支只看耗時控制（累積型 實際－預估；任務型 預估－實際），超前部署改列在計畫安排，不再全額列入賺得
-                return timeBalanceOf(task.taskType, getTaskPlannedMinutes(task), actualTime);
+                return timeBalanceOf(task.taskType, getTaskFocusMinutes(task, this.getSubtasks(task.id)), actualTime);
             }
 
-            // 逾期任務重新安排（或睡前逾期處理）時，記下原定日期、時刻（task.date 覆寫前）與那天損失的時間。
-            // newDate 還是同一天 → 記 0 分（那天仍會做，只用來判斷「補做」）。拖曳或直接改日期不會呼叫，不計入原定那天的時間收支。
+            // 已經逾期的任務被往後移（v8.19.5：由 updateTask 統一判斷，按鈕、編輯、批次、拖曳、重排、睡前處理都一樣）。
+            // 還沒逾期就調整計畫不算；改成不限期、暫存區或清掉時刻也算延後
+            _isLateMove(task, u) {
+                if (!('date' in u || 'time' in u) || task.completed || u.completed || task.paused || u.paused) return false;
+                if (isSubtask(task) || isFixedTask(task) || isRewardTask(task) || !isTaskOverdue(task)) return false;
+                const date = 'date' in u ? u.date : task.date, time = 'time' in u ? u.time : task.time;
+                if (!date || date > task.date) return true;
+                return date === task.date && !!task.time && (!time || time > task.time);
+            }
+            // 記下原定日期、時刻（task.date 覆寫前）與那天損失的時間。newDate 還是同一天 → 記 0 分（那天仍會做，只用來判斷「補做」）
             recordOverdueLoss(task, newDate = null) {
                 const planned = getTaskPlannedMinutes(task);
                 if (!task.date || planned <= 0) return;
@@ -13888,7 +14081,6 @@ function reply(obj) {
                 }
                 const groups = new Set();
                 plans.forEach(({ task, date, time }) => {
-                    this.recordOverdueLoss(task, date);
                     this.updateTask(task.id, { date, time });
                     // 有「重複次數」的迴圈任務被順延 → 一併順延預定結束日期，涵蓋到做滿總次數
                     this.recomputeRecurringUntil(task);
@@ -14017,7 +14209,7 @@ function reply(obj) {
                     const plannedTime = getTaskPlannedMinutes(task);
 
                     // 時間收支（優先用任務完成時已計算的值）
-                    const timeBalance = task.timeBalance ?? this.calcTimeBalance(task, task.actualTime ?? plannedTime);
+                    const timeBalance = task.timeBalance ?? this.calcTimeBalance(task, task.actualTime ?? getTaskFocusMinutes(task, this.getSubtasks(task.id)));
 
                     const segLog = this.segmentRecords(task);
 
@@ -14030,6 +14222,7 @@ function reply(obj) {
                         date:          task.date          || null,
                         ...(task.time ? { time: task.time } : {}),   // v8.10.1：日、週、月視圖要照原時刻變暗顯示
                         plannedTime,
+                        ...(countsAsBlock(task) ? { breakMin: taskBreakMinutes(task, this.getSubtasks(task.id)) } : {}),   // v8.19.5
                         actualTime:    task.actualTime    || null,
                         completed:     true,
                         compressed:    true,
@@ -14231,6 +14424,7 @@ function reply(obj) {
 
             openStatsModal() {
                 this.openModal('statsModal');
+                $('monthStatsBtn').textContent = `近 ${this._monthDays()} 天`;
 
                 const statsPeriodBtns = [
                     { btn: $('todayStatsBtn'), period: 'today' },
@@ -14462,7 +14656,7 @@ function reply(obj) {
                 const L = opts.labels.local, R = opts.labels.remote;
                 const FIELD_LABELS = {
                     title: '名稱', description: '備註', date: '日期', time: '時刻', category: '分類', taskType: '任務類型',
-                    estimatedTime: '預計時間', blocks: 'Block 數', completedBlocks: '已完成 Block', blockTimes: 'Block 用時', blockAt: 'Block 完成時間', segLog: '每段紀錄', splitBase: '已移出段數', splitOrig: '拆分前大小', splitFrom: '拆分自', parentId: '主任務',
+                    estimatedTime: '預計時間', blocks: 'Block 數', completedBlocks: '已完成 Block', blockTimes: 'Block 用時', blockAt: 'Block 完成時間', segLog: '每段紀錄', rewardLog: '獎勵紀錄', splitBase: '已移出段數', splitOrig: '拆分前大小', splitFrom: '拆分自', parentId: '主任務',
                     tags: '標籤', completed: '完成狀態', completedAt: '完成時間', completedDate: '完成日期', actualTime: '實際用時',
                     timeBalance: '時間收支', nextStepNotes: '下一步', timeKind: '預設作息', pinned: '釘選', recurring: '迴圈設定', timeIn: '已計入用時的計時', intensityEnabled: '三種強度', intensity: '目前強度', doneIntensity: '完成的強度', sleepExempt: '睡眠豁免', variants: '強度版本',
                     recurringCreated: '已建立下一次', groupId: '群組', groupName: '群組名稱', groupCycleMode: '群組週期',
@@ -15396,7 +15590,7 @@ function reply(obj) {
                 const q = $('archSearch').value.trim().toLowerCase();
                 const hit = this._archTasks.filter(t => !q || [t.title, t.description, t.nextStepNotes].some(v => String(v || '').toLowerCase().includes(q)));
                 $('archList').innerHTML = `<div class="sleep-hint">${hit.length} 個任務${hit.length > 200 ? '，列出最近 200 個，請用搜尋縮小範圍' : ''}</div>` + hit.slice(0, 200).map(t => {
-                    const plan = t.plannedTime ?? getTaskPlannedMinutes(t), at = t.completedAt ? new Date(t.completedAt) : null;
+                    const plan = getTaskFocusMinutes(t, subsIn(this._archTasks, t.id)), at = t.completedAt ? new Date(t.completedAt) : null;
                     const seg = (t.segLog || []).map((s, i) => `第 ${i + 1} 段：預計 ${s.plan ?? '–'} 分，實際 ${s.actual ?? '–'} 分`).join('\n');
                     const body = [t.description, t.nextStepNotes && `產出／下一步：\n${t.nextStepNotes}`, seg, t.compressed && '（只剩精簡版：封存功能上線前就已壓縮）'].filter(Boolean).join('\n\n');
                     return `<details class="arch-item"><summary>${t.parentId ? '↳ ' : ''}${escapeHtml(t.title)} <small>${archiveDayOf(t).slice(5)}${at && !isNaN(at) ? ' ' + localTimeStr(at) : ''}・${escapeHtml(categoryText(t.category))}・預計 ${plan} 分${t.actualTime != null ? `，實際 ${t.actualTime} 分` : ''}</small></summary><div>${escapeHtml(body || '沒有備註或產出')}</div></details>`;
@@ -15435,13 +15629,15 @@ function reply(obj) {
             }
 
             // 統計期間（含頭尾的日期字串）：今天／最近 7 天／上週日～週六／最近 30 天
+            // 「近 28 天」＝四週；清除天數設得更短時跟著變短，才不會包含已經清掉的日子（v8.19.5，原本固定 30 天）
+            _monthDays() { return Math.min(28, thresholds.purgeDays); }
             _statsRange(period) {
                 const today = localDateStr();
                 if (period === 'lastweek') {   // _weekBack（v8.12.0）：再往前幾週
                     const { start, end } = weekRangeFor(addDaysToDate(today, -7 * (this._weekBack || 0)));
                     return { startDateStr: start, endDateStr: end };
                 }
-                return { startDateStr: addDaysToDate(today, -({ today: 0, week: 6, month: 29 }[period] || 0)), endDateStr: today };
+                return { startDateStr: addDaysToDate(today, -({ today: 0, week: 6, month: this._monthDays() - 1 }[period] || 0)), endDateStr: today };
             }
 
             // 蒐集指定期間的統計資料（暫存任務排除；壓縮任務已預存 plannedTime/actualTime，與一般任務同路徑）
@@ -15461,7 +15657,7 @@ function reply(obj) {
                 const stats = { plannedTime: 0, actualTime: 0, tasks: [] };
 
                 timedTasks.forEach(task => {
-                    const planned  = task.plannedTime ?? getTaskPlannedMinutes(task);
+                    const planned  = getTaskFocusMinutes(task, this.getSubtasks(task.id));
                     const actual   = task.actualTime  ?? planned;
                     const tb       = timeBalanceOf(task.taskType, planned, actual);   // v8.2.0：依新定義重算（不用舊版存下的值）
                     stats.plannedTime += planned;
@@ -15491,7 +15687,7 @@ function reply(obj) {
                 const hasTask = stats.tasks.some(t => t.timeCtl && t.timeCtl.group === 'task');
                 const box = (title, val, sub, color) => `<div class="sd-box"><div class="sd-title">${title}</div><div class="sd-val" style="color:${color}">${val}</div><div class="sd-sub">${sub}</div></div>`;
                 el.innerHTML = `
-                    <div class="sd-head">⏱️ 耗時控制</div>
+                    <div class="sd-head">⏱️ 耗時控制 <small style="font-weight:400;color:var(--text-secondary);">一個 block 以專注 ${BLOCK_FOCUS_MINUTES} 分鐘計</small></div>
                     <div class="sd-grid">
                         ${hasAcc ? box('📈 多累積', `+${sum('more')}分`, `${cnt('more')} 個累積型`, '#51cf66') + box('📉 少做了', `${sum('less')}分`, `${cnt('less')} 個累積型`, '#ff6b6b') : ''}
                         ${hasTask ? box('⏩ 節省', `${sum('save')}分`, `${cnt('save')} 個任務型`, '#51cf66') + box('⚠️ 浪費', `${sum('waste')}分`, `${cnt('waste')} 個任務型`, '#ff6b6b') + box('✅ 準時', `${cnt('ontime')} 個`, '誤差 ±15% 內', 'var(--text-primary)') : ''}
@@ -15614,7 +15810,7 @@ function reply(obj) {
                         if (rec.date >= startDateStr && rec.date <= endDateStr) dayOf(rec.date).balance -= rec.minutes;
                     });
 
-                    const days = period === 'month' ? 30 : 7;
+                    const days = period === 'month' ? this._monthDays() : 7;
                     const [ey, em, ed] = endDateStr.split('-').map(Number);
                     const today = new Date(ey, em - 1, ed);
                     const dayLabels = [];
@@ -15633,7 +15829,7 @@ function reply(obj) {
                         // 符號改依當日淨時間收支（balance）判定，而非原始 actual-planned 差值：
                         // 累積型/超前完成任務本就允許「實際 > 預定」仍屬賺得，用差值會誤判為超時
                         // 只有逾期損失（預定為 0、收支為負）的日子也要顯示符號，故以 balance !== 0 補足
-                        const symbol = (ds && (ds.planned > 0 || ds.balance !== 0)) ? getTimingSymbol(-balance) : '';
+                        const symbol = (ds && (ds.planned > 0 || ds.balance !== 0)) ? getTimingSymbol(-balance, planned) : '';
                         dayLabels.push({
                             date: `${d.getMonth() + 1}/${d.getDate()}`,
                             symbol,
@@ -15724,7 +15920,7 @@ function reply(obj) {
                 };
                 delete newTask.course;     // 課表的副本也是一般任務，否則會被鎖住不能改
                 delete newTask.gcal;       // 副本是一般任務，不再對應日曆活動（否則下次同步會被當成日曆上已刪除的活動）
-                for (const k of ['splitBase', 'splitOrig', 'splitFrom', 'blockAt', 'segLog', 'doneIntensity', 'timeIn', 'timeFrom']) delete newTask[k];   // v8.13.0
+                for (const k of ['splitBase', 'splitOrig', 'splitFrom', 'blockAt', 'segLog', 'doneIntensity', 'timeIn', 'timeFrom', 'rewardLog']) delete newTask[k];   // v8.13.0
                 delete newTask.seriesId;   // 副本是新系列：否則與原任務共用 seriesId，兩邊「下一次」的固定 id 會互撞
 
                 this.tasks.push(newTask);
@@ -15782,9 +15978,12 @@ function reply(obj) {
                         const { today, nowMin } = this._nowSlot();
                         const alt = date >= today ? nearestFreeTime(this.tasks, date, time, mins, editing ? editing.id : null, date === today ? nowMin : -1) : null;
                         if (!alt) { alert(`${err}\n\n（當天 ${dayEndText()} 前找不到放得下的時間）`); return false; }
-                        if (!confirm(`${err}\n\n要安排到當天最近的可用時間 ${alt} 嗎？\n\n確定：改成 ${alt} 並儲存\n取消：回到編輯畫面`)) return false;
-                        time = alt;
-                        $('taskTime').value = alt;
+                        this.askConfirm({ title: '這個時間不能排', text: `${err}\n\n當天最近的可用時間是 ${alt}。`, ok: `改成 ${alt} 並儲存`, cancel: '回到編輯' }).then(ok => {
+                            if (!ok) return;
+                            $('taskTime').value = alt;
+                            if (this.saveTask() !== false) closeModal('taskModal');
+                        });
+                        return false;
                     }
                 }
 
@@ -15903,8 +16102,14 @@ function reply(obj) {
                         const prevCompleted = this.currentEditingTask.completedBlocks || 0;
                         const prevBlockTimes = this.currentEditingTask.blockTimes || [];
                         if (blocks < prevCompleted) {
-                            if (confirm(`新的 block 數 (${blocks}) 少於已完成的 block 數 (${prevCompleted})，是否取消編輯？`)) {
-                                return;
+                            if (!this._cutOk) {
+                                this.askConfirm({ title: '減少 block 數？', text: `已經完成 ${prevCompleted} 個 block，改成 ${blocks} 個會移除多出來的 ${prevCompleted - blocks} 個完成紀錄。`,
+                                    ok: `減少為 ${blocks} 個`, cancel: '回到編輯', danger: true }).then(ok => {
+                                    if (!ok) return;
+                                    this._cutOk = true;
+                                    try { if (this.saveTask() !== false) closeModal('taskModal'); } finally { this._cutOk = false; }
+                                });
+                                return false;
                             }
                             taskData.completedBlocks = blocks;
                             taskData.blockTimes = prevBlockTimes.slice(0, blocks);

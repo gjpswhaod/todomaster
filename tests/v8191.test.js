@@ -57,7 +57,7 @@ test('未做取消（block）：做過的算完成，只記沒做的時間', () 
     const app = mk([task('A', { estimatedTime: '30plus', blocks: 4, completedBlocks: 2, blockTimes: [30, 25], blockAt: [ISO, ISO], actualTime: 55 })]);
     assert.equal(app.cancelTask('A', { kind: 'rest', reason: '累' }), true);
     const [t] = app.tasks, [r] = recs(app);
-    assert.deepEqual([t.completed, t.blocks, t.completedBlocks, t.actualTime, t.timeBalance], [true, 2, 2, 55, 5]);
+    assert.deepEqual([t.completed, t.blocks, t.completedBlocks, t.actualTime, t.timeBalance], [true, 2, 2, 55, -5]);
     assert.deepEqual([r.min, r.kept], [60, 60]);
     const one = mk([task('A', { estimatedTime: '30plus', blocks: 2, completedBlocks: 1, blockTimes: [30], blockAt: [ISO], actualTime: 30 })]);
     one.cancelTask('A', { kind: 'rest', reason: '累' });

@@ -44,7 +44,7 @@ test('每段紀錄：多 block 逐段記預計／實際／開始／完成；取�
     app.updateTask('m', { completedBlocks: 1, blockTimes: [25], blockAt: [at0], actualTime: 25 });
     app.updateTask('m', { completedBlocks: 2, blockTimes: [25, 40], blockAt: [at0, new Date().toISOString()], actualTime: 65 });
     const log = () => plain(app.getTaskById('m').segLog);
-    assert.deepEqual(log().map(x => [x.plan, x.actual]), [[30, 25], [30, 40]]);
+    assert.deepEqual(log().map(x => [x.plan, x.actual]), [[25, 25], [25, 40]]);
     assert.equal(log()[0].start, new Date(since).toISOString());
     assert.equal(log()[1].start, at0);   // 沒有重新按 ▶️ → 從上一段做完算起
     app.setActualMinutes('m', 1, 35);
@@ -63,7 +63,7 @@ test('每段紀錄：子任務各記一筆，壓縮主任務後仍留著；完�
     app.compressCompletedTasks();
     const p = app.getTaskById('p');
     assert.equal(p.compressed, true);
-    assert.deepEqual(plain(p.segLog.map(x => [x.name, x.plan, x.actual])).sort(), [['a', 30, 20], ['b', 10, 12]]);
+    assert.deepEqual(plain(p.segLog.map(x => [x.name, x.plan, x.actual])).sort(), [['a', 25, 20], ['b', 10, 12]]);
     assert.ok(p.segLog.every(x => x.at));
 });
 

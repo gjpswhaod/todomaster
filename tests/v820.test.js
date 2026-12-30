@@ -51,9 +51,9 @@ test('週報統計：超時清單、補做、深夜完成、範圍外與子任�
     assert.equal(st.count, 3);
     assert.equal(st.nonContinuous, 1);
     assert.deepEqual(plain(st.task.wasteList.map(i => i.title)), ['w']);
-    assert.equal(st.task.waste, 20);
-    assert.equal(st.task.save, 10);
-    assert.equal(st.acc.less, 10);
+    assert.equal(st.task.waste, 25);
+    assert.equal(st.task.save, 5);
+    assert.equal(st.acc.less, 5);
     assert.equal(st.plan.late, 1);
     assert.equal(st.plan.ahead, 1);
     assert.equal(st.plan.ontime, 1);
@@ -98,7 +98,7 @@ test('批次修改：標籤加減、類型、日期與時刻、完成狀態；�
     assert.equal(a.date, '2026-12-20');
     assert.equal(a.time, '09:00');
     assert.equal(a.completed, true);
-    assert.equal(a.actualTime, 30);
+    assert.equal(a.actualTime, 25);
     assert.equal(app.getTaskById('g').completed, false);
     const u = app.applyBatchEdit(['a'], { done: 'undone' });
     assert.equal(u.changed, 1);

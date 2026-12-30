@@ -190,7 +190,7 @@ test('封存檔損毀：不覆寫', async () => {
 test('計畫快照：任務分類加總、睡眠與用餐、第一件學業', () => {
     const app = makeApp(lib, [task('A', { time: '08:00' }), task('B', { time: '10:00', category: 'recharge', title: '回rp', timeKind: '輸出' }), task('C', { date: '2020-01-01' }), task('n', { estimatedTime: 'non-continuous' })]);
     const p = app.planOfDay(today);
-    assert.equal(p.min['學業'], 30); assert.equal(p.min['輸出'], 30); assert.equal(p.first, 480);
+    assert.equal(p.min['學業'], 25); assert.equal(p.min['輸出'], 25); assert.equal(p.min['放鬆'], 10); assert.equal(p.first, 480);
     assert.equal(p.min['睡覺'], 420); assert.ok(p.min['生活'] > 60);
 });
 
