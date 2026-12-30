@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.21.0 -任務管理工具</title>
+    <title>TodoMaster v8.22.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -648,9 +648,9 @@
         .sleep-finish { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; background: var(--bg-tertiary); border-radius: 6px; padding: 10px 14px; margin-top: 12px; font-size: 0.9rem; }
         .sleep-finish[hidden] { display: none; }
         .sleep-finish-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-        body.sleep-locked .task-item.sleep-finish .task-checkbox, body.sleep-locked .task-item.sleep-finish .task-block { opacity: 1; }
+        body.sleep-locked .task-item.sleep-finish .task-checkbox { opacity: 1; }
         /* v8.8.0 睡眠豁免任務（例如每日復盤）：睡眠時段仍可開始、完成 */
-        body.sleep-locked .task-item.sleep-exempt .task-checkbox, body.sleep-locked .task-item.sleep-exempt .task-block, body.sleep-locked .task-item.sleep-exempt .task-run-btn { opacity: 1; }
+        body.sleep-locked .task-item.sleep-exempt .task-checkbox, body.sleep-locked .task-item.sleep-exempt .task-run-btn { opacity: 1; }
         /* v8.17.0 豁免編輯：今天完成的任務改用時、勾主任務 */
         #sleepEditList { display: flex; flex-direction: column; }
         .sleep-edit-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--bg-tertiary); font-size: 0.9rem; }
@@ -670,7 +670,7 @@
         .sleep-od-meta { font-weight: 400; font-size: 0.8rem; color: var(--text-secondary); }
         .sleep-overdue-bar { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
         .sleep-overdue-bar[hidden] { display: none; }
-        body.sleep-locked .task-run-btn, body.sleep-locked .task-checkbox, body.sleep-locked .task-block, body.sleep-locked .rb-use { opacity: 0.35; }
+        body.sleep-locked .task-run-btn, body.sleep-locked .task-checkbox, body.sleep-locked .rb-use { opacity: 0.35; }
 
         .task-list {
             list-style: none;
@@ -747,43 +747,18 @@
         /* 左邊框和底色都只表示作息（v8.20.0；日曆活動＝日曆顏色） */
         .task-item.cat-tint { border-left: 4px solid var(--cat-color); }
 
-        /* 進度條 */
-        .task-progress {
-            display: flex;
-            gap: 4px;
-            margin-top: 8px;
-            align-items: center;
-        }
-
-        .task-blocks {
-            display: flex;
-            gap: 4px;
-            flex: 1;
-        }
-
-        .task-block {
-            flex: 1;
-            height: 6px;
-            background-color: var(--bg-tertiary);
-            border-radius: 2px;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .task-block:hover {
-            background-color: var(--text-secondary);
-        }
-
-        .task-block.completed {
-            background-color: var(--accent-success);
-        }
-
-        .task-progress-text {
-            font-size: 0.75rem;
-            color: var(--text-secondary);
-            min-width: 30px;
-            text-align: right;
-        }
+        /* 時間格（v8.22.0）：一格＝1 block、細格＝10 分鐘內、三個圓點＝非連續；空心＝未做、實心＝做完。只用文字顏色，顏色留給作息 */
+        .dur { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--text-primary); font-size: 0.8rem; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .nt-min > .dur { display: flex; }
+        .dur-cell { display: inline-flex; align-items: center; gap: 3px; }
+        .dur-cell > i { width: 14px; height: 14px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 3px; flex: none; pointer-events: none; }
+        .dur-cell.thin > i { width: 5px; border-radius: 2px; }
+        .dur-cell.dot > i { width: 6px; height: 6px; border-radius: 50%; }
+        .dur-cell.done > i { background: currentColor; }
+        .dur-cell + .dur-cell.many { margin-left: 4px; }
+        .task-block { position: relative; cursor: pointer; }
+        .task-block::after { content: ''; position: absolute; inset: -5px -1.5px; }
+        .task-block:hover > i { outline: 2px solid color-mix(in srgb, currentColor 35%, transparent); }
 
         .gcal-lock-badge { font-size: 0.72rem; padding: 1px 6px; border-radius: 8px; background: var(--bg-tertiary); color: var(--text-secondary); white-space: nowrap; flex-shrink: 0; }
         .gcal-lock-notice { margin-bottom: 12px; padding: 8px 10px; border-radius: 6px; background: var(--bg-tertiary); border-left: 3px solid var(--accent-primary); font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; }
@@ -928,7 +903,6 @@
         .intensity-btn + .intensity-btn { border-left: 1px solid var(--border-color, #555); }
         .done-intensity { font-size: 0.75rem; color: var(--text-secondary); white-space: nowrap; }
         .intensity-btn.active { background: var(--accent-primary); color: #fff; }
-        .task-blocks.linked .task-block { pointer-events: none; }
 
         .task-item.completed {
             opacity: 0.6;
@@ -957,7 +931,6 @@
         .makeup-count { color: #ff9d3d; white-space: nowrap; }
         .task-header .task-chips, .task-header > .task-meta { margin-left: auto; }
         .task-header > .task-meta { justify-content: flex-end; }
-        .task-content .task-progress { align-self: stretch; }
         .task-line { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; max-width: 100%; }
         .task-line .task-description { flex: 0 1 auto; min-width: 0; margin-top: 0; }
         .task-item.info-wrap .task-header { flex-basis: 100%; }
@@ -979,13 +952,12 @@
             .task-run-btn, .subtask-add-btn { width: 42px; }
             .subtask-del, .section-icon-btn { min-width: 42px; }
             .intensity-btn { min-height: 28px; }
-            .task-run-btn, .subtask-add-btn, .subtask-del, .section-icon-btn, .intensity-btn, .intensity-switch, .task-block, .btn-small, .view-tab, .cv-datenav button, .cv-actions button, .cv-meal-btn, .tag-item, .proc-toggle { position: relative; }
+            .task-run-btn, .subtask-add-btn, .subtask-del, .section-icon-btn, .intensity-btn, .intensity-switch, .btn-small, .view-tab, .cv-datenav button, .cv-actions button, .cv-meal-btn, .tag-item, .proc-toggle { position: relative; }
             .task-run-btn::after, .subtask-add-btn::after, .subtask-del::after, .section-icon-btn::after { content: ''; position: absolute; inset: -11px -3px; }
             .intensity-switch { overflow: visible; }
             .intensity-btn::after { content: ''; position: absolute; inset: -10px 0; }
             .btn-small::after, .view-tab::after, .cv-datenav button::after, .cv-actions button::after, .cv-meal-btn::after, .proc-toggle::after { content: ''; position: absolute; inset: -7px 0; }
-            .task-block { height: 10px; }
-            .task-block::after { content: ''; position: absolute; inset: -8px 0 -14px; }
+            .task-block::after { inset: -14px -1.5px; }
         }
         .title-tip { position: fixed; z-index: 2100; max-width: min(320px, calc(100vw - 24px)); padding: 10px 14px; border-radius: 8px; background: #111; color: #fff; font-size: 0.88rem; line-height: 1.5; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); pointer-events: none; }
 
@@ -1798,7 +1770,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.21.0';
+        const APP_VERSION = 'v8.22.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;         // 排程佔用的時間
         const BLOCK_FOCUS_MINUTES = 25;   // 其中專注的時間：和實際用時比較（統計、收支、計畫對照）一律用這個（v8.19.5）
@@ -5331,6 +5303,35 @@ function reply(obj) {
             return null;
         }
 
+        // 時間格（v8.22.0）：任務卡片用形狀和數量表示預計耗時與進度，圖例見 .dur 的 CSS。固定行程（看起訖時刻）、獎勵任務沒有
+        // 回傳 { cells: [{ shape, done }], text }；子任務比 block 多時一格一個子任務，做完的排前面
+        function durationCells(task, subs = []) {
+            if (!task || isFixedTask(task) || isRewardTask(task)) return null;
+            const shapeOf = t => t.estimatedTime === '10min' ? 'thin' : 'full', all = !!task.completed;
+            const prog = taskProgressSegments(task, subs);
+            if (prog && prog.bySubtask) {
+                const list = [...subs].sort((a, b) => !!b.completed - !!a.completed);
+                return { cells: list.map(x => ({ shape: shapeOf(x), done: all || !!x.completed })), text: `${prog.total} 個子任務，已完成 ${prog.done}` };
+            }
+            if (task.estimatedTime === 'non-continuous') return { cells: Array.from({ length: 3 }, () => ({ shape: 'dot', done: all })), text: '非連續（零碎時間）' };
+            if (task.estimatedTime === '10min') return { cells: [{ shape: 'thin', done: all }], text: '10 分鐘內' };
+            if (task.estimatedTime === '30min') return { cells: [{ shape: 'full', done: all }], text: '1 block（30 分鐘）' };
+            if (task.estimatedTime !== '30plus') return null;
+            if (!prog) return { cells: Array.from({ length: task.blocks || 2 }, () => ({ shape: 'full', done: all })), text: task.blocks ? '1 block（30 分鐘）' : '超過 30 分鐘' };
+            const done = all ? prog.total : prog.done;
+            return { cells: Array.from({ length: prog.total }, (_, i) => ({ shape: 'full', done: i < done })), text: `${prog.total} blocks，已完成 ${done}` };
+        }
+        // click＝每格可以點（多 blocks：點空心完成下一段、點實心取消上一段）。超過 4 格合併成「實心×已完成 空心×剩下」
+        function durationHtml(task, subs = [], click = false) {
+            const d = durationCells(task, subs);
+            if (!d) return '';
+            const cell = (c, n) => `<span class="dur-cell ${c.shape}${c.done ? ' done' : ''}${n ? ' many' : ''}${click ? ' task-block' : ''}"><i></i>${n ? `×${n}` : ''}</span>`;
+            const html = d.cells.length <= 4 ? d.cells.map(c => cell(c)).join('')
+                : [true, false].map(done => d.cells.filter(c => c.done === done)).filter(g => g.length)
+                    .map(g => cell({ shape: g.every(c => c.shape === 'thin') ? 'thin' : 'full', done: g[0].done }, g.length)).join('');
+            return `<span class="dur" role="img" aria-label="預計 ${d.text}" title="${d.text}">${html}</span>`;
+        }
+
         // 固定行程（日曆活動 key='gcal'、課表 key='course'）的建立與更新，兩種來源共用
         function newFixedTask(id, fields, category, key, meta, order) {
             return {
@@ -7343,13 +7344,12 @@ function reply(obj) {
                 if (this._sleepFinishId && (this._sleepFinishId === sub.id || this._sleepFinishId === sub.parentId) && !sub.completed) li.classList.add('sleep-finish');
                 if (!sub.completed && this._isSleepExemptTask(sub)) li.classList.add('sleep-exempt');   // v8.8.0
                 li.addEventListener('contextmenu', e => this._cardMenu(e, sub.id));
-                const meta = TIME_META[sub.estimatedTime];
-                const timeText = meta?.label || '';
                 li.innerHTML = `
                     <div class="subtask-row">
                         <label class="cb-hit"><input type="checkbox" class="task-checkbox" aria-label="完成" ${sub.completed ? 'checked' : ''}></label>
                         <span class="task-title" title="點擊改名">${wikiLinks(escapeHtml(sub.title))}</span>
-                        <span class="subtask-time">${sub.completed && sub.actualTime != null ? `✓ ${sub.actualTime}分鐘` : `${sub.actualTime ? `⏱ 已做 ${sub.actualTime}分鐘／` : `${meta?.emoji || ''} `}${timeText}`}</span>
+                        <span class="subtask-time">${sub.actualTime != null && (sub.completed || sub.actualTime) ? `${sub.completed ? '✓' : '⏱ 已做'} ${sub.actualTime}分鐘` : ''}</span>
+                        ${durationHtml(sub)}
                         ${sub.completed || this.runningTaskId === sub.id ? '' : `<button type="button" class="task-run-btn subtask-run" title="${this.runningTaskId === sub.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === sub.id ? '⏹' : '▶️'}</button>`}
                         <button type="button" class="subtask-del" title="刪除子任務">✕</button>
                     </div>`;
@@ -7875,7 +7875,7 @@ function reply(obj) {
                 const rows = list.slice(0, 3).map(t => {
                     const sub = this.getSubtasks(t.id).find(x => !x.completed), go = sub || t, title = getActiveVariant(t).title;
                     return `<li style="--cat-color:${isFixedTask(t) ? fixedTaskColor(t) || this._clockColor(t) : this._taskColor(t)}"><button type="button" class="nt-go" data-go="${escapeHtml(go.id)}" aria-label="開始 ${escapeHtml(go.title)}"${this._lockedNow(go) ? ' disabled' : ''}>▶</button>
-                        <button type="button" class="nt-open" data-open="${escapeHtml(t.id)}"><span class="nt-time">${t.time || '—'}</span><span class="nt-title">${escapeHtml(title)}${sub ? `<small>${escapeHtml(sub.title)}</small>` : ''}</span><span class="nt-min">${getTaskPlannedMinutes(t) ? hmText(getTaskPlannedMinutes(t)) : ''}</span></button></li>`;
+                        <button type="button" class="nt-open" data-open="${escapeHtml(t.id)}"><span class="nt-time">${t.time || '—'}</span><span class="nt-title">${escapeHtml(title)}${sub ? `<small>${escapeHtml(sub.title)}</small>` : ''}</span><span class="nt-min">${durationHtml(t, this.getSubtasks(t.id)) || (getTaskPlannedMinutes(t) ? hmText(getTaskPlannedMinutes(t)) : '')}</span></button></li>`;
                 }).join('');
                 const html = `<div class="nt-head">接下來${list.length > 3 ? `<button type="button" class="nt-all">今天共 ${list.length} 件 ↓</button>` : ''}</div><ul>${rows}</ul>`;
                 if (box._html === html && box.firstChild) return;
@@ -10446,7 +10446,6 @@ function reply(obj) {
                 const dueStatus = this.getTaskDueStatus(task);
                 const subsOfTask = this.getSubtasks(task.id);
                 const hasSubs = subsOfTask.length > 0;
-                const prog = taskProgressSegments(task, subsOfTask);   // v8.9.9：子任務比 block 多 → 一格一個子任務
 
                 const makeup = this.makeupCountOf(task);   // v8.9.14
                 const active = getActiveVariant(task);
@@ -10470,24 +10469,13 @@ function reply(obj) {
                                   ${task.completed || isRewardTask(task) || this.hasSubs(task) || this.runningTaskId === task.id ? '' : `<button type="button" class="task-run-btn" title="${this.runningTaskId === task.id ? '停止執行' : '標示為現在進行中'}">${this.runningTaskId === task.id ? '⏹' : '▶️'}</button>`}
                                 </div>
                                 ${task.date && !isRewardTask(task) && (task.date !== localDateStr(new Date()) || dueStatus.label === '逾期') ? `<div class="task-meta-item">📅 ${task.date}${dueStatus.label ? ` <span style="color: ${dueStatus.color}">${dueStatus.label}</span>` : ''}</div>` : ''}
+                                ${durationHtml(task, subsOfTask, task.estimatedTime === '30plus' && task.blocks > 1 && !hasSubs)}
                                 ${task.time || makeup ? `<div class="task-meta-item">${task.time ? `<span class="meta-emoji">🕐</span> ${task.time}` : ''}${makeup ? `<span class="makeup-count" title="再完成 ${makeup} 次（含這一次），下一次才會排到今天或未來">還要補${makeup}次</span>` : ''}</div>` : ''}
                                 ${task.actualTime ? `<div class="task-meta-item"${task.completed ? '' : ' title="已做的時間，還沒完成"'}>${task.completed ? '✓' : '⏱ 已做'} ${task.actualTime}分鐘</div>` : ''}
                                 ${task.paused ? '<div class="task-meta-item">⏸ 已暫停</div>' : ''}
                                 ${task.recurring && task.recurring.enabled && !task.groupId && !task.completed ? `<label class="task-meta-item pause-inline" title="暫停迴圈：改為不限期，恢復時排回今天"><span class="pause-switch"><input type="checkbox" class="pause-toggle" ${task.paused ? 'checked' : ''}><span class="slider"></span></span><span class="pause-text">暫停迴圈</span></label>` : ''}
                             </div>
                             </div>
-                            ${prog ? `
-                                <div class="task-progress">
-                                    <div class="task-blocks${hasSubs ? ' linked' : ''}" data-task-id="${task.id}">
-                                        ${Array.from({length: prog.total}, (_, i) => `
-                                            <div class="task-block ${i < prog.done ? 'completed' : ''}"
-                                                 data-block-index="${i}"
-                                                 title="${prog.bySubtask ? '子任務' : 'Block'} ${i + 1}/${prog.total}"></div>
-                                        `).join('')}
-                                    </div>
-                                    <div class="task-progress-text">${prog.done}/${prog.total}</div>
-                                </div>
-                            ` : ''}
                             ${dueStatus.label === '逾期' && !task.completed && !isFixedTask(task) ? `
                                 <button class="reschedule-today-btn">${this._rescheduleLabel([task])}</button>
                             ` : ''}
@@ -10580,13 +10568,15 @@ function reply(obj) {
                 // 塊點擊事件
                 if (task.blocks && task.blocks > 1 && !hasSubs) {
                     const blocks = li.querySelectorAll('.task-block');
-                    blocks.forEach((block, index) => {
+                    blocks.forEach(block => {
                         block.addEventListener('click', (e) => {
                             e.stopPropagation();
                             // 切換該塊的完成狀態
                             const completedBlocks = task.completedBlocks || 0;
-                            if (task.completed) { this.uncompleteTask(task.id); return; }   // v8.19.5：整個完成後點進度條＝取消完成、退一段
-                            if (index < completedBlocks) {
+                            // v8.22.0：格子比原本的進度條小，取消前先問，以免誤觸
+                            if (block.classList.contains('done') && !confirm(`要取消「${task.title}」${task.completed ? '的完成' : `已完成的第 ${completedBlocks} 段`}嗎？`)) return;
+                            if (task.completed) { this.uncompleteTask(task.id); return; }   // v8.19.5：整個完成後點格子＝取消完成、退一段
+                            if (block.classList.contains('done')) {
                                 // 取消該塊
                                 const canceledTime = (task.blockTimes || [])[completedBlocks - 1] || 0;
                                 this.updateTask(task.id, {
@@ -10598,7 +10588,7 @@ function reply(obj) {
                                 const back = this._undoReward(task, localDateStr(new Date((task.blockAt || [])[completedBlocks - 1] || Date.now())));
                                 if (back.length) { this.saveToStorage(); this.showNotification(`↩️ 已取消這一段，收回${back.join('、')}`); }
                             } else {
-                                // v8.2.6：點進度條上任何一個未完成的格子＝完成「下一個」block（詢問用時）
+                                // v8.2.6：點任何一個空心的時間格＝完成「下一個」block（詢問用時）
                                 if (this.sleepBlocks(task.id)) return;   // v8.2.3
                                 this.openBlockTimeModal(task.id, completedBlocks, completedBlocks + 1);
                                 return; // updateUI 由 modal 內部處理
@@ -10669,7 +10659,7 @@ function reply(obj) {
                             return;
                         }
                     }
-                    if (!e.target.classList.contains('task-block') && !e.target.closest('.cb-hit')
+                    if (!e.target.closest('.task-block') && !e.target.closest('.cb-hit')
                         && !e.target.classList.contains('reschedule-today-btn')
                         && !e.target.closest('.staging-actions') && !e.target.closest('.subtask-add-btn') && !e.target.closest('.intensity-switch')
                         && !e.target.closest('a.desc-link') && !e.target.closest('.desc-more')) {
