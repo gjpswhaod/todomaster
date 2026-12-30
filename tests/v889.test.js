@@ -3,7 +3,7 @@
 process.env.TZ = 'Asia/Taipei';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadApp, makeApp } = require('./load-app');
+const { loadApp, makeApp, drop } = require('./load-app');
 
 const lib = loadApp();
 const D = '2099-12-01';
@@ -27,15 +27,15 @@ test('日曆活動的預計時間＝實際分鐘（50 分鐘不會算成 60 分�
 test('拖到日曆活動後面：從活動結束時刻開始', () => {
     const app = makeApp(lib, [ev('g', '09:00', '09:50'), t('x', '15:00')]);
     const x = app.tasks[1];
-    assert.equal(app.dropReschedule(x, D, '15:00', { prevId: 'g' }).newTime, '09:50');
+    assert.equal(drop(app, x, D, '15:00', { prevId: 'g' }).newTime, '09:50');
     const app2 = makeApp(lib, [ev('g', '09:00', '09:20', '30min'), t('x', '15:00')]);
-    assert.equal(app2.dropReschedule(app2.tasks[1], D, '15:00', { prevId: 'g' }).newTime, '09:20');
+    assert.equal(drop(app2, app2.tasks[1], D, '15:00', { prevId: 'g' }).newTime, '09:20');
 });
 
 test('落點在活動時間內（前一項結束時活動還沒結束）→ 改從活動結束時刻開始；連續的活動接著跳過', () => {
     const app = makeApp(lib, [t('a', '08:30'), ev('g', '08:45', '09:40'), ev('h', '09:40', '10:10', '30min'), t('x', '15:00')]);
     const x = app.tasks[3];
-    app.dropReschedule(x, D, '15:00', { prevId: 'a' });
+    drop(app, x, D, '15:00', { prevId: 'a' });
     assert.deepEqual(times(app), { a: '08:30', g: '08:45', h: '09:40', x: '10:10' });
 });
 

@@ -59,7 +59,7 @@ const EXPORTS = [
     'parseCourseTime', 'normalizeCourseDate', 'parseCourseText', 'parseCourseImport', 'buildCoursePlan', 'courseOccurrenceFields',
     'mealBlocksAround', 'mealSettingsError', 'normalizeMeals', 'applyMealCatalog', 'MEAL_DEFAULTS', 'isMealEvent', 'daysBetween',
     'thresholdError', 'normalizeThresholds', 'applyThresholdCatalog', 'purgeCutoffFor', 'THRESHOLD_DEFAULTS', 'actualSpanOn', 'timeFieldType', 'timeFieldValue', 'timeFieldState', 'timeFieldFill',
-    'planOverlapReflow', 'planDragSlide', 'recurTimeFor', 'nextRecurTime', 'rewardSpansOn', 'sleepSettingsError', 'planOverdueReschedule', 'isTaskOverdue', 'weekHourRange', 'splitColumns', 'monthCellTitles', 'nonContinuousShift', 'makeupCount', 'groupMakeupCount', 'rebaseAnchor', 'taskProgressSegments', 'nearestFreeTime', 'fixedMinutes', 'gcalEventEnd', 'isFixedTask', 'isCourseTask', 'getTaskPlannedMinutes', 'stripFixedLocked',
+    'planOverlapReflow', 'overlappingTasks', 'planDragSlide', 'recurTimeFor', 'nextRecurTime', 'rewardSpansOn', 'sleepSettingsError', 'planOverdueReschedule', 'isTaskOverdue', 'weekHourRange', 'splitColumns', 'monthCellTitles', 'nonContinuousShift', 'makeupCount', 'groupMakeupCount', 'rebaseAnchor', 'taskProgressSegments', 'nearestFreeTime', 'fixedMinutes', 'gcalEventEnd', 'isFixedTask', 'isCourseTask', 'getTaskPlannedMinutes', 'stripFixedLocked',
     'gcalCardColors', 'collectDeviceSettings', 'mergeDeviceSettings', 'encodeSettingsLink', 'decodeSettingsLink', 'DriveAppData',
     'DRIVE_APPDATA_SCOPE', 'SETTINGS_SYNC_KEY', 'AI_KEY_STORAGE', 'DIGEST_CFG_KEY', 'SYNC_CFG_KEY',
     'renderMarkdown', 'wikiLinks', 'obsidianUrl', 'textLines', 'textLinesHtml', 'lastNoteEntry', 'sleepOutputs',
@@ -113,4 +113,12 @@ function makeApp(lib, tasks = []) {
     return app;
 }
 
-module.exports = { loadApp, makeApp };
+// 清單拖曳：算出落點後直接套用（App 裡要先按「確認」）
+function drop(app, task, oldDate, oldTime, anchor = {}) {
+    const plan = app._dropPlan(task, task.date, anchor, oldDate, oldTime);
+    if (plan.time || plan.untimed) app.updateTask(task.id, { date: plan.date, time: plan.time });
+    plan.moves.forEach(m => app.updateTask(m.task.id, { time: m.to }));
+    return { newTime: task.time || null, shifted: plan.moves.length, clamped: plan.clamped, plan };
+}
+
+module.exports = { loadApp, makeApp, drop };

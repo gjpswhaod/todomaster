@@ -17,7 +17,7 @@ function sleepApp(tasks = [], deviceId = 'A') {
     return app;
 }
 
-test('睡眠時段＝23:00–06:00；00:00–05:59 算前一天的夜晚；週一開頭', () => {
+test('睡眠時段＝23:00–06:00；00:00–05:59 算前一天的夜晚；週日開頭', () => {
     assert.equal(lib.isSleepMinute(22 * 60 + 59), false);
     assert.equal(lib.isSleepMinute(23 * 60), true);
     assert.equal(lib.isSleepMinute(5 * 60 + 59), true);
@@ -25,8 +25,8 @@ test('睡眠時段＝23:00–06:00；00:00–05:59 算前一天的夜晚；週�
     assert.equal(lib.sleepDayOf(at(7, 1)), '2026-12-06');
     assert.equal(lib.sleepDayOf(at(6, 23, 30)), '2026-12-06');
     assert.equal(lib.sleepDayOf(at(7, 6)), '2026-12-07');
-    assert.equal(lib.weekStartOf('2026-12-06'), '2026-11-30');   // 週日 → 該週週一
-    assert.equal(lib.weekStartOf('2026-12-07'), '2026-12-07');   // 週一
+    assert.equal(lib.weekStartOf('2026-12-06'), '2026-12-06');   // 週日（v8.20.0 起週日開頭）
+    assert.equal(lib.weekStartOf('2026-12-12'), '2026-12-06');   // 週六 → 該週週日
 });
 
 test('排任務：開始在睡眠時段、或結束超過 23:00 都擋下', () => {

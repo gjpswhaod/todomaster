@@ -2,11 +2,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadApp, makeApp } = require('./load-app');
+const { loadApp, makeApp, drop } = require('./load-app');
 
 const lib = loadApp();
-const pad = n => String(n).padStart(2, '0');
-const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const t = (id, date, time, est = '30min') => ({ id, title: id, date, time, estimatedTime: est, blocks: 2, category: 'career', tags: [], completed: false });
 const cfg = { category: 'life' };
 const ev = (id, extra = {}) => ({ id, status: 'confirmed', summary: id, updated: '2026-12-01T00:00:00.000Z',
@@ -32,24 +30,24 @@ test('日曆顏色改了（活動 updated 沒變）也會更新；自訂色碼�
 test('拖到今天已過去的時刻 → 預定時刻＝現在', () => {
     const today = lib.localDateStr(new Date());
     const app = makeApp(lib, [t('x', today, '23:59')]);
-    const before = nowHM();
-    const r = app.dropReschedule(app.tasks[0], today, '23:59', { prevId: null, fallback: '00:00' });
+    app._nowSlot = () => ({ today, nowMin: 15 * 60 + 10 });   // 固定時鐘：現在若落在睡眠或用餐時段會順延
+    const r = drop(app, app.tasks[0], today, '23:59', { prevId: null, fallback: '00:00' });
     assert.equal(r.clamped, true);
-    assert.ok(r.newTime >= before && r.newTime <= nowHM());
+    assert.equal(r.newTime, '15:10');
     assert.equal(app.tasks[0].time, r.newTime);
 });
 
 test('在過去的日期重排 → 改到今天、現在', () => {
     const today = lib.localDateStr(new Date());
     const app = makeApp(lib, [t('x', '2020-01-01', '09:00')]);
-    const r = app.dropReschedule(app.tasks[0], '2020-01-01', '09:00', { prevId: null, fallback: '12:00' });
+    const r = drop(app, app.tasks[0], '2020-01-01', '09:00', { prevId: null, fallback: '12:00' });
     assert.equal(r.clamped, true);
     assert.equal(app.tasks[0].date, today);
 });
 
 test('排到未來不受影響', () => {
     const app = makeApp(lib, [t('x', '2099-01-01', '09:00')]);
-    const r = app.dropReschedule(app.tasks[0], '2099-01-01', '09:00', { prevId: null, fallback: '15:00' });   // v8.9.0：12:00 是午餐，改用 15:00
+    const r = drop(app, app.tasks[0], '2099-01-01', '09:00', { prevId: null, fallback: '15:00' });   // v8.9.0：12:00 是午餐，改用 15:00
     assert.equal(r.clamped, false);
     assert.equal(r.newTime, '15:00');
 });
@@ -57,8 +55,9 @@ test('排到未來不受影響', () => {
 test('日曆視圖拖到過去的日期 → 今天、現在', () => {
     const today = lib.localDateStr(new Date());
     const app = makeApp(lib, [t('x', '2099-01-01', '09:00')]);
-    app.updateUI = () => {};
-    app._viewDropDate('x', '2020-01-01');
-    assert.equal(app.tasks[0].date, today);
-    assert.ok(app.tasks[0].time <= nowHM());
+    app._nowSlot = () => ({ today, nowMin: 15 * 60 + 10 });
+    const plan = app._viewDatePlan(app.tasks[0], '2020-01-01');
+    assert.deepEqual([plan.date, plan.time, plan.clamped], [today, '15:10', true]);
+    app._applyDrag('x', plan);
+    assert.deepEqual([app.tasks[0].date, app.tasks[0].time], [today, '15:10']);
 });

@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadApp, makeApp } = require('./load-app');
+const { loadApp, makeApp, drop } = require('./load-app');
 
 const lib = loadApp();
 const D = '2099-01-05';
@@ -102,11 +102,11 @@ test('拖到提早勾選的活動後面 → 排到現在，不等活動結束時
         app._nowSlot = () => ({ today: D, nowMin: 15 * 60 + 10 });
         return app;
     };
-    const drop = app => app.dropReschedule(app.getTaskById('x'), D, '20:00', { prevId: 'c' }).newTime;
+    const dropX = app => drop(app, app.getTaskById('x'), D, '20:00', { prevId: 'c' }).newTime;
     const c = course('c', '14:00', '16:00');
-    assert.equal(drop(mk({ ...c })), '16:00');
+    assert.equal(dropX(mk({ ...c })), '16:00');
     const app = mk({ ...c, completed: true, completedAt: at('15:00') });
-    assert.equal(drop(app), '15:10');
+    assert.equal(dropX(app), '15:10');
     assert.equal(app.getTaskById('y').time, '16:00');
     assert.deepEqual(app.notifications, []);
 });

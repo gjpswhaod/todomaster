@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadApp, makeApp } = require('./load-app');
+const { loadApp, makeApp, drop } = require('./load-app');
 
 const lib = loadApp();
 const D = '2099-12-01';   // v8.4.2 起不能排到過去，測試用未來日期
@@ -14,21 +14,21 @@ test('拖到空的時段最前面＝該時段開始時刻', () => {
     const app = makeApp(lib, [t('x', '09:00')]);
     app.saveMealSettings(EARLY_MEALS);   // v8.9.0：用餐時段移到清晨，不影響這裡的拖曳規則
     const x = app.tasks[0];
-    assert.equal(app.dropReschedule(x, D, '09:00', { prevId: null, fallback: '12:00' }).newTime, '12:00');
-    assert.equal(app.dropReschedule(x, D, '12:00', { prevId: null, fallback: '18:00' }).newTime, '18:00');
+    assert.equal(drop(app, x, D, '09:00', { prevId: null, fallback: '12:00' }).newTime, '12:00');
+    assert.equal(drop(app, x, D, '12:00', { prevId: null, fallback: '18:00' }).newTime, '18:00');
 });
 
 test('同一天往後拖：先補位再接在前一項後面，不重疊也不留空檔', () => {
     const app = makeApp(lib, [t('a', '08:00'), t('b', '08:30'), t('c', '09:00')]);
     const a = app.tasks[0];
-    app.dropReschedule(a, D, '08:00', { prevId: 'b' });
+    drop(app, a, D, '08:00', { prevId: 'b' });
     assert.deepEqual(times(app), { a: '08:30', b: '08:00', c: '09:00' });
 });
 
 test('往前拖：後面重疊或相連的任務依序往後推，遇到空檔即停', () => {
     const app = makeApp(lib, [t('a', '08:00'), t('b', '08:30'), t('c', '09:00'), t('z', '11:00')]);
     const c = app.tasks[2];
-    app.dropReschedule(c, D, '09:00', { prevId: 'a' });
+    drop(app, c, D, '09:00', { prevId: 'a' });
     assert.deepEqual(times(app), { a: '08:00', b: '09:00', c: '08:30', z: '11:00' });
 });
 
@@ -36,6 +36,6 @@ test('拖到時段最前面且該時段已有任務：原有任務順延接在�
     const app = makeApp(lib, [t('p', '12:00', '30plus'), t('q', '13:00'), t('x', '09:00')]);
     app.saveMealSettings(EARLY_MEALS);   // v8.9.0：用餐時段移到清晨，不影響這裡的拖曳規則
         const x = app.tasks[2];
-    app.dropReschedule(x, D, '09:00', { prevId: null, fallback: '12:00' });
+    drop(app, x, D, '09:00', { prevId: null, fallback: '12:00' });
     assert.deepEqual(times(app), { p: '12:30', q: '13:30', x: '12:00' });
 });

@@ -3,7 +3,7 @@
 process.env.TZ = 'Asia/Taipei';   // 活動時間換算成本地日期／時刻，固定用台灣時區
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadApp, makeApp } = require('./load-app');
+const { loadApp, makeApp, drop } = require('./load-app');
 
 const lib = loadApp();
 const plain = v => JSON.parse(JSON.stringify(v));
@@ -83,7 +83,7 @@ test.describe('gcalApply', () => {
         assert.equal(t.category, 'career');
         assert.equal(t.completed, true);
         // 拖曳排時間：日曆任務不動
-        const r = app.dropReschedule(t, t.date, t.time, { fallback: '12:00' });
+        const r = drop(app, t, t.date, t.time, { fallback: '12:00' });
         assert.equal(r.newTime, '09:00');
         assert.equal(app.getTaskById(id).time, '09:00');
     });

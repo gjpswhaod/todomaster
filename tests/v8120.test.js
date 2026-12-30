@@ -83,7 +83,7 @@ test('週檢討：新的一週存進來，舊的留在歷史；重新產生舊�
     assert.equal(app._wrLoad(lib.addDaysToDate(last, -14)), null);
 });
 
-test('日、週複製：只複製保留範圍內的；週一起的那週對到前一天開始的週檢討', () => {
+test('日、週複製：只複製保留範圍內的；週檢討對到畫面上那週（週日起）', () => {
     const app = mk('A', [T('x')]);
     app.sleepStatus = () => ({ day: today() });
     const copied = [];
@@ -98,7 +98,7 @@ test('日、週複製：只複製保留範圍內的；週一起的那週對到�
     assert.match(copied[0], /\| x \| \d\d:\d\d 想法 \|  \|/);
     const last = lib.weekRangeFor(lib.localDateStr());
     Object.assign(app.tasks[0], { completed: true, completedDate: last.start, completedAt: last.start + 'T10:00:00', actualTime: 40 });
-    app.copyWeekReview(lib.addDaysToDate(last.start, 1));
+    app.copyWeekReview(last.start);
     assert.match(copied[1], new RegExp(`週檢討 ${last.start}（日）～${last.end}（六）\n`));
     assert.match(copied[1], /完成任務 \| 1 個/);
 });

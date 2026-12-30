@@ -10,9 +10,9 @@ const day = n => lib.addDaysToDate(today, n);
 const T = (id, extra = {}) => ({ id, title: id, description: '', date: today, time: null, estimatedTime: '30min', blocks: null, category: 'career', tags: [], recurring: null, completed: false, ...extra });
 const rec = extra => ({ enabled: true, interval: 1, mode: 'fixed', ...extra });
 
-test('必填產出：block 與 10 分鐘任務；非連續、日曆活動、獎勵任務不用', () => {
+test('必填產出：只有 block；10 分鐘任務（v8.20.0 起選填）、非連續、日曆活動、獎勵任務不用', () => {
     assert.equal(lib.needsOutput(T('a')), true);
-    assert.equal(lib.needsOutput(T('a', { estimatedTime: '10min' })), true);
+    assert.equal(lib.needsOutput(T('a', { estimatedTime: '10min' })), false);
     assert.equal(lib.needsOutput(T('a', { estimatedTime: 'non-continuous' })), false);
     assert.equal(lib.needsOutput(T('a', { estimatedTime: '10min', gcal: { id: 'x' } })), false);
     assert.equal(lib.needsOutput(T('a', { estimatedTime: '10min', groupId: lib.REWARD_GROUP_ID })), false);

@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadApp, makeApp } = require('./load-app');
+const { loadApp, makeApp, drop } = require('./load-app');
 
 const lib = loadApp();
 const plain = x => JSON.parse(JSON.stringify(x));
@@ -75,7 +75,7 @@ test('拖曳落點在用餐時間 → 從吃完開始；被推的任務也跳過
     const t = (id, time) => ({ id, title: id, date: D, time, estimatedTime: '30min', blocks: 2, category: 'career', tags: [], completed: false });
     const app = makeApp(lib, [t('a', '11:30'), t('x', '09:00')]);
     const lunch = at(plain(lib.MEAL_DEFAULTS).lunch.start);
-    app.dropReschedule(app.tasks[1], D, '09:00', { prevId: null, fallback: '11:20' });
+    drop(app, app.tasks[1], D, '09:00', { prevId: null, fallback: '11:20' });
     const tm = Object.fromEntries(app.tasks.map(x => [x.id, at(x.time)]));
     assert.equal(tm.x, at('11:20'));
     assert.ok(tm.a >= lunch + 40, `a 應在午餐後，實際 ${tm.a}`);
