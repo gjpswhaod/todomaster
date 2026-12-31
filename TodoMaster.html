@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.24.0 -任務管理工具</title>
+    <title>TodoMaster v8.24.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1706,7 +1706,9 @@
         .tb-breaks > span { color: var(--text-secondary); font-size: 0.88rem; }
         .tb-break { min-width: 96px; }
         .tb-breaks [data-break-end] { flex: 1 1 auto; min-height: 44px; justify-content: center; }
-        .sleep-timer { flex-basis: 100%; }
+        .sleep-timer { margin-left: auto; }   /* 還沒計時：和「完成」同一列 */
+        .sleep-timer.live { order: 1; flex-basis: 100%; margin-left: 0; }   /* 計時中按鈕多，自己一列 */
+        .sleep-timer.live + .sleep-finish-btns { margin-left: auto; }   /* 開始計時後「完成」留在原位，不會連點到 */
         .sleep-timer .btn-secondary { background: var(--bg-secondary); }
         .sleep-timer:empty { display: none; }
         .tb-next { width: 100%; padding: 12px 14px; font-size: 1rem; justify-content: center; }
@@ -1785,7 +1787,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.24.0';
+        const APP_VERSION = 'v8.24.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;         // 排程佔用的時間
         const BLOCK_FOCUS_MINUTES = 25;   // 其中專注的時間：和實際用時比較（統計、收支、計畫對照）一律用這個（v8.19.5）
@@ -7899,6 +7901,7 @@ function reply(obj) {
                         : go ? `<button type="button" class="btn btn-secondary" data-timer="go">▶ ${mine || this.trackedMinutes(go) ? '接著計時' : '開始計時'}${go !== t ? `：${escapeHtml(go.title)}` : ''}</button>` : '';
                     const key = html.replace(/(run-clock tb-min">)[^<]*/, '$1');   // 只有秒數不同就不重畫，焦點才不會跑掉
                     if (box._html === key) return;
+                    box.classList.toggle('live', !!live);
                     box._html = key;
                     box.innerHTML = html;
                     this._bindTimer(box);
@@ -9370,9 +9373,9 @@ function reply(obj) {
                 finBox.hidden = !fin;
                 const multi = fin && this._remainingSegments((fin.parentId && this.getTaskById(fin.parentId)) || fin) > 1;
                 finBox.innerHTML = fin ? `<div>⏳ 進行中的任務「<strong>${escapeHtml(fin.title)}</strong>」還沒標示完成：可以先完成、填寫產出和下一步，再回到這裡結算。${multi ? `<br><span class="sleep-hint">「完成整個任務」＝剩下的段一併完成，不會再要求安排到明天。</span>` : ''}</div>
-                    <div class="sleep-finish-btns">${multi
+                    ${this._isSleepExemptTask(fin) ? timer(fin) : ''}<div class="sleep-finish-btns">${multi
                         ? `<button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 完成這個 block</button><button type="button" class="btn btn-secondary" id="sleepFinishAllBtn">🏁 完成整個任務</button>`
-                        : `<button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 標示完成並填寫下一步</button>`}</div>${this._isSleepExemptTask(fin) ? timer(fin) : ''}` : '';
+                        : `<button type="button" class="btn btn-primary" id="sleepFinishBtn">✅ 標示完成並填寫下一步</button>`}</div>` : '';
                 if (fin) $('sleepFinishBtn').onclick = () => this.finishSleepTask(fin.id);
                 if (multi) $('sleepFinishAllBtn').onclick = () => this.finishSleepTask(fin.id, { all: true });
                 // v8.8.0：睡眠豁免任務（例如每日復盤）今天以前還沒完成的，直接在這裡完成並登記用時
@@ -9380,7 +9383,7 @@ function reply(obj) {
                 const exBox = $('sleepExemptBox');
                 exBox.hidden = !exempt.length;
                 exBox.innerHTML = exempt.map(t => `<div class="sleep-finish"><div>🌙「<strong>${escapeHtml(t.title)}</strong>」${t.date < st.day ? `（${escapeHtml(t.date.slice(5))}）` : ''}睡眠時段也可以完成</div>
-                    <div class="sleep-finish-btns"><button type="button" class="btn btn-primary sleep-exempt-btn" data-id="${escapeHtml(t.id)}">✅ 完成並登記用時</button></div>${timer(t)}</div>`).join('');
+                    ${timer(t)}<div class="sleep-finish-btns"><button type="button" class="btn btn-primary sleep-exempt-btn" data-id="${escapeHtml(t.id)}">✅ 完成並登記用時</button></div></div>`).join('');
                 exBox.querySelectorAll('.sleep-exempt-btn').forEach(b => { b.onclick = () => this.finishSleepTask(b.dataset.id); });
                 this._renderSleepTimers();
                 this._renderSleepEdit(st, exempt.map(t => t.id));
