@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.23.1 -任務管理工具</title>
+    <title>TodoMaster v8.23.2 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -747,7 +747,7 @@
 
 
         /* 左邊框和底色都只表示作息（v8.20.0；日曆活動＝日曆顏色） */
-        .task-item.cat-tint { border-left: 4px solid var(--cat-color); }
+        .task-item.cat-tint:not(.subtask) { border-left: 4px solid var(--cat-color); }   /* 子任務不畫側邊（v8.23.2） */
 
         /* 時間格（v8.22.0）：一格＝1 block、細格＝10 分鐘內、三個圓點＝非連續；空心＝未做、實心＝做完。只用文字顏色，顏色留給作息 */
         .dur { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--text-primary); font-size: 0.8rem; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -883,7 +883,6 @@
             margin-left: 28px;
             padding: 8px 12px;
             display: block;
-            border-left: 3px solid var(--accent-primary);
         }
         .ai-dup { color: #f59f00; font-weight: 600; }
         .ai-diff { margin: 2px 0 0 0; padding-left: 18px; }
@@ -1703,6 +1702,7 @@
         .tb-breaks, .sleep-timer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
         .tb-breaks > span { color: var(--text-secondary); font-size: 0.88rem; }
         .tb-break { min-width: 96px; }
+        .tb-breaks [data-break-end] { flex: 1 1 auto; min-height: 44px; justify-content: center; }
         .sleep-timer { flex-basis: 100%; }
         .sleep-timer .btn-secondary { background: var(--bg-secondary); }
         .sleep-timer:empty { display: none; }
@@ -1732,11 +1732,10 @@
         /* 過去的實際（v8.19.3）：和完成的課程一樣暗 */
         .clock-track { opacity: 0.2; stroke: var(--bg-secondary); stroke-width: 0.6; cursor: pointer; }
         .clock-track:hover { opacity: 0.6; }
-        /* 時段已過還沒做的計畫：鐘面是外圈的環狀色塊（v8.23.1），內圈留給實際紀錄；週視圖是淡虛線框（v8.20.0） */
-        .clock-missed { stroke: var(--bg-secondary); stroke-width: 1; opacity: 0.8; cursor: pointer; }
+        /* 時段已過還沒做的計畫：鐘面是外圈的環狀色塊（v8.23.1），週視圖是和實際紀錄並排的色塊（v8.23.2）；濃度 --missed 在設定調整 */
+        .clock-missed { stroke: var(--bg-secondary); stroke-width: 1; opacity: var(--missed, 1); cursor: pointer; }
         .clock-missed:hover { opacity: 1; stroke: #fff; }
-        .week-missed { position: absolute; left: 0; right: 0; z-index: 0; min-height: 6px; padding: 1px 3px; overflow: hidden; display: flex; border: 1.5px dashed var(--c); border-radius: 3px; background: none;
-            color: var(--text-secondary); font: inherit; font-size: 0.72rem; line-height: 1.25; text-align: left; opacity: 0.65; cursor: pointer; }
+        .week-blk.missed { --o: var(--missed, 1); }
         .week-blk.track { --o: 0.2; }
         .week-blk.track > span { opacity: 0.55; }
         .tl-sums { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 12px; font-size: 0.85rem; }
@@ -1783,7 +1782,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.23.1';
+        const APP_VERSION = 'v8.23.2';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;         // 排程佔用的時間
         const BLOCK_FOCUS_MINUTES = 25;   // 其中專注的時間：和實際用時比較（統計、收支、計畫對照）一律用這個（v8.19.5）
@@ -2562,10 +2561,10 @@ function reply(obj) {
         // ===== 門檻設定（v8.11.0）=====
         // 存在 catalog.prefs.cur（隨 GitHub 雲端同步），也是設定同步（Google 帳號）的一項；兩邊都以 at 較晚者為準。
         // compressDays／purgeDays：完成超過幾天壓縮／清除；overdue／ahead：超過、早於預定時刻幾小時，或 'day'＝換日
-        const THRESHOLD_DEFAULTS = { compressDays: 7, purgeDays: 28, overdue: 6, ahead: 6, keepDays: 3, keepWeeks: 3, recurTimes: 3, cardTint: 15 };
+        const THRESHOLD_DEFAULTS = { compressDays: 7, purgeDays: 28, overdue: 6, ahead: 6, keepDays: 3, keepWeeks: 3, recurTimes: 3, cardTint: 15, missedTint: 100 };
         // keepDays／keepWeeks（v8.12.0，0–7）：過程與產出可往回看幾天（今天另計）、週檢討保留幾份（上週＝第 1 份）
         // recurTimes（v8.17.0，0–7）：迴圈任務可以個別指定未來幾次的時刻
-        // cardTint（v8.19.3，0–100）：任務卡片底色的濃度（%）
+        // cardTint（v8.19.3，0–100）：任務卡片底色的濃度（%）；missedTint（v8.23.2，0–100）：日、週視圖未完成任務色塊的濃度（%）
         const KEEP_MAX = 7;
         const THRESHOLD_HOURS = [1, 2, 3, 4, 6, 8, 12, 24, 48];
         const PURGE_MIN_DAYS = 14;   // 「上週」統計與 AI 週報最遠看到 13 天前
@@ -2579,6 +2578,7 @@ function reply(obj) {
             for (const k of ['overdue', 'ahead']) if (v[k] !== 'day' && !THRESHOLD_HOURS.includes(v[k])) return '逾期／超前門檻不對';
             for (const k of ['keepDays', 'keepWeeks', 'recurTimes']) if (v[k] !== undefined && !(Number.isInteger(v[k]) && v[k] >= 0 && v[k] <= KEEP_MAX)) return `${k === 'recurTimes' ? '迴圈可指定的次數' : '保留數量'}要是 0–${KEEP_MAX} 的整數`;
             if (v.cardTint !== undefined && !(Number.isInteger(v.cardTint) && v.cardTint >= 0 && v.cardTint <= 100)) return '卡片顏色要是 0–100 的整數';
+            if (v.missedTint !== undefined && !(Number.isInteger(v.missedTint) && v.missedTint >= 0 && v.missedTint <= 100)) return '未完成任務色塊要是 0–100 的整數';
             return '';
         }
         function normalizeThresholds(v) {
@@ -2589,6 +2589,7 @@ function reply(obj) {
         function applyThresholdCatalog(catalog) {
             thresholds = normalizeThresholds(catalog && catalog.prefs && catalog.prefs.cur);
             document.documentElement.style.setProperty('--card-tint', thresholds.cardTint + '%');
+            document.documentElement.style.setProperty('--missed', String(thresholds.missedTint / 100));
             obsidianVault = String((catalog && catalog.prefs && catalog.prefs.obsidian && catalog.prefs.obsidian.vault) || '');   // v8.13.0
         }
         // 清除門檻日期（YYYY-MM-DD）：完成日早於這天就清除。合併時把兩邊的 catalog 都傳進來，用較新的設定，
@@ -3793,8 +3794,9 @@ function reply(obj) {
                     <div class="set-note">在迴圈任務的編輯視窗，可以替接下來幾次各自指定時刻與備註；這幾次的虛線格也能在日、週視圖拖動。0＝每次都相同。</div>
                 </section>
                 <section class="set-sec">
-                    <h4>🎨 任務卡片</h4>
-                    <div class="th-row"><label for="thCardTint">卡片顏色透明度（數字越大越濃）</label><span><input type="number" id="thCardTint" min="0" max="100" step="5"> %</span></div>
+                    <h4>🎨 顏色（數字越大越濃）</h4>
+                    <div class="th-row"><label for="thCardTint">任務卡片透明度</label><span><input type="number" id="thCardTint" min="0" max="100" step="5"> %</span></div>
+                    <div class="th-row"><label for="thMissedTint">鐘面、週視圖未完成任務色塊透明度</label><span><input type="number" id="thMissedTint" min="0" max="100" step="5"> %</span></div>
                 </section>
                 <section class="set-sec">
                     <h4>📦 完成的任務</h4>
@@ -7776,6 +7778,7 @@ function reply(obj) {
                 return Object.entries(TIME_BREAKS).filter(([n, b]) => !(cur.i && cur.n === n) && (n === '廁所' || (main !== b.k && main !== '睡覺')))
                     .map(([n, b]) => `<button type="button" class="tb-kind tb-break" data-break="${n}" style="${kindStyle(b.k)}" title="${n}算${b.k}，不算進任務用時；結束後回到原本的事接著計時">${breakText(n)}</button>`).join('');
             }
+            _breakEndBtn(cur) { return `<button type="button" class="btn btn-primary" data-break-end>停止${escapeHtml(cur.n)}</button>`; }
             _bindTimer(box) {
                 box.querySelectorAll('[data-break]').forEach(b => { b.onclick = () => this.startBreak(b.dataset.break); });
                 box.querySelectorAll('[data-break-end]').forEach(b => { b.onclick = () => this.endBreak(); });
@@ -7797,7 +7800,7 @@ function reply(obj) {
                     const live = mine && cur && cur.k && (cur.i || cur.t === run.id);
                     const html = live
                         ? `<span class="tb-label" style="${kindStyle(cur.k)}">${cur.i ? breakText(cur.n) : `${TIME_KIND_META[cur.k].emoji} 計時中`}</span><strong class="run-clock tb-min">${hmsText(this.timeRun().ms)}</strong>
-                            ${cur.i ? `<button type="button" class="btn btn-primary" data-break-end>↩ 回到${escapeHtml(t.title)}</button>` : ''}${this._breakBtns(cur)}<button type="button" class="btn btn-secondary" data-timer="stop">⏹ 停止計時</button>`
+                            ${cur.i ? this._breakEndBtn(cur) : ''}${this._breakBtns(cur)}<button type="button" class="btn btn-secondary" data-timer="stop">⏹ 停止計時</button>`
                         : go ? `<button type="button" class="btn btn-secondary" data-timer="go">▶ ${mine || this.trackedMinutes(go) ? '接著計時' : '開始計時'}${go !== t ? `：${escapeHtml(go.title)}` : ''}</button>` : '';
                     const key = html.replace(/(run-clock tb-min">)[^<]*/, '$1');   // 只有秒數不同就不重畫，焦點才不會跑掉
                     if (box._html === key) return;
@@ -8011,8 +8014,7 @@ function reply(obj) {
                             <span class="tb-title">${on ? `${card || inBreak ? '' : escapeHtml(cur.n || '')} <small>${localTimeStr(new Date(since))} 起</small>` : cur ? `<small>${localTimeStr(new Date(cur.s))} 起未記錄</small>` : '<small>開始任務或選作息就會計時</small>'}</span></div>
                         <div class="tb-acts">${study && !w ? btn('ai', '⏳ 等 AI') : ''}${study ? btn('tired', '😮‍💨 累了') : ''}${on || alive ? btn('stop', on && cur.k === '睡覺' && !inBreak ? '☀️ 起床' : '⏹ 停止') : ''}${btn('line', '🕘 時間軸')}<button type="button" class="btn btn-secondary" data-time="kinds" aria-expanded="${!!this._kindsOpen}" aria-controls="tbKinds">作息 ${this._kindsOpen ? '▴' : '▾'}</button></div>
                     </div>
-                    ${inBreak ? `<button type="button" class="btn btn-primary tb-next" data-break-end>↩ 結束${escapeHtml(cur.n)}${inBreak.label ? `，回到：${escapeHtml(inBreak.label)}` : ''}</button>` : ''}
-                    ${breaks ? `<div class="tb-breaks"><span>${inBreak ? '改記' : '暫時去'}</span>${breaks}</div>` : ''}
+                    ${inBreak || breaks ? `<div class="tb-breaks">${inBreak ? this._breakEndBtn(cur) : ''}${breaks ? `<span>${inBreak ? '改記' : '暫時去'}</span>${breaks}` : ''}</div>` : ''}
                     ${this._kindsOpen ? `<div class="tb-kinds" id="tbKinds">${TOGGL_KINDS.map(chip).join('')}</div>` : ''}
                     ${next ? `<button type="button" class="btn btn-primary tb-next${paused ? '' : ' dup'}" data-time="next"${this._lockedNow(next) ? ' disabled title="睡眠時段不能開始任務"' : ''}>▶ ${paused ? '接著做' : '開始下一個'}：${escapeHtml(next.title)}</button>` : ''}
                     ${w ? `<div class="tb-ai${w.rang ? ' rang' : ''}"><div>${w.rang ? '<b>⏰ 回來看 AI 的回覆</b>' : `<b>等 AI 的 <span id="aiLeft">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span></b>　${wikiLinks(escapeHtml(w.list[w.i % w.list.length]))}`}</div>
@@ -8101,7 +8103,7 @@ function reply(obj) {
                     name: x.n || x.k, label: `⏱ ${localTimeStr(new Date(x.s))}–${x.open ? '現在' : localTimeStr(new Date(x.e))} ${x.k}${x.n ? `：${x.n}` : ''}（${hmText((x.e - x.s) / 60000)}）${x.w ? `，原因：${x.w}` : ''}` }));
             }
             // 過去一律畫實際（v8.19.3），日、週視圖共用。past＝已經過去的實際：計時紀錄，加上計時沒蓋到的完成任務與獎勵；
-            // timed＝還能做的計畫（進行中的只畫現在以後）；missed＝時段已過還沒做的，鐘面畫外圈環狀色塊（v8.23.1）、週視圖畫淡虛線框；busy 只拿掉計時已經蓋到的用餐、課程、日曆活動，進行中的用 from 標出從哪裡開始畫
+            // timed＝還能做的計畫（進行中的只畫現在以後）；missed＝時段已過還沒做的，鐘面畫外圈環狀色塊（v8.23.1）、週視圖和實際紀錄並排（v8.23.2）；busy 只拿掉計時已經蓋到的用餐、課程、日曆活動，進行中的用 from 標出從哪裡開始畫
             _realBlocks(day, nowMin, { busy, timed }) {
                 const segs = (this._trackDay(day) || []).map(x => ({ ...x, attr: `data-seg="${escapeHtml(x.id)}" data-day="${day}"` }));
                 const covered = x => { const e = Math.min(x.end, nowMin); return e > x.start && segs.reduce((a, s) => a + Math.max(0, Math.min(s.end, e) - Math.max(s.start, x.start)), 0) >= (e - x.start) / 2; };
@@ -8639,7 +8641,10 @@ function reply(obj) {
                     dev.outMin += ctx.minutes;
                     this._saveRewardDev(dev);
                 }
-                this._rewardRun = { s: this._now(), min: ctx.minutes, title: $('rewardTaskTitle').textContent || '自由休息', mode: ctx.mode, taskId: ctx.taskId || null, rewardId: ctx.rewardId || null, tired: ctx.tired ? 1 : 0 };
+                // back（v8.23.2）：獎勵前在計時的作息或別的任務，結束後接著計
+                const now = this.timeNow(), was = now && now.i ? this._breakBack().val : now;
+                const back = this._ongoing(ctx.taskId, was) ? { k: was.k, ...(was.t ? { t: was.t } : {}), ...(was.n ? { n: was.n } : {}) } : null;
+                this._rewardRun = { ...(back ? { back } : {}), s: this._now(), min: ctx.minutes, title: $('rewardTaskTitle').textContent || '自由休息', mode: ctx.mode, taskId: ctx.taskId || null, rewardId: ctx.rewardId || null, tired: ctx.tired ? 1 : 0 };
                 try { localStorage.setItem('todoRewardRun', JSON.stringify(this._rewardRun)); } catch (_) { /* ignore */ }
                 // v8.19.0：獎勵、休息自動計時，學業同時停止
                 const rt = ctx.rewardId ? this.getTaskById(ctx.rewardId) : null;
@@ -8725,9 +8730,10 @@ function reply(obj) {
             }
 
             _rewardDone() {
-                const ctx = this._rewardCtx;
+                const ctx = this._rewardCtx, back = this._rewardRun && this._rewardRun.back;
                 this._rewardClear();
                 this._rewardFinishLog();
+                if (back && (!back.t || (back.t === this.runningTaskId && this._runningAlive()))) this._track(back);
                 closeModal('rewardModal');
                 this._rewardCtx = null;
                 const cur = this.runningTaskId ? this.getTaskById(this.runningTaskId) : null;
@@ -8757,9 +8763,11 @@ function reply(obj) {
             }
 
             // 完成後 10 秒自動開始下一個（v8.20.0），期間可以按「先不要」。沒有下一個、或睡眠時段 → 直接交給 startNextBlock 說明
+            // 已經在計時別的作息或任務 → 不開始下一個，也不停掉它（v8.23.2）
             _queueNext(prevId) {
                 this._queueStop && this._queueStop();
                 const night = this.sleepStatus(), next = this.earliestTask(prevId);
+                if (this._ongoing(prevId) && (!night.quiet || night.unlock)) { this.updateUI(); return; }
                 if (!next || (night.quiet && !night.unlock)) { this.startNextBlock(prevId); return; }
                 if (this.runningTaskId) this._stopRunning();
                 this.updateUI();
@@ -8771,7 +8779,7 @@ function reply(obj) {
                 const stop = () => { clearInterval(timer); box.remove(); this._queueStop = null; };
                 const go = () => { stop(); this.startNextBlock(prevId); };
                 const timer = setInterval(() => {
-                    if (this.runningTaskId) return stop();   // 自己先開始了別的
+                    if (this.runningTaskId || this._ongoing(prevId)) return stop();   // 自己先開始了別的
                     const left = Math.ceil((end - Date.now()) / 1000);
                     if (left <= 0) return go();
                     box.querySelector('#nextLeft').textContent = left;
@@ -8780,6 +8788,13 @@ function reply(obj) {
                 box.querySelector('[data-act="no"]').onclick = stop;
                 box.querySelector('[data-act="go"]').onclick = go;
                 document.body.appendChild(box);
+            }
+
+            // 正在計時、而且不是剛做完的那個任務（獎勵時間不算）
+            _ongoing(prevId, cur = this.timeNow()) {
+                if (!cur || !cur.k || cur.r) return false;
+                const t = cur.t ? this.getTaskById(cur.t) : null;
+                return !cur.t || !!(t && !t.completed && t.id !== prevId);
             }
 
             // 清單上第一個能做的任務（v8.2.7；v8.20.0 起和今天清單的順序相同：置頂 → 早上、下午、晚上 → 未指定時刻）：
@@ -11409,7 +11424,8 @@ function reply(obj) {
                 return { compressDays: Number($('thCompress').value), purgeDays: Number($('thPurge').value), overdue: h('thOverdue'), ahead: h('thAhead'),
                     keepDays: $('thKeepDays').value === '' ? NaN : Number($('thKeepDays').value), keepWeeks: $('thKeepWeeks').value === '' ? NaN : Number($('thKeepWeeks').value),
                     recurTimes: $('thRecurTimes').value === '' ? NaN : Number($('thRecurTimes').value),
-                    cardTint: $('thCardTint').value === '' ? NaN : Number($('thCardTint').value) };
+                    cardTint: $('thCardTint').value === '' ? NaN : Number($('thCardTint').value),
+                    missedTint: $('thMissedTint').value === '' ? NaN : Number($('thMissedTint').value) };
             }
             _fillThresholdForm(v) {
                 $('archiveStatus').textContent = this.archiveStatusText();
@@ -11421,6 +11437,7 @@ function reply(obj) {
                 $('thKeepWeeks').value = v.keepWeeks;
                 $('thRecurTimes').value = v.recurTimes;
                 $('thCardTint').value = v.cardTint;
+                $('thMissedTint').value = v.missedTint;
                 this._checkThresholdForm();
             }
             _checkThresholdForm() {
@@ -12529,10 +12546,9 @@ function reply(obj) {
                     const outside = items.filter(x => x.end <= LO || x.start >= HI);
                     const inside = items.filter(x => !outside.includes(x)).sort((a, b) => a.start - b.start).map(x => ({ ...x, start: Math.max(LO, x.start), end: Math.min(HI, x.end) }));
                     const nightChips = outside.filter(x => !x.seg).map(x => `<button type="button" class="week-allday ${x.cls}" style="--c:${x.color}" ${x.attr.replace(' data-drag="1"', '')} title="${escapeHtml(x.tip)}">🌙 ${minutesToTime(x.start)} ${escapeHtml(x.name)}</button>`).join('');
+                    missed.forEach(x => { const start = Math.max(LO, x.start), end = Math.min(HI, x.end); if (end > start) inside.push({ start, end, cls: 'missed', color: x.color, attr: `data-id="${escapeHtml(x.t.id)}"`, name: x.t.title, tip: x.label }); });
                     this._weekItems[d] = inside.map((x, k) => ({ ...x, k }));
-                    const ghosts = missed.map(x => ({ ...x, start: Math.max(LO, x.start), end: Math.min(HI, x.end) })).filter(x => x.end > x.start)
-                        .map(x => `<button type="button" class="week-missed" data-id="${escapeHtml(x.t.id)}" style="--c:${x.color};${pos(x.start, x.end)}" title="${escapeHtml(x.label)}"><span>${escapeHtml(x.t.title)}</span></button>`).join('');
-                    const blocks = ghosts + splitColumns(this._weekItems[d]).map(x => `<button type="button" class="week-blk ${x.cls}" ${x.attr} data-k="${x.k}" style="--c:${x.color};${pos(x.start, x.end)};left:${(x.lane / x.lanes * 100).toFixed(2)}%;width:${(100 / x.lanes).toFixed(2)}%" title="${escapeHtml(x.tip)}" aria-label="${escapeHtml(x.tip)}">${x.end - x.start >= 20 ? `<span>${escapeHtml(x.name)}</span>` : ''}</button>`).join('');
+                    const blocks = splitColumns(this._weekItems[d]).map(x => `<button type="button" class="week-blk ${x.cls}" ${x.attr} data-k="${x.k}" style="--c:${x.color};${pos(x.start, x.end)};left:${(x.lane / x.lanes * 100).toFixed(2)}%;width:${(100 / x.lanes).toFixed(2)}%" title="${escapeHtml(x.tip)}" aria-label="${escapeHtml(x.tip)}">${x.end - x.start >= 20 ? `<span>${escapeHtml(x.name)}</span>` : ''}</button>`).join('');
                     heads += `<div class="week-hd${d === today ? ' today' : ''}">${WEEKDAY_LABELS[dayOfWeek(d)]}<strong>${md(d)}</strong>${nightChips}</div>`;
                     cols += `<div class="week-col${d === today ? ' today' : ''}" data-date="${d}">${nowMin > LO ? `<div class="week-past" style="${pos(LO, Math.min(nowMin, HI))}"></div>` : ''}${busy.filter(b => b.kind === 'sleep' && b.end > LO && b.start < HI).map(b => `<div class="week-sleep" style="${pos(Math.max(LO, b.start), Math.min(HI, b.end))}" title="${escapeHtml(busyBlockLabel(b))}"></div>`).join('')}${blocks}${d === today && nowMin >= LO && nowMin <= HI ? `<div class="week-now" style="top:calc(var(--wh) * ${((nowMin - LO) / 60).toFixed(4)})"></div>` : ''}</div>`;
                 });
