@@ -10,8 +10,8 @@ const parts = html.split(/(?=<div class="modal(?: s| l| l fix)?" id=")/).slice(1
 const modals = Object.fromEntries(parts.map(p => [p.match(/id="(\w+)"/)[1], p.split('<script')[0]]));
 const NO_X = ['rewardModal', 'sleepModal'];   // 不能隨手關掉
 
-test('17 個視窗都用共用外框，寬度只有三種', () => {
-    assert.equal(Object.keys(modals).length, 17);
+test('18 個視窗都用共用外框，寬度只有三種', () => {
+    assert.equal(Object.keys(modals).length, 18);
     for (const [id, m] of Object.entries(modals)) {
         assert.equal(m.split('class="modal-header"').length - 1, 1, `${id} 標題列`);
         assert.equal(m.split('class="modal-body').length - 1, 1, `${id} 內容區`);

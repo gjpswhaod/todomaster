@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.23.2 -任務管理工具</title>
+    <title>TodoMaster v8.24.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1016,6 +1016,9 @@
         #batchBar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 900; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center;
             background: var(--bg-secondary); border: 1px solid var(--accent-primary); border-radius: 10px; padding: 8px 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); max-width: calc(100vw - 24px); }
         #batchBar[hidden] { display: none; }
+        body.select-mode .task-area { padding-bottom: 130px; }   /* 最後幾張卡片不被選取列蓋住 */
+        .syn-meal { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+        .syn-list { margin: 0 0 12px; padding-left: 20px; overflow-wrap: anywhere; }
         @media (max-width: 768px) { #batchBar { left: 8px; right: 8px; bottom: 8px; transform: none; max-width: none; gap: 6px; padding: 8px; } }
         .batch-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
         .batch-row > label { min-width: 72px; font-size: 0.88rem; color: var(--text-secondary); }
@@ -1782,7 +1785,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.23.2';
+        const APP_VERSION = 'v8.24.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;         // 排程佔用的時間
         const BLOCK_FOCUS_MINUTES = 25;   // 其中專注的時間：和實際用時比較（統計、收支、計畫對照）一律用這個（v8.19.5）
@@ -2414,7 +2417,7 @@ function reply(obj) {
 
             // v8.7.0：未來 7 天（明天起算，取代原本的「明天」段落），每天一個小標題，方便滾動調整讀書分配
             const weekdayOf = d => { const [y, m, dd] = d.split('-').map(Number); return WEEKDAY_NAMES[new Date(y, m - 1, dd).getDay()]; };
-            const sumPlan = list => list.reduce((s, t) => s + (plan(t) || 0), 0);
+            const sumPlan = list => { const dup = synDupes(list, plan); return list.reduce((s, t) => s + (plan(t) || 0) - (dup.get(t) || 0), 0); };
             const ahead = Array.from({ length: DIGEST_AHEAD_DAYS }, (_, i) => addDaysToDate(tmr, i)).map(d => ({ d, list: dayList(d) }));
             const aheadAll = ahead.flatMap(x => x.list);
             L.push('', `## 未來 ${DIGEST_AHEAD_DAYS} 天 ${tmr}～${ahead[ahead.length - 1].d}（${aheadAll.length} 項，預估約 ${sumPlan(aheadAll)} 分）`);
@@ -2447,11 +2450,11 @@ function reply(obj) {
             const wk = tasks.filter(t => t.completed && inWeek(t.completedDate) && !isRewardTask(t));
             L.push('', `## 過去七天 ${weekStart}～${yest}：完成 ${wk.length} 項`);
             if (wk.length) {
-                const by = new Map();
+                const by = new Map(), dupP = synDupes(wk, focus), dupA = synDupes(wk, t => num(t.actualTime) || 0, true);
                 wk.forEach(t => {
                     const k = cat(t);
                     const r = by.get(k) || { n: 0, p: 0, a: 0 };
-                    r.n++; r.p += focus(t) || 0; r.a += num(t.actualTime) || 0;
+                    r.n++; r.p += (focus(t) || 0) - (dupP.get(t) || 0); r.a += (num(t.actualTime) || 0) - (dupA.get(t) || 0);
                     by.set(k, r);
                 });
                 L.push('', '| 類別 | 項數 | 預估（分） | 實際（分） |', '| --- | --- | --- | --- |');
@@ -2680,8 +2683,9 @@ function reply(obj) {
                 weekdays: Object.fromEntries(WEEKDAY_NAMES.map(n => [n, blank()])),
                 lateNight: 0, items: []
             };
+            const focus = t => getTaskFocusMinutes(t, subsIn(tasks, t.id)), dupP = synDupes(timed, focus), dupA = synDupes(timed, t => t.actualTime ?? focus(t), true);
             for (const t of timed) {
-                const planned = getTaskFocusMinutes(t, subsIn(tasks, t.id));
+                const planned = focus(t);
                 const actual = t.actualTime ?? planned;
                 const tc = timeControlOf(t.taskType, planned, actual);
                 const plan = planStatusOf(t, lossLog);
@@ -2690,8 +2694,8 @@ function reply(obj) {
                 const doneDay = completedDayOf(t);
                 const [y, m, d] = doneDay.split('-').map(Number);
                 const wd = WEEKDAY_NAMES[new Date(y, m - 1, d).getDay()];
-                out.planned += planned;
-                out.actual += actual;
+                out.planned += planned - (dupP.get(t) || 0);   // 同義任務重疊的只算一次（v8.24.0）
+                out.actual += actual - (dupA.get(t) || 0);
                 const item = { title: t.title, type: normTaskType(t.taskType) === 'accumulative' ? '累積型' : '任務型', planned, actual,
                     time: tc ? tc.label : '', plan: plan.label, done: doneDay + (hour !== null ? ` ${localTimeStr(at)}` : '') };
                 out.items.push(item);
@@ -3411,6 +3415,10 @@ function reply(obj) {
                         <option value="" selected>依分類</option>
                     </select>
                 </div>
+                <div class="form-group" id="taskSynGroup">
+                    <label for="taskSyn">同義任務</label>
+                    <select id="taskSyn" class="form-select" title="同一件事的不同名稱（聚餐＝吃飯、運動＝球類活動）：可以排在同一段時間，時間只算一次"></select>
+                </div>
                 <div class="form-group">
                     <label>標籤</label>
                     <div class="tag-container form-tag-picker" id="tagCheckboxes"></div>
@@ -3764,7 +3772,7 @@ function reply(obj) {
                 <div class="meal-row"><label for="mealStart_wash">🚿 盥洗</label><input type="time" id="mealStart_wash" step="300"><input type="number" id="mealMin_wash" min="5" max="240" step="5"></div>
                     <div class="sync-msg" id="mealMsg"></div>
                     <div class="set-line end"><button type="button" class="btn btn-secondary btn-small" id="mealResetBtn">恢復預設</button><button type="button" class="btn btn-primary btn-small" id="mealSaveBtn">儲存</button></div>
-                    <div class="set-note">任務不能排進這些時段。用餐與盥洗都要在起床到入睡之間、彼此不重疊。入睡後會鎖定任務、跳出睡前彙整，可以設在午夜以後（例如 00:30）。名稱帶 🍽️ 或「餐」的日曆活動可以和三餐重疊；其他日曆活動、課表撞到時當天自動順延。</div>
+                    <div class="set-note">任務不能排進這些時段。用餐與盥洗都要在起床到入睡之間、彼此不重疊。入睡後會鎖定任務、跳出睡前彙整，可以設在午夜以後（例如 00:30）。名稱帶 🍽️ 或「餐」的日曆活動可以和三餐重疊，其他任務可在編輯視窗的「同義任務」選三餐；其他日曆活動、課表撞到時當天自動順延。</div>
                 </section>
                 <section class="set-sec" id="setCourse">
                     <h4>📚 課表（Notion）</h4>
@@ -4148,11 +4156,23 @@ function reply(obj) {
             </div>
         </div>
     </div>
+    <!-- 同義任務（v8.24.0） -->
+    <div class="modal s" id="synModal">
+        <div class="modal-content">
+            <div class="modal-head"><div class="modal-header">🔗 同義任務</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
+            <div class="modal-body"><div id="synBody"></div></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="synClearBtn">取消同義</button>
+                <button type="button" class="btn btn-primary" id="synApplyBtn">設為同義</button>
+            </div>
+        </div>
+    </div>
     <div id="batchBar" hidden>
         <span id="batchCount">已選 0 項</span>
         <button type="button" class="btn btn-secondary btn-small" id="batchAllBtn">全選</button>
         <button type="button" class="btn btn-secondary btn-small" id="batchClearBtn">清除選取</button>
         <button type="button" class="btn btn-primary btn-small" id="batchEditBtn" disabled>✏️ 批次修改</button>
+        <button type="button" class="btn btn-primary btn-small" id="batchSynBtn" title="設成同一件事：可以排在同一段時間，時間只算一次" disabled>🔗 同義</button>
         <button type="button" class="btn btn-secondary btn-small" id="batchExitBtn">✕ 結束選取</button>
     </div>
 
@@ -4232,13 +4252,14 @@ function reply(obj) {
         // 各週各分類的實際分鐘數：Map(週次 → { week, start, min, n })。子任務、獎勵、非連續任務不計（和統計視窗相同）
         function weeklyShares(tasks) {
             const out = new Map();
+            const dup = synDupes((tasks || []).filter(t => t && t.completed && !t.parentId && !isRewardTask(t)), t => t.actualTime ?? getTaskFocusMinutes(t), true);
             for (const t of tasks || []) {
                 const day = t && t.completed ? archiveDayOf(t) : '';
                 if (!day || day === '9999-12-31') continue;
                 const week = shareWeekKey(day);
                 if (!out.has(week)) out.set(week, { week, start: shareWeekStart(day), min: {}, n: 0 });
                 if (t.parentId || isRewardTask(t) || t.estimatedTime === 'non-continuous') continue;
-                const r = out.get(week), m = t.actualTime ?? getTaskFocusMinutes(t);
+                const r = out.get(week), m = (t.actualTime ?? getTaskFocusMinutes(t)) - (dup.get(t) || 0);
                 r.min[t.category] = (r.min[t.category] || 0) + (Number.isFinite(m) ? m : 0);
                 r.n++;
             }
@@ -5001,12 +5022,67 @@ function reply(obj) {
             }
             return '';
         }
+        // ===== 同義任務（v8.24.0）=====
+        // task.syn 相同的任務、日曆活動、課程是同一件事，可以排在同一段時間，時間只算一次。SYN_MEAL＝和三餐同義（可以排在用餐時段，盥洗不算）；
+        // 沒設過的日曆活動照名稱判斷（聚餐）；''＝使用者取消過，不再照名稱判斷
+        const SYN_MEAL = 'meal';
+        function synOf(task) {
+            if (!task || task.parentId) return '';
+            return typeof task.syn === 'string' ? task.syn : isMealEvent(task) ? SYN_MEAL : '';
+        }
+        // 同義代號 syn 的任務可不可以和 b 重疊。b＝不可排時段（busyBlocksOn）或帶 t／task／x.t 的一段時間
+        function synShares(syn, b) {
+            if (!syn) return false;
+            if (b.kind === 'meal') return syn === SYN_MEAL && MEAL_META[b.meal].isMeal;
+            return synOf(b.t || b.task || (b.x && b.x.t)) === syn;
+        }
+        // 固定行程每次都是新的一筆：同一門課、同名的日曆活動算同一個，設一次就好
+        function fixedSeriesKey(task) {
+            return !task ? '' : task.course ? `c:${task.course.key || task.course.name}` : task.gcal ? `g:${(task.title || '').trim()}` : '';
+        }
+        function spanUnion(list) {
+            let sum = 0, end = -Infinity;
+            for (const [a, b] of list.filter(x => x[1] > x[0]).sort((x, y) => x[0] - y[0])) { sum += Math.max(0, b - Math.max(a, end)); end = Math.max(end, b); }
+            return sum;
+        }
+        // 同義任務重疊的分鐘只算一次：回傳 Map(任務 → 重複、要扣掉的分鐘)。value(t)＝這個任務原本算幾分鐘。
+        // 先算已完成的、再依開始時刻，後面的扣掉和前面重疊的部分；real＝也看實際做的時間有沒有重疊（統計用）
+        function synDupes(tasks, value, real = false) {
+            const groups = new Map(), out = new Map();
+            for (const t of tasks || []) {
+                const k = synOf(t);
+                if (!k || isAllDayEvent(t) || !(value(t) > 0)) continue;
+                const at = timeToMinutes(t.time), min = getTaskPlannedMinutes(t);
+                const s0 = at !== null && t.date && t.date !== '9999-12-31' ? dayMs(t.date) / 60000 + at : null, plan = s0 === null ? null : [s0, s0 + min];
+                const end = real && t.completed && !isFixedTask(t) && t.completedAt ? new Date(t.completedAt).getTime() / 60000 : NaN;
+                const did = !real ? null : isFixedTask(t) ? plan : isNaN(end) ? null : [end - (t.actualTime ?? min), end];
+                if (!plan && !did) continue;
+                if (!groups.has(k)) groups.set(k, []);
+                groups.get(k).push({ t, plan, did, v: value(t) });
+            }
+            for (const list of groups.values()) {
+                list.sort((a, b) => !!b.t.completed - !!a.t.completed || (a.plan || a.did)[0] - (b.plan || b.did)[0] || b.v - a.v);
+                list.forEach((x, i) => {
+                    const cut = f => list.slice(0, i).map(y => (x[f] && y[f] ? [Math.max(x[f][0], y[f][0]), Math.min(x[f][1], y[f][1])] : [0, 0]));
+                    const plan = cut('plan'), did = cut('did'), over = Math.max(spanUnion(plan), spanUnion(did));
+                    const cap = list.slice(0, i).reduce((n, y, j) => n + (plan[j][1] > plan[j][0] || did[j][1] > did[j][0] ? y.v : 0), 0);
+                    const dup = Math.round(Math.min(x.v, over, cap));
+                    if (dup > 0) out.set(x.t, dup);
+                });
+            }
+            return out;
+        }
+        // 預計分鐘的合計，同義任務重疊的只算一次
+        function plannedOnce(tasks) {
+            const dup = synDupes(tasks, getTaskPlannedMinutes);
+            return tasks.reduce((n, t) => n + getTaskPlannedMinutes(t) - (dup.get(t) || 0), 0);
+        }
         // 某天的用餐扇形：照設定時刻排；和睡眠、課表、日曆活動或前一段重疊 → 順延到它們結束後（不和其他時段重疊）；
-        // v8.9.2：只有名稱帶 🍽️／餐的日曆活動（聚餐）可以和三餐重疊、不推三餐；盥洗照樣被推
+        // v8.9.2：只有和三餐同義的（預設是名稱帶 🍽️／餐的日曆活動，v8.24.0 可自己設）可以和三餐重疊、不推三餐；盥洗照樣被推
         // 順延到入睡還排不下 → 當天略過這一段
         function mealBlocksAround(blocks, meals = mealSettings) {
             const m = normalizeMeals(meals);
-            const taken = blocks.map(b => ({ start: b.start, end: b.end, mealEvent: isMealEvent(b.task) }));
+            const taken = blocks.map(b => ({ start: b.start, end: b.end, mealEvent: synOf(b.task) === SYN_MEAL }));
             const out = [];
             const order = MEAL_KEYS.map(k => ({ k, start: timeToMinutes(m[k].start), min: m[k].min })).sort((a, b) => a.start - b.start);
             for (const meal of order) {
@@ -5023,6 +5099,13 @@ function reply(obj) {
             }
             return out;
         }
+        // 用餐時段扣掉和三餐同義的任務（聚餐）蓋住的部分，還剩幾分鐘（v8.24.0）
+        function mealMinutesLeft(b, tasks, from = b.start) {
+            const lo = Math.max(b.start, from);
+            if (lo >= b.end) return 0;
+            const eat = MEAL_META[b.meal].isMeal ? (tasks || []).filter(t => synOf(t) === SYN_MEAL && timeToMinutes(t.time) !== null) : [];
+            return b.end - lo - spanUnion(eat.map(t => { const s = timeToMinutes(t.time); return [Math.max(lo, s), Math.min(b.end, s + getTaskPlannedMinutes(t))]; }));
+        }
         function busyBlockLabel(b) {
             if (b.kind === 'sleep') return `🌙 睡眠時段（${sleepRangeText()}）`;
             if (b.kind === 'meal') { const mm = MEAL_META[b.meal]; return `${mm.emoji} ${mm.name} ${minutesToTime(b.start)}–${minutesToTime(b.end)}${b.shifted ? '（今天順延）' : ''}`; }
@@ -5031,11 +5114,13 @@ function reply(obj) {
         }
         // 排任務時刻檢查：time 開始、minutes 分鐘，和 date 當天任何不可排時段重疊 → 錯誤訊息；沒問題回傳 ''
         // exceptId＝正在排的任務自己（固定行程本身不擋自己）；exempt＝睡眠豁免任務可以排在睡眠時段（v8.10.1）
-        function scheduleError(tasks, date, time, minutes = 0, exceptId = null, exempt = !!exceptId && isSleepExempt((tasks || []).find(t => t && t.id === exceptId))) {
+        // syn＝正在排的任務的同義代號（v8.24.0）：同義的活動、用餐時段不擋
+        const synById = (tasks, id) => (id ? synOf((tasks || []).find(t => t && t.id === id)) : '');
+        function scheduleError(tasks, date, time, minutes = 0, exceptId = null, exempt = !!exceptId && isSleepExempt((tasks || []).find(t => t && t.id === exceptId)), syn = synById(tasks, exceptId)) {
             const s = timeToMinutes(time);
             if (s === null) return '';
             const e = s + Math.max(1, minutes || 0);
-            const hit = busyBlocksOn(tasks, date).find(b => !(exempt && b.kind === 'sleep') && (!b.task || b.task.id !== exceptId) && s < b.end && e > b.start);
+            const hit = busyBlocksOn(tasks, date).find(b => !(exempt && b.kind === 'sleep') && (!b.task || b.task.id !== exceptId) && s < b.end && e > b.start && !synShares(syn, b));
             if (!hit) return '';
             if (hit.kind === 'sleep') return isSleepMinute(s)
                 ? `🌙 ${time} 在睡眠時段（${sleepRangeText()}），不能排任務`
@@ -5053,7 +5138,7 @@ function reply(obj) {
                 || isFixedTask(task) || isRewardTask(task) || !task.date || task.date === '9999-12-31') return null;
             const start = timeToMinutes(task.time);
             if (start === null) return null;
-            const busy = busyBlocksOn(tasks, task.date);
+            const syn = synOf(task), busy = busyBlocksOn(tasks, task.date).filter(b => !synShares(syn, b));
             const inside = m => busy.some(b => m >= b.start && m < b.end);
             if (!inside(start)) return null;
             const find = from => {
@@ -5072,8 +5157,8 @@ function reply(obj) {
         function planDragSlide(tasks, task, date, start, nowMin = -1, runningId = null) {
             const dur = getTaskPlannedMinutes(task);
             if (!dur) return { moves: [], stuck: [] };
-            const drag = { start, end: start + dur }, lo = Math.max(sleepEnd, nowMin), hi = sleepDayEnd;
-            const hit = (a, b) => a.start < b.end && b.start < a.end;
+            const drag = { start, end: start + dur, t: task }, lo = Math.max(sleepEnd, nowMin), hi = sleepDayEnd;
+            const hit = (a, b) => a.start < b.end && b.start < a.end && !synShares(synOf(a.t), b);   // a＝任務；同義的不用讓（v8.24.0）
             const list = (tasks || []).filter(t => t && t.id !== task.id && t.date === date && !t.completed && !t.compressed && !isSubtask(t)
                 && !isFixedTask(t) && !isRewardTask(t) && timeToMinutes(t.time) !== null && getTaskPlannedMinutes(t) > 0)
                 .map(t => { const st = timeToMinutes(t.time); return { t, start: st, end: st + getTaskPlannedMinutes(t) }; })
@@ -5085,15 +5170,14 @@ function reply(obj) {
             const push = (first, dir) => {
                 const queue = [...first, ...rest.filter(x => (dir > 0 ? x.start >= drag.start : x.start < drag.start))].sort((a, b) => dir * (a.start - b.start));
                 const placed = [drag], out = [];
-                let front = dir > 0 ? drag.end : drag.start;
                 for (const x of queue) {
-                    if (!placed.some(p => hit(p, x))) continue;
-                    const len = x.end - x.start;
+                    if (!placed.some(p => hit(x, p))) continue;
+                    const len = x.end - x.start, foes = placed.filter(p => !synShares(synOf(x.t), p));
+                    const front = dir > 0 ? Math.max(...foes.map(p => p.end)) : Math.min(...foes.map(p => p.start));
                     let st = dir > 0 ? front : front - len, w;
-                    while ((w = walls.find(b => hit(b, { start: st, end: st + len })))) st = dir > 0 ? w.end : w.start - len;
+                    while ((w = walls.find(b => hit({ start: st, end: st + len, t: x.t }, b)))) st = dir > 0 ? w.end : w.start - len;
                     if (st < lo || st + len > hi) return null;
-                    front = dir > 0 ? st + len : st;
-                    placed.push({ start: st, end: st + len });
+                    placed.push({ start: st, end: st + len, t: x.t });
                     out.push({ x, start: st });
                 }
                 return out;
@@ -5110,11 +5194,11 @@ function reply(obj) {
                 const occ = [...walls, drag, ...rest], out = [];
                 for (const x of over) {
                     const len = x.end - x.start;
-                    const st = occ.flatMap(o => [o.end, o.start - len]).filter(v => v >= lo && v + len <= hi && !occ.some(o => hit(o, { start: v, end: v + len })))
+                    const st = occ.flatMap(o => [o.end, o.start - len]).filter(v => v >= lo && v + len <= hi && !occ.some(o => hit({ start: v, end: v + len, t: x.t }, o)))
                         .sort((a, b) => Math.abs(a - x.start) - Math.abs(b - x.start))[0];
                     if (st === undefined) { stuck.push(x.t); continue; }
                     out.push({ x, start: st });
-                    occ.push({ start: st, end: st + len });
+                    occ.push({ start: st, end: st + len, t: x.t });
                 }
                 best = { out };
             }
@@ -5166,16 +5250,16 @@ function reply(obj) {
         // 3) v8.9.14：非連續任務只在和不可排時段重疊時移動（nonContinuousShift），不佔位、也不算逾期
         // nowMin：今天＝現在分鐘，未來的日子傳 -1。回傳 { moves: [{ task, from, to, overdue, shifted }]（to＝'HH:MM'）, unplaced: [task] }
         function planOverlapReflow(tasks, date, nowMin = -1, runningId = null) {
-            const busy = busyBlocksOn(tasks, date).map(b => ({ start: b.start, end: b.end }));
+            const busy = busyBlocksOn(tasks, date);
             const list = (tasks || []).filter(t => t && t.date === date && !t.completed && !isSubtask(t) && !isFixedTask(t)
                 && !isRewardTask(t) && !t.compressed && timeToMinutes(t.time) !== null && getTaskPlannedMinutes(t) > 0)
                 .map((t, i) => ({ t, i, start: timeToMinutes(t.time), dur: getTaskPlannedMinutes(t) }))
                 .sort((a, b) => (b.t.id === runningId) - (a.t.id === runningId) || a.start - b.start || a.i - b.i);
-            const hits = (occ, s, e) => occ.some(o => s < o.end && e > o.start);
+            const hits = (occ, s, e, t) => occ.some(o => s < o.end && e > o.start && !synShares(synOf(t), o));   // 同義的可以重疊（v8.24.0）
             const kept = [], movers = [];
             for (const x of list) {
                 const overdue = nowMin >= 0 && x.t.id !== runningId && x.start + x.dur <= nowMin;
-                if (x.t.id === runningId || (!overdue && !hits([...busy, ...kept], x.start, x.start + x.dur))) kept.push({ start: x.start, end: x.start + x.dur, x });
+                if (x.t.id === runningId || (!overdue && !hits([...busy, ...kept], x.start, x.start + x.dur, x.t))) kept.push({ start: x.start, end: x.start + x.dur, x });
                 else movers.push(x);
             }
             const floor = Math.max(sleepEnd, nowMin);
@@ -5183,15 +5267,21 @@ function reply(obj) {
             const canShift = k => k.x.t.id !== runningId && k.start >= floor;
             const walls = [...busy, ...kept.filter(k => !canShift(k))];
             let placed = kept.filter(canShift);
-            const findSlot = (from, dur) => {
+            const findSlot = (from, dur, t) => {
                 const occ = [...walls, ...placed];
                 const cands = [from, ...occ.map(o => o.end).filter(m => m > from)].map(ceil5).sort((a, b) => a - b);
-                return cands.find(s => s + dur <= sleepDayEnd && !hits(occ, s, s + dur)) ?? null;
+                return cands.find(s => s + dur <= sleepDayEnd && !hits(occ, s, s + dur, t)) ?? null;
             };
             const unplaced = [];
+            // 騰位置時，已經和同義任務疊在一起的留在原處，不拆開
+            const makeRoom = x => {
+                const all = [...walls, ...placed], tied = placed.filter(p => all.some(o => o !== p && p.start < o.end && o.start < p.end));
+                const next = makeRoomFor(x, placed.filter(p => !tied.includes(p)), [...walls, ...tied], floor);
+                return next && [...next, ...tied];
+            };
             for (const x of movers) {
-                const s = findSlot(Math.max(floor, x.start), x.dur) ?? findSlot(floor, x.dur);
-                const next = s !== null ? [...placed, { start: s, end: s + x.dur, x }] : makeRoomFor(x, placed, walls, floor);
+                const s = findSlot(Math.max(floor, x.start), x.dur, x.t) ?? findSlot(floor, x.dur, x.t);
+                const next = s !== null ? [...placed, { start: s, end: s + x.dur, x }] : makeRoom(x);
                 if (next) placed = next;
                 else unplaced.push(x.t);
             }
@@ -5280,13 +5370,13 @@ function reply(obj) {
         }
         // 時間衝突時「安排到當天最近時間」（v8.9.9）：date 當天和 time 最接近、放得下 minutes 分鐘的時刻（5 分鐘對齊）。
         // 先找不撞不可排時段、也不撞其他未完成任務的空檔；找不到再只避開不可排時段（strict＝true 則不退讓）。今天不早於現在。都沒有 → null
-        function nearestFreeTime(tasks, date, time, minutes = 0, exceptId = null, nowMin = -1, strict = false) {
+        function nearestFreeTime(tasks, date, time, minutes = 0, exceptId = null, nowMin = -1, strict = false, syn = synById(tasks, exceptId)) {
             const req = timeToMinutes(time);
             if (req === null || !date) return null;
             const dur = Math.max(1, minutes || 0);
-            const busy = busyBlocksOn(tasks, date).filter(b => !b.task || b.task.id !== exceptId);
+            const busy = busyBlocksOn(tasks, date).filter(b => (!b.task || b.task.id !== exceptId) && !synShares(syn, b));
             const others = (tasks || []).filter(t => t && t.id !== exceptId && t.date === date && !t.completed && !isSubtask(t)
-                && !isFixedTask(t) && !t.compressed && timeToMinutes(t.time) !== null)
+                && !isFixedTask(t) && !t.compressed && timeToMinutes(t.time) !== null && !synShares(syn, { t }))
                 .map(t => ({ start: timeToMinutes(t.time), end: timeToMinutes(t.time) + getTaskPlannedMinutes(t) }));
             const floor = Math.ceil(Math.max(sleepEnd, nowMin) / 5) * 5;
             const pick = occ => {
@@ -5301,11 +5391,11 @@ function reply(obj) {
             return s === null ? null : minutesToTime(s);
         }
         // 和 date 當天 time 開始、minutes 分鐘重疊的其他未完成任務（v8.20.0；固定行程由 scheduleError 檢查）
-        function overlappingTasks(tasks, date, time, minutes = 0, exceptId = null) {
+        function overlappingTasks(tasks, date, time, minutes = 0, exceptId = null, syn = synById(tasks, exceptId)) {
             const s = timeToMinutes(time), e = s + minutes;
             if (s === null || !(minutes > 0)) return [];
             return (tasks || []).filter(t => t && t.id !== exceptId && t.date === date && !t.completed && !t.compressed && !isSubtask(t) && !isFixedTask(t) && !isRewardTask(t)
-                && timeToMinutes(t.time) !== null && getTaskPlannedMinutes(t) > 0 && timeToMinutes(t.time) < e && timeToMinutes(t.time) + getTaskPlannedMinutes(t) > s)
+                && timeToMinutes(t.time) !== null && getTaskPlannedMinutes(t) > 0 && timeToMinutes(t.time) < e && timeToMinutes(t.time) + getTaskPlannedMinutes(t) > s && !synShares(syn, { t }))
                 .sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
         }
         // ===== 逾期任務重新安排（v8.10.1）=====
@@ -5317,8 +5407,8 @@ function reply(obj) {
             const pool = (tasks || []).filter(t => t && !ids.has(t.id));
             const slot = (t, date, now, strict) => {
                 const min = getTaskPlannedMinutes(t);
-                if (t.time && isSleepExempt(t) && timeToMinutes(t.time) >= now && !scheduleError(pool, date, t.time, min, t.id, true)) return t.time;
-                const free = nearestFreeTime(pool, date, t.time || '12:00', min, t.id, now, strict);
+                if (t.time && isSleepExempt(t) && timeToMinutes(t.time) >= now && !scheduleError(pool, date, t.time, min, t.id, true, synOf(t))) return t.time;
+                const free = nearestFreeTime(pool, date, t.time || '12:00', min, t.id, now, strict, synOf(t));
                 return free && !t.time ? '' : free;   // ''＝放得下但不指定時刻
             };
             return [...list].sort((a, b) => `${a.date} ${a.time || ''}`.localeCompare(`${b.date} ${b.time || ''}`)).map(task => {
@@ -5378,6 +5468,11 @@ function reply(obj) {
                 actualTime: null, nextStepNotes: null, pinned: null,
                 completed: false, completedAt: null, order, [key]: meta
             };
+        }
+        // 新匯入的活動、課程沿用同名（同一門課）那幾筆的同義設定（v8.24.0）
+        function withSeriesSyn(task, tasks) {
+            const key = fixedSeriesKey(task), same = (tasks || []).filter(t => isFixedTask(t) && typeof t.syn === 'string' && fixedSeriesKey(t) === key).pop();
+            return same ? { ...task, syn: same.syn } : task;
         }
         // 來源內容（fields）或對應資料（meta）有變 → 覆蓋並回傳 true；已完成的只更新名稱與說明，不動日期與時間統計
         function applyFixedFields(task, fields, key, meta) {
@@ -8082,14 +8177,15 @@ function reply(obj) {
                 const min = {}, add = (k, m) => { if (m > 0) min[k] = (min[k] || 0) + m; };
                 let first = null;
                 const list = this.tasks.filter(t => !isSubtask(t) && !isRewardTask(t) && !isAllDayEvent(t) && t.date === day && t.estimatedTime !== 'non-continuous' && !t.paused);
+                const focus = t => getTaskFocusMinutes(t, this.getSubtasks(t.id)), dup = synDupes(list, focus);
                 for (const t of list) {
                     const k = this.timeKind(t), at = timeToMinutes(t.time);
                     const subs = this.getSubtasks(t.id);
-                    add(k, getTaskFocusMinutes(t, subs));
+                    add(k, focus(t) - (dup.get(t) || 0));
                     add('放鬆', taskBreakMinutes(t, subs));   // v8.19.5：block 裡的獎勵時間是計畫中的休息
                     if (k === STUDY_KIND && at !== null && (first === null || at < first)) first = at;
                 }
-                for (const b of busyBlocksOn(this.tasks, day, undefined, true)) if (b.kind === 'sleep') add('睡覺', b.end - b.start); else if (b.kind === 'meal') add('生活', b.end - b.start);
+                for (const b of busyBlocksOn(this.tasks, day, undefined, true)) if (b.kind === 'sleep') add('睡覺', b.end - b.start); else if (b.kind === 'meal') add('生活', mealMinutesLeft(b, list));
                 return { min, first };
             }
 
@@ -10233,6 +10329,7 @@ function reply(obj) {
                     tomorrow: { total: 0, completed: 0 },
                     dayafter: { total: 0, completed: 0 }
                 };
+                const dup = synDupes(this.tasks.filter(t => !isTaskOverdue(t, now)), getTaskPlannedMinutes);   // 同義任務重疊的只算一次（v8.24.0）
                 this.tasks.forEach(task => {
                     // 暫存任務不列入任何時數統計
                     if (isStagedTask(task) || isSubtask(task)) return;
@@ -10243,7 +10340,7 @@ function reply(obj) {
                               : bucketDate === tomorrowStr ? 'tomorrow'
                               : bucketDate === dayAfterStr ? 'dayafter' : null;
                     if (!key) return;
-                    const minutes = getTaskPlannedMinutes(task);
+                    const minutes = getTaskPlannedMinutes(task) - (dup.get(task) || 0);
                     totals[key].total += minutes;
                     if (task.completed) totals[key].completed += minutes;
                 });
@@ -10326,6 +10423,90 @@ function reply(obj) {
                 return !!task && !isFixedTask(task) && !isRewardTask(task) && !task.compressed;
             }
 
+            // 日曆活動、課程不能批次修改，但可以選來設同義（v8.24.0）
+            isSelectable(task) { return this.isBatchSelectable(task) || (isFixedTask(task) && !task.compressed); }
+
+            // ===== 同義任務（v8.24.0；規則見 synOf()）=====
+            // 同一門課、同名的日曆活動一起算
+            _synExpand(tasks) {
+                const keys = new Set(tasks.map(fixedSeriesKey).filter(Boolean));
+                return keys.size ? this.tasks.filter(t => tasks.includes(t) || keys.has(fixedSeriesKey(t))) : tasks;
+            }
+            // 把這些任務設成同義；原本各有同義任務的合併成一組。meal＝也和三餐同義
+            setSynonyms(ids, meal = false) {
+                const list = ids.map(id => this.getTaskById(id)).filter(t => t && !isSubtask(t) && !isRewardTask(t));
+                const old = new Set(list.map(synOf).filter(k => k && k !== SYN_MEAL)), syn = meal ? SYN_MEAL : [...old][0] || genId().slice(0, 8);
+                const all = new Set([...this._synExpand(list), ...this.tasks.filter(t => old.has(synOf(t)))]);
+                all.forEach(t => { t.syn = syn; });
+                this.saveToStorage();
+                return syn;
+            }
+            clearSynonyms(ids) {
+                this._synExpand(ids.map(id => this.getTaskById(id)).filter(t => t && !isSubtask(t))).forEach(t => { t.syn = ''; });
+                this.saveToStorage();
+            }
+            // 和 syn 同義的其他任務名稱（同名的只列一次）
+            _synNames(syn, except = null) {
+                const skip = except && fixedSeriesKey(except);
+                return syn ? [...new Set(this.tasks.filter(t => synOf(t) === syn && t !== except && !(skip && fixedSeriesKey(t) === skip)
+                    && !(except && except.seriesId && (t.seriesId === except.seriesId || t.id === except.seriesId))).map(t => (t.title || '').trim()))] : [];
+            }
+            // 編輯視窗的選單：沒有／三餐／已有的同義組／其他還沒完成的任務與活動。只有改過才寫入
+            _fillSynSelect(task) {
+                const cur = synOf(task), opt = (v, t) => `<option value="${escapeHtml(v)}">${escapeHtml(t)}</option>`, brief = l => l.slice(0, 3).join('、') + (l.length > 3 ? ` 等 ${l.length} 項` : '');
+                const groups = [...new Set(this.tasks.map(synOf))].filter(k => k && k !== SYN_MEAL).map(k => [k, this._synNames(k, task)]).filter(g => g[1].length);
+                const used = new Set(groups.flatMap(g => g[1])), seen = new Set(task ? [(task.title || '').trim()] : []), others = [];
+                for (const t of this.tasks) {
+                    const name = (t.title || '').trim();
+                    if (t === task || t.completed || t.compressed || isSubtask(t) || isRewardTask(t) || synOf(t) === SYN_MEAL || used.has(name) || seen.has(name)) continue;
+                    seen.add(name); others.push([t.id, name]);
+                }
+                others.sort((a, b) => a[1].localeCompare(b[1], 'zh-Hant'));
+                $('taskSynGroup').style.display = task && isSubtask(task) ? 'none' : '';
+                $('taskSyn').innerHTML = opt('', '沒有') + opt(SYN_MEAL, '＝ 三餐（可以排在用餐時間）') + groups.map(([k, l]) => opt('s:' + k, `＝ ${brief(l)}`)).join('')
+                    + (others.length ? `<optgroup label="和這個任務同義">${others.map(([id, name]) => opt('t:' + id, name)).join('')}</optgroup>` : '');
+                $('taskSyn').value = this._synInit = cur === SYN_MEAL ? SYN_MEAL : groups.some(g => g[0] === cur) ? 's:' + cur : '';
+            }
+            // 選單的值；沒改過、子任務 → null
+            _synPicked() {
+                const v = $('taskSyn').value, ed = this.currentEditingTask;
+                return typeof v !== 'string' || v === this._synInit || (ed && isSubtask(ed)) ? null : v;
+            }
+            // 照表單目前的選擇檢查重疊用：{ syn, tasks }
+            _synForm() {
+                const v = this._synPicked(), ed = this.currentEditingTask;
+                if (v === null) return { syn: synOf(ed), tasks: this.tasks };
+                if (!v.startsWith('t:')) return { syn: v.replace(/^s:/, ''), tasks: this.tasks };
+                const target = this.getTaskById(v.slice(2)), syn = synOf(target);
+                if (!target || syn) return { syn, tasks: this.tasks };
+                const same = new Set(this._synExpand([target]));
+                return { syn: '_new', tasks: this.tasks.map(t => (same.has(t) ? { ...t, syn: '_new' } : t)) };
+            }
+            // 存檔時：回傳要寫進任務的 syn，對方還沒有同義組就一起設
+            _synCommit(task) {
+                const v = this._synPicked() || '';
+                const syn = v.startsWith('t:') ? this.setSynonyms([v.slice(2)]) : v.replace(/^s:/, '');
+                if (isFixedTask(task)) this._synExpand([task]).forEach(t => { t.syn = syn; });
+                return syn;
+            }
+            openSynModal() {
+                const list = [...this.selectedIds].map(id => this.getTaskById(id)).filter(t => t && !isSubtask(t));
+                if (!list.length) { this.showNotification('請先選取任務（子任務不能設同義）'); return; }
+                const names = [...new Set(list.map(t => (t.title || '').trim()))], syns = [...new Set(list.map(synOf).filter(Boolean))];
+                const also = [...new Set(syns.filter(k => k !== SYN_MEAL).flatMap(k => this._synNames(k)))].filter(n => !names.includes(n));
+                $('synBody').innerHTML = `<div class="wr-note" style="margin:0 0 12px;">同義＝同一件事的不同名稱：可以排在同一段時間，時間只算一次。</div>
+                    <ul class="syn-list">${names.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>
+                    ${also.length ? `<div class="wr-note">原本已同義、會一起合併：${escapeHtml(also.join('、'))}</div>` : ''}
+                    <label class="syn-meal"><input type="checkbox" id="synMeal"${syns.includes(SYN_MEAL) ? ' checked' : ''}> 也等於三餐（可以排在用餐時間）</label>`;
+                const ok = $('synApplyBtn'), sync = () => { ok.disabled = names.length < 2 && !$('synMeal').checked; };
+                $('synMeal').onchange = sync; sync();
+                $('synClearBtn').hidden = !syns.length;
+                const done = msg => { closeModal('synModal'); this.setSelectMode(false); this.updateUI(); this.showNotification(msg); };
+                ok.onclick = () => { const meal = $('synMeal').checked; this.setSynonyms(list.map(t => t.id), meal); done(`🔗 已設為同義：${[...names, ...(meal ? ['三餐'] : [])].join('＝')}`); };
+                $('synClearBtn').onclick = () => { this.clearSynonyms(list.map(t => t.id)); done('已取消同義'); };
+                this.openModal('synModal');
+            }
+
             setSelectMode(on) {
                 this.selectMode = !!on;
                 if (!on) this.selectedIds.clear();
@@ -10334,14 +10515,14 @@ function reply(obj) {
                 if (btn) btn.setAttribute('aria-checked', this.selectMode ? 'true' : 'false');
                 this.renderTasks();
                 this.updateBatchBar();
-                if (on) this.showNotification('☑️ 點任務卡選取，選好後按下方「✏️ 批次修改」');
+                if (on) this.showNotification('☑️ 點任務卡選取，選好後按下方「✏️ 批次修改」或「🔗 同義」');
             }
 
             // 選取模式下的卡片：加勾選框，點卡片＝選取／取消（不開編輯、不能拖曳、不能勾完成）
             _applySelectMode(li, task) {
                 li.draggable = false;
                 li.classList.remove('sortable');
-                const ok = this.isBatchSelectable(task);
+                const ok = this.isSelectable(task);
                 if (!ok) { li.classList.add('unselectable'); this.selectedIds.delete(task.id); }
                 const cb = document.createElement('input');
                 cb.type = 'checkbox';
@@ -10355,7 +10536,7 @@ function reply(obj) {
                 li.addEventListener('click', e => {
                     if (e.target.closest('a.desc-link')) return;
                     e.stopImmediatePropagation();
-                    if (!ok) { e.preventDefault(); this.showNotification('📅 日曆活動、🎁 獎勵任務與壓縮任務不能批次修改'); return; }
+                    if (!ok) { e.preventDefault(); this.showNotification('🎁 獎勵任務與壓縮任務不能選取'); return; }
                     if (e.target !== cb) { e.preventDefault(); cb.checked = !cb.checked; }
                     this._setBatchSelected(task.id, cb.checked, li);
                 }, true);
@@ -10372,10 +10553,11 @@ function reply(obj) {
                 if (!bar || !bar.classList) return;
                 bar.hidden = !this.selectMode;
                 // 已不存在／不能選的 id 清掉
-                for (const id of [...this.selectedIds]) if (!this.isBatchSelectable(this.getTaskById(id))) this.selectedIds.delete(id);
+                for (const id of [...this.selectedIds]) if (!this.isSelectable(this.getTaskById(id))) this.selectedIds.delete(id);
                 const n = this.selectedIds.size;
                 $('batchCount').textContent = `已選 ${n} 項`;
-                $('batchEditBtn').disabled = n === 0;
+                $('batchEditBtn').disabled = ![...this.selectedIds].some(id => this.isBatchSelectable(this.getTaskById(id)));   // 只選了日曆活動、課程 → 只能設同義
+                $('batchSynBtn').disabled = n === 0;
                 if (!bar.dataset.bound) {
                     bar.dataset.bound = '1';
                     $('batchAllBtn').onclick = () => {
@@ -10393,6 +10575,7 @@ function reply(obj) {
                     $('batchClearBtn').onclick = () => { this.selectedIds.clear(); this.renderTasks(); this.updateBatchBar(); };
                     $('batchExitBtn').onclick = () => this.setSelectMode(false);
                     $('batchEditBtn').onclick = () => this.openBatchModal();
+                    $('batchSynBtn').onclick = () => this.openSynModal();
                 }
             }
 
@@ -10941,8 +11124,8 @@ function reply(obj) {
                 const dayTasks = d => this.tasks
                     .filter(t => t.id !== task.id && t.date === d && t.time && !isSubtask(t) && !t.compressed && !t.completed
                         && t.id !== this.runningTaskId && (isFixedTask(t) || getTaskPlannedMinutes(t) > 0));   // v8.9.16：勾選完成的固定行程不再佔時間
-                const walls = (d, own) => busyBlocksOn(this.tasks, d).filter(b => b.end > b.start && (!b.task || b.task.id !== own.id) && !(b.kind === 'sleep' && isSleepExempt(own)))
-                    .concat(this.tasks.filter(t => t.id === this.runningTaskId && t.id !== own.id && !t.completed && t.date === d && timeToMinutes(t.time) !== null && getTaskPlannedMinutes(t) > 0)
+                const walls = (d, own) => busyBlocksOn(this.tasks, d).filter(b => b.end > b.start && (!b.task || b.task.id !== own.id) && !(b.kind === 'sleep' && isSleepExempt(own)) && !synShares(synOf(own), b))
+                    .concat(this.tasks.filter(t => t.id === this.runningTaskId && t.id !== own.id && !synShares(synOf(own), { t }) && !t.completed && t.date === d && timeToMinutes(t.time) !== null && getTaskPlannedMinutes(t) > 0)
                         .map(t => ({ start: timeToMinutes(t.time), end: timeToMinutes(t.time) + getTaskPlannedMinutes(t) }))).sort((a, b) => a.start - b.start);
                 const clear = (m, d, ws) => { for (const b of ws) if (m < b.end && m + Math.max(d, 1) > b.start) m = b.end; return m; };
                 const oldMin = timeToMinutes(oldTime);
@@ -10988,14 +11171,15 @@ function reply(obj) {
                         newMin = timeToMinutes(alt);
                     }
                     bumped = newMin !== want;
-                    let cur = newMin + dur;
+                    const placed = [{ t: task, end: newMin + dur }];   // 同義的不用讓位（v8.24.0）
                     if (dur > 0) for (const n of dayTasks(date).filter(t => eff(t) + (isFixedTask(t) ? 0 : getTaskPlannedMinutes(t)) > newMin && !isFixedTask(t)).sort((a, b) => eff(a) - eff(b))) {
                         if (prev && n.id === prev.id) continue;
-                        if (eff(n) >= cur) break;     // 有空檔（或剛好相接）：不再往後推
+                        const cur = Math.max(-1, ...placed.filter(p => !synShares(synOf(n), p)).map(p => p.end));
+                        if (eff(n) >= cur) continue;     // 有空檔（或剛好相接）：不用推
                         const nd = getTaskPlannedMinutes(n), to = clear(cur, nd, walls(date, n));
                         if (to + nd > sleepDayEnd) { stuck.push(n); continue; }   // 睡前排不下 → 留在原處
                         shifts.set(n.id, to);
-                        cur = to + nd;
+                        placed.push({ t: n, end: to + nd });
                     }
                 }
                 const time = newMin === null ? null : minutesToTime(newMin);
@@ -11161,7 +11345,7 @@ function reply(obj) {
                         // v8.0.4 起日曆活動不能在 TDM 刪除：舊版留下的刪除標記一律作廢，活動照常匯入
                         //（重新匯入時 updatedAt 會比刪除標記新，雲端合併也會讓它復活）
                         delete this.deletedTasks[id];
-                        this.tasks.push(newFixedTask(id, fields, category, 'gcal', meta, this.tasks.length));
+                        this.tasks.push(withSeriesSyn(newFixedTask(id, fields, category, 'gcal', meta, this.tasks.length), this.tasks));
                         res.added++;
                     } else if (applyFixedFields(task, fields, 'gcal', meta)) {
                         // 日曆有修改、或舊版在 TDM 改過名稱／時間（v8.0.4 起以日曆為準）→ 覆蓋內容
@@ -11332,7 +11516,7 @@ function reply(obj) {
                     if (!task) {
                         delete this.deletedTasks[o.id];
                         const category = CATEGORY_META[COURSE_CATEGORY] ? COURSE_CATEGORY : Object.keys(CATEGORY_META)[0];
-                        this.tasks.push(newFixedTask(o.id, fields, category, 'course', meta, this.tasks.length));
+                        this.tasks.push(withSeriesSyn(newFixedTask(o.id, fields, category, 'course', meta, this.tasks.length), this.tasks));
                         res.added++;
                     } else if (applyFixedFields(task, fields, 'course', meta)) {
                         res.updated++;
@@ -12376,7 +12560,6 @@ function reply(obj) {
                 // 預估任務（和月曆一樣：迴圈尚未建立的未來各次），只有今天以後才有，畫成虛線框
                 const est = dayStr >= realToday ? (this.projectRecurrences(dayStr, dayStr).get(dayStr) || []) : [];
                 const { all, busy, timed: planned } = this._dayBlocks(dayStr, est);
-                const fixed = busy.filter(b => b.kind === 'fixed');
                 // v8.19.3：過去一律畫實際（busyDraw／timed 只剩要畫的；busy 仍用來算摘要）
                 const { busy: busyDraw, timed, past, missed } = this._realBlocks(dayStr, nowMin, { busy, timed: planned });
 
@@ -12386,15 +12569,11 @@ function reply(obj) {
                 // 摘要：今天預定／待完成，以及到入睡還空多少
                 const meals = busy.filter(b => b.kind === 'meal');
                 // 還沒吃完的用餐／盥洗時間（v8.9.1：和日曆活動重疊的部分已算在今天預定裡，不重複扣）
-                const gcalBusy = fixed.filter(b => b.task.gcal);
-                const mealLeft = meals.reduce((sum, b) => {
-                    let n = 0;
-                    for (let m = Math.max(b.start, nowMin); m < b.end; m++) if (!gcalBusy.some(g => m >= g.start && m < g.end)) n++;
-                    return sum + n;
-                }, 0);
-                const estMin = est.reduce((s, p) => s + getTaskPlannedMinutes(p.task), 0);
-                const plannedAll = all.reduce((s, t) => s + getTaskPlannedMinutes(t), 0) + estMin;
-                const plannedDone = all.filter(t => t.completed).reduce((s, t) => s + getTaskPlannedMinutes(t), 0);
+                // v8.24.0：同義任務重疊的部分只算一次
+                const estTasks = est.map(p => ({ ...p.task, date: dayStr }));
+                const mealLeft = meals.reduce((sum, b) => sum + mealMinutesLeft(b, [...all, ...estTasks], nowMin), 0);
+                const plannedAll = plannedOnce([...all, ...estTasks]), estMin = plannedAll - plannedOnce(all);
+                const plannedDone = plannedOnce(all.filter(t => t.completed));
                 const remainTask = plannedAll - plannedDone;
                 const leftDay = Math.max(0, sleepDayEnd - Math.max(nowMin, sleepEnd));   // v8.2.3：一天到入睡為止（v8.9.3：別天從起床算）
                 const free = leftDay - remainTask - mealLeft;
@@ -12962,6 +13141,8 @@ function reply(obj) {
 
             renderCalendarView(box) {
                 const todayStr = localDateStr();
+                // 當天待完成的分鐘：和已完成的同義任務重疊的也不再算（v8.24.0）
+                const undoneMin = (real, est, day) => plannedOnce([...real, ...est.map(p => ({ ...p.task, date: day }))]) - plannedOnce(real.filter(t => t.completed));
                 if (!this.calendarSelected) this.calendarSelected = todayStr;
                 if (!this.calendarMonth) this.calendarMonth = this.calendarSelected.slice(0, 7);
                 const [y, m] = this.calendarMonth.split('-').map(Number);
@@ -12987,7 +13168,7 @@ function reply(obj) {
                     const inMonth = d.slice(0, 7) === this.calendarMonth;
                     const items = [...real.filter(t => !multiDay.includes(t)).map(t => ({ t, est: false })), ...est.map(p => ({ t: p.task, est: true }))]
                         .sort((a, b) => (timeToMinutes(a.t.time) ?? 9999) - (timeToMinutes(b.t.time) ?? 9999));
-                    const mins = real.filter(t => !t.completed).reduce((s, t) => s + getTaskPlannedMinutes(t), 0) + est.reduce((s, p) => s + getTaskPlannedMinutes(p.task), 0);
+                    const mins = undoneMin(real, est, d);
                     grid += `<button type="button" class="cal-cell${inMonth ? '' : ' other'}${d === todayStr ? ' today' : ''}${d === this.calendarSelected ? ' selected' : ''}" data-date="${d}">
                         <span class="cal-day">${Number(d.slice(8))}</span>
                         ${lanes ? `<span class="cal-bars" style="--lanes:${lanes}">${bars.filter(b => b.from === i % 7).map(b => `<span class="cal-bar${b.t.completed ? ' done' : ''}${b.prev ? ' from-prev' : ''}${b.next ? ' to-next' : ''}" style="--c:${this._clockColor(b.t)};--lane:${b.lane};--n:${b.to - b.from + 1}">${escapeHtml(b.t.title)}</span>`).join('')}</span>` : ''}
@@ -13004,7 +13185,7 @@ function reply(obj) {
                 const selItems = [...selReal.map(t => ({ t, est: false })), ...selEst.map(p => ({ t: p.task, est: true, n: p.n }))]
                     .map((x, i) => ({ ...x, i }))
                     .sort((a, b) => ((timeToMinutes(a.t.time) ?? 9999) - (timeToMinutes(b.t.time) ?? 9999)) || (a.i - b.i));
-                const selMins = selReal.filter(t => !t.completed).reduce((s, t) => s + getTaskPlannedMinutes(t), 0) + selEst.reduce((s, p) => s + getTaskPlannedMinutes(p.task), 0);
+                const selMins = undoneMin(selReal, selEst, sel);
                 const [sy, sm, sd] = sel.split('-').map(Number);
                 const selLabel = `${sm}月${sd}日（週${WEEKDAY_LABELS[new Date(sy, sm - 1, sd).getDay()]}）`;
                 const row = (t, est, n) => `<li class="cv-row${t.completed && !est ? ' done' : ''}${est ? ' est' : ''}" data-id="${escapeHtml(t.id)}"${est ? ` data-est="${n}"` : ''} data-time="${escapeHtml(t.time || '')}" data-dur="${getTaskPlannedMinutes(t)}">
@@ -13222,6 +13403,7 @@ function reply(obj) {
             }
             // 表單 → { times, notes, dates, baseTime, baseNote }（沒有的＝undefined）；和不可排時段衝突 → { error }（只檢查這次改過的）
             _recurTimesValue(time, minutes, exempt, description = '') {
+                const { syn, tasks: pool } = this._synForm();
                 const { own, ownNote } = this._recurForm, prev = (this.currentEditingTask && this.currentEditingTask.recurring && this.currentEditingTask.recurring.times) || {};
                 const times = {}, notes = {}, dates = {};
                 for (const s of this._recurFormSlots()) {
@@ -13229,7 +13411,7 @@ function reply(obj) {
                     if (note) notes[s.n] = note;
                     if (s.date && s.date !== s.rule) dates[s.n] = s.date;
                     if (!v) continue;
-                    const err = s.date && v !== prev[s.n] && scheduleError(this.tasks, s.date, v, minutes, this.currentEditingTask ? this.currentEditingTask.id : null, exempt);
+                    const err = s.date && v !== prev[s.n] && scheduleError(pool, s.date, v, minutes, this.currentEditingTask ? this.currentEditingTask.id : null, exempt, syn);
                     if (err) return { error: `第 ${s.n} 次（${s.date}）：${err}` };
                     times[s.n] = v;
                 }
@@ -13474,6 +13656,7 @@ function reply(obj) {
                     $('taskIntensity').checked = false;
                     $('intensityOptions').style.display = 'none';
                     $('taskSleepExempt').checked = false;   // v8.8.0
+                    this._fillSynSelect(null);
                     $('taskGroup').checked = false;
                     $('groupOptions').style.display = 'none';
                     $('taskReward').checked = false;
@@ -13921,7 +14104,7 @@ function reply(obj) {
             // 「其他」收合時，標題旁寫出目前的值（v8.19.4）
             _taskMoreHint() {
                 const on = id => $(id).checked, tags = document.querySelectorAll('.tag-checkbox:checked').length, used = $('actualTime').value;
-                const set = [$('taskDescription').value.trim() ? '備註' : '', $('taskTimeKind').value ? '作息' : '', tags ? `標籤 ${tags}` : '', on('taskIntensity') ? '三種強度' : '',
+                const set = [$('taskDescription').value.trim() ? '備註' : '', $('taskTimeKind').value ? '作息' : '', $('taskSyn').value ? '同義' : '', tags ? `標籤 ${tags}` : '', on('taskIntensity') ? '三種強度' : '',
                     on('taskReward') ? '獎勵任務' : '', on('taskRecurring') ? '定時迴圈' : '', { top: '置頂', bottom: '置底' }[$('pinned').value] || '', $('taskType').value === 'goal' ? '' : '累積型',
                     $('actualTimeGroup').style.display !== 'none' && used ? `實際 ${used} 分` : ''].filter(Boolean);
                 $('taskMoreHint').textContent = set.join('・') || '備註、標籤、迴圈…';
@@ -13985,6 +14168,7 @@ function reply(obj) {
 
                 $('category').value = task.category;
                 $('taskTimeKind').value = task.timeKind || '';   // v8.19.0
+                this._fillSynSelect(task);
                 this._timeKindHint(task);
 
                 $('taskRecurring').checked = task.recurring && task.recurring.enabled;
@@ -14442,6 +14626,7 @@ function reply(obj) {
                     pinned: completedTask.pinned || null,
                     intensityEnabled: !!completedTask.intensityEnabled,
                     ...(completedTask.timeKind ? { timeKind: completedTask.timeKind } : {}),   // v8.19.0
+                    ...(completedTask.syn ? { syn: completedTask.syn } : {}),   // v8.24.0
                     ...(typeof completedTask.sleepExempt === 'boolean' ? { sleepExempt: completedTask.sleepExempt } : {}),   // v8.8.0
                     intensity: 'normal',
                     variants: completedTask.variants ? JSON.parse(JSON.stringify(completedTask.variants)) : null
@@ -14687,6 +14872,7 @@ function reply(obj) {
                         taskType:      task.taskType      || null,
                         estimatedTime: task.estimatedTime || null,
                         date:          task.date          || null,
+                        ...(typeof task.syn === 'string' ? { syn: task.syn } : {}),   // v8.24.0
                         ...(task.time ? { time: task.time } : {}),   // v8.10.1：日、週、月視圖要照原時刻變暗顯示
                         plannedTime,
                         ...(countsAsBlock(task) ? { breakMin: taskBreakMinutes(task, this.getSubtasks(task.id)) } : {}),   // v8.19.5
@@ -15125,12 +15311,13 @@ function reply(obj) {
                     title: '名稱', description: '備註', date: '日期', time: '時刻', category: '分類', taskType: '任務類型',
                     estimatedTime: '預計時間', blocks: 'Block 數', completedBlocks: '已完成 Block', blockTimes: 'Block 用時', blockAt: 'Block 完成時間', segLog: '每段紀錄', rewardLog: '獎勵紀錄', splitBase: '已移出段數', splitOrig: '拆分前大小', splitFrom: '拆分自', parentId: '主任務',
                     tags: '標籤', completed: '完成狀態', completedAt: '完成時間', completedDate: '完成日期', actualTime: '實際用時',
-                    timeBalance: '估時誤差', nextStepNotes: '下一步', timeKind: '預設作息', pinned: '釘選', recurring: '迴圈設定', timeIn: '已計入用時的計時', intensityEnabled: '三種強度', intensity: '目前強度', doneIntensity: '完成的強度', sleepExempt: '睡眠豁免', variants: '強度版本',
+                    timeBalance: '估時誤差', nextStepNotes: '下一步', timeKind: '預設作息', syn: '同義任務', pinned: '釘選', recurring: '迴圈設定', timeIn: '已計入用時的計時', intensityEnabled: '三種強度', intensity: '目前強度', doneIntensity: '完成的強度', sleepExempt: '睡眠豁免', variants: '強度版本',
                     recurringCreated: '已建立下一次', groupId: '群組', groupName: '群組名稱', groupCycleMode: '群組週期',
                     groupDelayMode: '群組順延', seriesId: '系列', paused: '暫停迴圈'
                 };
                 const fmt = (k, v) => {
                     if (v === undefined || v === null || v === '') return '（空）';
+                    if (k === 'syn') return v === SYN_MEAL ? '三餐' : '有設定';
                     if (typeof v === 'boolean') return k === 'completed' ? (v ? '已完成' : '未完成') : (v ? '是' : '否');
                     if (k === 'segLog' && Array.isArray(v)) return `${v.length} 段`;
                     if (Array.isArray(v)) return v.length ? v.join('、') : '（空）';
@@ -16124,13 +16311,15 @@ function reply(obj) {
 
                 const stats = { plannedTime: 0, actualTime: 0, tasks: [] };
 
+                const focus = t => getTaskFocusMinutes(t, this.getSubtasks(t.id));
+                const dupP = synDupes(timedTasks, focus), dupA = synDupes(timedTasks, t => t.actualTime ?? focus(t), true);   // 同義任務重疊的只算一次（v8.24.0）
                 timedTasks.forEach(task => {
-                    const planned  = getTaskFocusMinutes(task, this.getSubtasks(task.id));
+                    const planned  = focus(task), dp = dupP.get(task) || 0, da = dupA.get(task) || 0;
                     const actual   = task.actualTime  ?? planned;
                     const tb       = timeBalanceOf(task.taskType, planned, actual);   // v8.2.0：依新定義重算（不用舊版存下的值）
-                    stats.plannedTime += planned;
-                    stats.actualTime  += actual;
-                    stats.tasks.push({ ...task, plannedTime: planned, actualTime: actual, timeBalance: tb,
+                    stats.plannedTime += planned - dp;
+                    stats.actualTime  += actual - da;
+                    stats.tasks.push({ ...task, plannedTime: planned, actualTime: actual, timeBalance: tb, dupP: dp, dupA: da,
                         timeCtl: timeControlOf(task.taskType, planned, actual), plan: planStatusOf(task, this.overdueLossLog) });
                 });
 
@@ -16202,7 +16391,7 @@ function reply(obj) {
                     const tb = task.timeBalance ?? null;
                     const diffStyle = (tb !== null && tb < 0) ? 'color: #ff6b6b;' : 'color: #51cf66;';
                     const typeLabel = TASK_TYPE_META[task.taskType]?.split(' ')[0] || '';
-                    const ledgerLabel = [task.timeCtl && task.timeCtl.label, task.plan && task.plan.label].filter(Boolean).join(' · ');
+                    const ledgerLabel = [task.timeCtl && task.timeCtl.label, task.plan && task.plan.label, task.dupA && `🔗 同義重疊 ${task.dupA} 分不重複計入合計`].filter(Boolean).join(' · ');
                     const plannedDisplay = task.plannedTime != null ? task.plannedTime + '分' : '—';
                     const actualDisplay  = task.actualTime  != null ? task.actualTime  + '分' : '—';
                     const diffDisplay    = tb !== null ? `${tb > 0 ? '+' : ''}${tb}分` : '—';
@@ -16228,8 +16417,8 @@ function reply(obj) {
                 const byCategory = {};
                 stats.tasks.forEach(t => {
                     if (!byCategory[t.category]) byCategory[t.category] = { planned: 0, actual: 0, timeBalance: 0, count: 0 };
-                    byCategory[t.category].planned    += (t.plannedTime  || 0);
-                    byCategory[t.category].actual     += (t.actualTime   || 0);
+                    byCategory[t.category].planned    += (t.plannedTime  || 0) - (t.dupP || 0);
+                    byCategory[t.category].actual     += (t.actualTime   || 0) - (t.dupA || 0);
                     byCategory[t.category].timeBalance += (t.timeBalance ?? 0);
                     byCategory[t.category].count++;
                 });
@@ -16267,8 +16456,8 @@ function reply(obj) {
                         const day = t.completedDate || (t.completedAt ? t.completedAt.split('T')[0] : null);
                         if (!day) return;
                         const ds = dayOf(day);
-                        ds.actual   += (t.actualTime  || 0);
-                        ds.planned  += (t.plannedTime || 0);
+                        ds.actual   += (t.actualTime  || 0) - (t.dupA || 0);
+                        ds.planned  += (t.plannedTime || 0) - (t.dupP || 0);
                         ds.balance  += (t.timeBalance ?? 0);
                         ds.hasAhead  = ds.hasAhead || this.isAheadCompletion(t);
                     });
@@ -16437,15 +16626,16 @@ function reply(obj) {
                 if (estimatedTime === '30plus') {
                     blocks = parseInt($('blockSelect').value);
                 }
+                const { syn, tasks: pool } = this._synForm(), synChanged = this._synPicked() !== null;   // v8.24.0：表單上選的同義任務，還沒存也算數
                 // 不能排進不可排時段（睡眠、日曆活動、課表，v8.8.4 同一套檢查）；固定行程本身與「日期、時刻都沒改」的舊任務不擋
                 const editing = this.currentEditingTask;
                 if (time && !(editing && (isFixedTask(editing) || (editing.time === time && editing.date === date)))) {
                     const mins = getTaskPlannedMinutes({ estimatedTime, blocks });
-                    const err = scheduleError(this.tasks, date, time, mins, editing ? editing.id : null, $('taskSleepExempt').checked);
+                    const err = scheduleError(pool, date, time, mins, editing ? editing.id : null, $('taskSleepExempt').checked, syn);
                     if (err) {
                         // v8.9.9：多一個選項「安排到當天最近時間」，不用回編輯畫面猜哪裡有空
                         const { today, nowMin } = this._nowSlot();
-                        const alt = date >= today ? nearestFreeTime(this.tasks, date, time, mins, editing ? editing.id : null, date === today ? nowMin : -1) : null;
+                        const alt = date >= today ? nearestFreeTime(pool, date, time, mins, editing ? editing.id : null, date === today ? nowMin : -1, false, syn) : null;
                         if (!alt) { alert(`${err}\n\n（當天 ${dayEndText()} 前找不到放得下的時間）`); return false; }
                         this.askConfirm({ title: '這個時間不能排', text: `${err}\n\n當天最近的可用時間是 ${alt}。`, ok: `改成 ${alt} 並儲存`, cancel: '回到編輯' }).then(ok => {
                             if (!ok) return;
@@ -16455,9 +16645,9 @@ function reply(obj) {
                         return false;
                     }
                     // v8.20.0：和其他任務重疊也先問，不再默默疊在一起
-                    const { today, nowMin } = this._nowSlot(), hits = this._overlapOk ? [] : overlappingTasks(this.tasks, date, time, mins, editing ? editing.id : null);
+                    const { today, nowMin } = this._nowSlot(), hits = this._overlapOk ? [] : overlappingTasks(pool, date, time, mins, editing ? editing.id : null, syn);
                     if (hits.length && date >= today) {
-                        const alt = nearestFreeTime(this.tasks, date, time, mins, editing ? editing.id : null, date === today ? nowMin : -1, true);
+                        const alt = nearestFreeTime(pool, date, time, mins, editing ? editing.id : null, date === today ? nowMin : -1, true, syn);
                         const names = hits.map(t => `・${t.time}　${t.title}`).join('\n');
                         this.askConfirm({ title: '和其他任務重疊', text: `${names}\n\n${alt ? `當天最近的空檔是 ${alt}。` : `當天 ${dayEndText()} 前沒有放得下的空檔。`}`,
                             ok: alt ? `改成 ${alt} 並儲存` : '照樣重疊', extra: alt ? '照樣重疊' : '', cancel: '回到編輯' }).then(ok => {
@@ -16612,9 +16802,11 @@ function reply(obj) {
                     }
 
                     savedTaskId = this.currentEditingTask.id;
+                    if (synChanged) taskData.syn = this._synCommit(this.currentEditingTask);
                     this.updateTask(this.currentEditingTask.id, taskData);
                     this.showNotification('✅ 任務已更新');
                 } else {
+                    if (synChanged && !taskData.rewardWeight) taskData.syn = this._synCommit(null);
                     savedTaskId = this.addTask(taskData).id;
                     this.showNotification('✅ 任務已添加');
                 }
