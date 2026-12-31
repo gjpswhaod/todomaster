@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.23.0 -任務管理工具</title>
+    <title>TodoMaster v8.23.1 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1732,8 +1732,9 @@
         /* 過去的實際（v8.19.3）：和完成的課程一樣暗 */
         .clock-track { opacity: 0.2; stroke: var(--bg-secondary); stroke-width: 0.6; cursor: pointer; }
         .clock-track:hover { opacity: 0.6; }
-        /* v8.20.0：時段已過還沒做的計畫，只有淡虛線框，不填色 */
-        .clock-missed { fill: transparent; stroke-width: 1.2; stroke-dasharray: 3 3; opacity: 0.65; cursor: pointer; }
+        /* 時段已過還沒做的計畫：鐘面是外圈的環狀色塊（v8.23.1），內圈留給實際紀錄；週視圖是淡虛線框（v8.20.0） */
+        .clock-missed { stroke: var(--bg-secondary); stroke-width: 1; opacity: 0.8; cursor: pointer; }
+        .clock-missed:hover { opacity: 1; stroke: #fff; }
         .week-missed { position: absolute; left: 0; right: 0; z-index: 0; min-height: 6px; padding: 1px 3px; overflow: hidden; display: flex; border: 1.5px dashed var(--c); border-radius: 3px; background: none;
             color: var(--text-secondary); font: inherit; font-size: 0.72rem; line-height: 1.25; text-align: left; opacity: 0.65; cursor: pointer; }
         .week-blk.track { --o: 0.2; }
@@ -1752,7 +1753,17 @@
         .tl-times { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.9rem; }
         .tl-times select { width: auto; flex: 0 1 130px; }
         .tl-times input[type=text] { flex: 1 1 160px; min-width: 0; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); font: inherit; }
-        .tl-cut { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+        .tl-cut { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.9rem; }
+        .tl-cut button { min-height: 36px; min-width: 40px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--bg-tertiary); background: var(--bg-primary); color: var(--text-primary); font: inherit; cursor: pointer; }
+        .tl-cut button[aria-pressed="true"] { border-color: var(--accent-primary); background: var(--accent-primary); color: #fff; }
+        .tl-ends { display: inline-flex; margin-right: 6px; }
+        .tl-ends button:first-child { border-radius: 8px 0 0 8px; }
+        .tl-ends button:last-child { border-radius: 0 8px 8px 0; }
+        .tl-piece { font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+        .tl-bar { display: flex; height: 14px; margin-bottom: 6px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--c) 45%, var(--bg-primary)); }
+        .tl-bar i { min-width: 4px; background: var(--accent-primary); }
+        .tl-bar.back { justify-content: flex-end; }
+        .tl-form [hidden] { display: none; }
         .pa-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; font-size: 0.86rem; }
         .pa-row { display: grid; grid-template-columns: 88px minmax(40px, 1fr) minmax(120px, max-content); align-items: center; gap: 10px; }
         .pa-bars { display: flex; flex-direction: column; gap: 2px; }
@@ -1772,7 +1783,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.23.0';
+        const APP_VERSION = 'v8.23.1';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;         // 排程佔用的時間
         const BLOCK_FOCUS_MINUTES = 25;   // 其中專注的時間：和實際用時比較（統計、收支、計畫對照）一律用這個（v8.19.5）
@@ -4064,7 +4075,7 @@ function reply(obj) {
         </div>
     </div>
 
-    <!-- 時間軸（v8.19.0）：補登、切開、改時間與分類 -->
+    <!-- 時間軸（v8.19.0）：補登、切出時段、改時間與分類 -->
     <div class="modal" id="timeModal">
         <div class="modal-content">
             <div class="modal-head"><div class="modal-header">🕘 時間軸</div><button type="button" class="modal-x" aria-label="關閉">✕</button></div>
@@ -4254,8 +4265,11 @@ function reply(obj) {
         const SLIP_REASONS = { 通知: '🔔 看到通知', 累了: '😮‍💨 累了', 等AI: '⏳ 等 AI', 其他: '其他' };
         // 插入計時（v8.21.0）：任務或作息進行中臨時去做的事，時間另外記，不算進任務用時
         const TIME_BREAKS = { 規劃: { emoji: '📝', k: '復盤' }, 廁所: { emoji: '🚻', k: '生活' } };
+        const TIME_CUTS = [5, 10, 15, 20, 30, 45, 60, 90, 120];   // 時間軸「切出時段」的分鐘按鈕
         const breakText = n => `${(TIME_BREAKS[n] || { emoji: '⏱' }).emoji} ${n}`;
         const BREAK_MISCLICK_MS = 5000;
+        // 停下來到開始下一件之間不超過 10 秒 → 併入前一件（v8.23.1）。畫面只顯示到秒，所以 10.x 秒也算 10 秒
+        const shortGap = ms => Math.floor(ms / 1000) <= 10;
         const TIME_MISCLICK_MS = 30000, SLIP_ASK_MS = 10 * 60000, SLIP_ASK_WITHIN_MS = 12 * 3600000;
         // 任務的作息（v8.19.2）：任務的「預設作息」（子任務沒設就看主任務）→ 所屬分類的預設作息。正在計時的那一類最優先，見 TodoApp.kindNow()
         function timeKindOf(task, parent = null) {
@@ -4282,9 +4296,22 @@ function reply(obj) {
             return Object.entries(time || {}).filter(([, v]) => v && !v.del && Number.isFinite(v.s)).map(([id, v]) => ({ id, ...v }))
                 .sort((a, b) => a.s - b.s || a.at - b.at || (a.id < b.id ? -1 : 1));
         }
-        // 切換點 → 一段一段 [{ id, s, e, k, …, open }]，裁切到 from～to；連續的未記錄併成一段。最早的切換點以前不算（還沒開始計時）
+        // 拿掉不超過 10 秒的空檔（前後都有記錄才算；連續的未記錄合起來看），前一件就會接到下一件的開始
+        function closeShortGaps(ev) {
+            const out = [];
+            for (let i = 0; i < ev.length; i++) {
+                if (!ev[i].k && out.length) {
+                    let j = i;
+                    while (j < ev.length && !ev[j].k) j++;
+                    if (j < ev.length && out[out.length - 1].k && shortGap(ev[j].s - ev[i].s)) { i = j - 1; continue; }
+                }
+                out.push(ev[i]);
+            }
+            return out;
+        }
+        // 切換點 → 一段一段 [{ id, s, e, k, …, open }]，裁切到 from～to；連續的未記錄併成一段，10 秒內的空檔併入前一件。最早的切換點以前不算（還沒開始計時）
         function timeSegments(time, now, from = -Infinity, to = Infinity) {
-            const ev = timeEvents(time), out = [];
+            const ev = closeShortGaps(timeEvents(time)), out = [];
             ev.forEach((x, i) => {
                 const next = ev[i + 1], s = Math.max(x.s, from), e = Math.min(next ? next.s : now, to, now);
                 if (e <= s && !(!next && x.s <= now && x.s >= from && x.s < to)) return;
@@ -4311,7 +4338,7 @@ function reply(obj) {
             patch[mk()] = { s: from, ...timeValue(val) };
             return patch;
         }
-        // 開始做 val：回傳要寫入的切換點。同一件事不重複記；剛切過來不到 30 秒的當作按錯（完成任務的停止不算按錯，v8.19.3 起停在完成那一刻）
+        // 開始做 val：回傳要寫入的切換點。同一件事不重複記；剛切過來不到 30 秒的當作按錯；沒在計時的空檔則是 10 秒內才併入前一件（v8.23.1）。完成任務的停止不算按錯，不再往前找
         function switchTime(time, s, val, mk, force = false) {
             const patch = {};
             const ev = timeEvents(time).filter(x => x.s <= s);
@@ -4320,7 +4347,12 @@ function reply(obj) {
             // 更晚的切換點（別台裝置時鐘較快）→ 由這次取代
             for (const x of timeEvents(time)) if (x.s > s) patch[x.id] = { s: x.s, del: 1 };
             if (!force) {
-                while (cur && !cur.auto && s - cur.s < TIME_MISCLICK_MS && !same(cur)) { patch[cur.id] = { s: cur.s, del: 1 }; cur = ev.pop() || null; }
+                let end = s, done = false;
+                while (cur && !done && !same(cur) && (cur.k ? s - cur.s < TIME_MISCLICK_MS : shortGap(end - cur.s))) {
+                    patch[cur.id] = { s: cur.s, del: 1 };
+                    end = cur.s; done = !!cur.auto;
+                    cur = ev.pop() || null;
+                }
                 if (same(cur)) return patch;
             }
             patch[mk()] = { s, ...timeValue(val), ...(val.auto ? { auto: 1 } : {}) };
@@ -5101,14 +5133,16 @@ function reply(obj) {
                 + (r0 > 0 ? ` A${r0},${r0} 0 ${large} 0 ${p(m0, r0)} Z` : ' Z');
         }
         // 重疊的任務分到內圈（貪婪分道）→ [{ start, end, r0, r1 }]（順序同輸入；輸入要依開始時刻排序）
-        function clockRings(items) {
+        // maxBand＝每圈最寬多少：時段已過還沒做的只佔外圈（CLOCK_MISSED_BAND），內圈看得到實際紀錄
+        const CLOCK_MISSED_BAND = 28;
+        function clockRings(items, maxBand = 62) {
             const ends = [], lane = items.map(s => {
                 let i = ends.findIndex(e => e <= s.start);
                 if (i === -1) i = ends.push(0) - 1;
                 ends[i] = s.end;
                 return i;
             });
-            const band = 62 / Math.max(1, ends.length);
+            const band = Math.min(maxBand, 62 / Math.max(1, ends.length));
             return items.map((s, i) => { const r1 = CLOCK_R - 2 - lane[i] * band; return { start: s.start, end: s.end, r1, r0: Math.max(30, r1 - band + 2) }; });
         }
         // 某段在這個鐘面上的路徑；不在這半天 → ''
@@ -8067,7 +8101,7 @@ function reply(obj) {
                     name: x.n || x.k, label: `⏱ ${localTimeStr(new Date(x.s))}–${x.open ? '現在' : localTimeStr(new Date(x.e))} ${x.k}${x.n ? `：${x.n}` : ''}（${hmText((x.e - x.s) / 60000)}）${x.w ? `，原因：${x.w}` : ''}` }));
             }
             // 過去一律畫實際（v8.19.3），日、週視圖共用。past＝已經過去的實際：計時紀錄，加上計時沒蓋到的完成任務與獎勵；
-            // timed＝還能做的計畫（進行中的只畫現在以後）；missed＝時段已過還沒做的，只畫淡虛線框（v8.20.0）；busy 只拿掉計時已經蓋到的用餐、課程、日曆活動，進行中的用 from 標出從哪裡開始畫
+            // timed＝還能做的計畫（進行中的只畫現在以後）；missed＝時段已過還沒做的，鐘面畫外圈環狀色塊（v8.23.1）、週視圖畫淡虛線框；busy 只拿掉計時已經蓋到的用餐、課程、日曆活動，進行中的用 from 標出從哪裡開始畫
             _realBlocks(day, nowMin, { busy, timed }) {
                 const segs = (this._trackDay(day) || []).map(x => ({ ...x, attr: `data-seg="${escapeHtml(x.id)}" data-day="${day}"` }));
                 const covered = x => { const e = Math.min(x.end, nowMin); return e > x.start && segs.reduce((a, s) => a + Math.max(0, Math.min(s.end, e) - Math.max(s.start, x.start)), 0) >= (e - x.start) / 2; };
@@ -8083,7 +8117,7 @@ function reply(obj) {
                 box.querySelectorAll('[data-reward]').forEach(el => el.addEventListener('click', () => this.showNotification(el.dataset.reward)));
             }
 
-            // --- 時間軸視窗：補登、切開、改時間與分類 ---
+            // --- 時間軸視窗：補登、切出時段（v8.23.1）、改時間與分類 ---
             openTimeline(day = localDateStr(new Date(this._now())), editId = null) {
                 const today = localDateStr(new Date(this._now()));
                 this._lineDay = day > today ? today : day;
@@ -8105,11 +8139,14 @@ function reply(obj) {
                     + (gap >= 60000 ? `<span class="tl-sum none">未記錄 <b>${hmsText(gap)}</b></span>` : '');
                 const hm = ms => (ms === d1 ? '24:00' : localTimeStr(new Date(ms)));
                 const opts = sel => ['', ...TOGGL_KINDS].map(k => `<option value="${k}"${k === sel ? ' selected' : ''}>${k ? `${TIME_KIND_META[k].emoji} ${k}` : '未記錄'}</option>`).join('');
+                const cuts = x => TIME_CUTS.filter(m => m * 60000 < x.e - x.s);
                 const form = x => `<form class="tl-form" autocomplete="off">
-                    <div class="tl-times"><input type="time" id="tlStart" value="${localTimeStr(new Date(x.s))}" aria-label="開始"><span>–</span>${x.open ? '<span>現在（計時中）</span>' : `<input type="time" id="tlEnd" value="${localTimeStr(new Date(x.e))}" aria-label="結束">`}</div>
-                    <div class="tl-times"><select id="tlKind" class="form-select" aria-label="類別">${opts(x.k)}</select><input type="text" id="tlName" value="${escapeHtml(x.n || '')}" placeholder="在做什麼（選填）" aria-label="名稱"></div>
-                    ${x.k === SLIP_KIND || x.w ? `<div class="tl-times"><label for="tlWhy">從學業滑走</label><select id="tlWhy" class="form-select"><option value="">不是</option>${Object.entries(SLIP_REASONS).map(([k, l]) => `<option value="${k}"${k === x.w ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
-                    <div class="tl-times"><button type="submit" class="btn btn-primary btn-small">儲存</button><button type="button" class="btn btn-secondary btn-small" data-tl="cancel">取消</button>${x.e - x.s >= 120000 ? `<span class="tl-cut"><input type="time" id="tlCut" value="${localTimeStr(new Date(x.s + Math.round((x.e - x.s) / 120000) * 60000))}" aria-label="切開的時刻"><button type="button" class="btn btn-secondary btn-small" data-tl="cut">✂️ 從這裡切開</button></span>` : ''}</div>
+                    <div class="tl-times" id="tlSpan"><input type="time" id="tlStart" value="${localTimeStr(new Date(x.s))}" aria-label="開始"><span>–</span>${x.open ? '<span>現在（計時中）</span>' : `<input type="time" id="tlEnd" value="${localTimeStr(new Date(x.e))}" aria-label="結束">`}</div>
+                    ${cuts(x).length ? `<div class="tl-cut"><span>✂️ 切出時段</span><span class="tl-ends"><button type="button" data-end="0" aria-pressed="true">開頭</button><button type="button" data-end="1" aria-pressed="false">結尾</button></span>${cuts(x).map(m => `<button type="button" data-cut="${m}" aria-pressed="false">${m} 分</button>`).join('')}</div>
+                    <div class="tl-piece" id="tlPiece" hidden><div class="tl-bar"><i></i></div><span></span></div>` : ''}
+                    <div class="tl-times"><select id="tlKind" class="form-select" aria-label="類別"><option value="?" hidden>這段在做什麼？</option>${opts(x.k)}</select><input type="text" id="tlName" value="${escapeHtml(x.n || '')}" placeholder="在做什麼（選填）" aria-label="名稱"></div>
+                    ${x.k === SLIP_KIND || x.w ? `<div class="tl-times" id="tlWhyRow"><label for="tlWhy">從學業滑走</label><select id="tlWhy" class="form-select"><option value="">不是</option>${Object.entries(SLIP_REASONS).map(([k, l]) => `<option value="${k}"${k === x.w ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
+                    <div class="tl-times"><button type="submit" class="btn btn-primary btn-small">儲存</button><button type="button" class="btn btn-secondary btn-small" data-tl="cancel">取消</button></div>
                     <div class="sync-msg err" id="tlMsg"></div></form>`;
                 $('timeLines').innerHTML = segs.length ? [...segs].reverse().map(x => `<div class="tl-row${x.k ? '' : ' none'}" style="--c:${x.k ? TIME_KIND_META[x.k].color : 'transparent'}">
                     <button type="button" class="tl-head" data-id="${escapeHtml(x.id)}" aria-expanded="${x.id === this._lineEdit}"><span class="tl-at">${hm(x.s)}–${x.open ? '現在' : hm(x.e)}</span><span class="tl-name">${x.k ? `<b>${x.k}</b> ${escapeHtml(x.n || '')}${x.w ? ` <small>${escapeHtml(SLIP_REASONS[x.w] || x.w)}</small>` : ''}` : '未記錄，點一下補登'}</span><span class="tl-len">${hmsText(x.e - x.s)}</span></button>
@@ -8126,22 +8163,46 @@ function reply(obj) {
                     return m === null ? NaN : id === 'tlEnd' && m === 0 ? d1 : d0 + m * 60000;
                 };
                 f.querySelector('[data-tl="cancel"]').onclick = () => { this._lineEdit = null; this.renderTimeline(); };
-                f.querySelector('[data-tl="cut"]')?.addEventListener('click', () => {
-                    const at = ms('tlCut', NaN);
-                    if (!(at > x.s && at < x.e)) { $('tlMsg').textContent = '⚠️ 切開的時刻要在這段中間'; return; }
-                    this._paint(at, x.open ? null : x.e, { ...timeValue(x), ai: 0, tired: 0, q: 1 });
-                    const made = timeStateAt(this.catalog.time, at);
-                    this._lineEdit = made && made.id;
-                    this.renderTimeline();
-                });
+                // 切出時段：選幾分鐘、從開頭或結尾，存檔前都還沒動到紀錄；再點一次同一顆＝不切
+                let cut = 0, back = false;
+                const piece = () => (back ? [x.e - cut * 60000, x.e] : [x.s, x.s + cut * 60000]);
+                const drawCut = () => {
+                    f.querySelectorAll('[data-cut]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.cut) === cut)));
+                    f.querySelectorAll('[data-end]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.end === '1') === back)));
+                    $('tlSpan').hidden = !!cut;
+                    if ($('tlWhyRow')) $('tlWhyRow').hidden = !!cut;
+                    $('tlPiece').hidden = !cut;
+                    f.querySelector('[type="submit"]').textContent = cut ? `切出 ${cut} 分鐘` : '儲存';
+                    $('tlMsg').textContent = '';
+                    if (!cut) return;
+                    const [from, to] = piece(), bar = $('tlPiece').firstElementChild;
+                    bar.classList.toggle('back', back);
+                    bar.firstElementChild.style.width = `${cut * 6000000 / (x.e - x.s)}%`;
+                    $('tlPiece').lastElementChild.textContent = `${hm(from)}–${hm(to)}，其餘 ${hmsText(x.e - x.s - cut * 60000)} 維持${x.k ? `「${x.n || x.k}」` : '未記錄'}`;
+                };
+                f.querySelectorAll('[data-cut]').forEach(b => { b.onclick = () => {
+                    const m = Number(b.dataset.cut), was = cut;
+                    cut = m === cut ? 0 : m;
+                    if (!was || !cut) { $('tlKind').value = cut ? '?' : x.k; $('tlName').value = cut ? '' : x.n || ''; }
+                    drawCut();
+                }; });
+                f.querySelectorAll('[data-end]').forEach(b => { b.onclick = () => { back = b.dataset.end === '1'; drawCut(); }; });
+                $('tlKind').addEventListener('change', () => { $('tlMsg').textContent = ''; });
                 f.onsubmit = e => {
                     e.preventDefault();
-                    const err = this.editSegment(x, ms('tlStart', x.s), x.open ? null : ms('tlEnd', x.e), { k: $('tlKind').value, n: $('tlName').value.trim(), w: $('tlWhy') ? $('tlWhy').value : '' });
+                    const err = cut ? this.cutSegment(...piece(), { k: $('tlKind').value, n: $('tlName').value.trim() })
+                        : this.editSegment(x, ms('tlStart', x.s), x.open ? null : ms('tlEnd', x.e), { k: $('tlKind').value, n: $('tlName').value.trim(), w: $('tlWhy') ? $('tlWhy').value : '' });
                     if (err) { $('tlMsg').textContent = `⚠️ ${err}`; return; }
                     this._lineEdit = null;
                     this.renderTimeline();
                     this.renderTasks();
                 };
+            }
+            // 把 from～to 從原本那段切出來改成別的事，其餘不變；原本那段還在計時的話，切完照樣接著計。沒問題回傳 ''
+            cutSegment(from, to, { k, n }) {
+                if (k === '?') return '先選這段在做什麼';
+                this._paint(from, to, k ? { k, n, q: 1 } : { k: '' });
+                return '';
             }
             // 改一段：to＝null 表示還在計時。縮短後空出來的時間變成未記錄，變長則蓋過前後。沒問題回傳 ''
             editSegment(x, from, to, { k, n, w }) {
@@ -12302,7 +12363,7 @@ function reply(obj) {
                 // v8.19.3：過去一律畫實際（busyDraw／timed 只剩要畫的；busy 仍用來算摘要）
                 const { busy: busyDraw, timed, past, missed } = this._realBlocks(dayStr, nowMin, { busy, timed: planned });
 
-                const rings = clockRings(timed);
+                const rings = clockRings(timed), missedRings = clockRings(missed, CLOCK_MISSED_BAND);
                 this._clockSegs = timed;   // 拖曳預覽用，順序同 data-k
 
                 // 摘要：今天預定／待完成，以及到入睡還空多少
@@ -12349,13 +12410,14 @@ function reply(obj) {
                         const color = fixedTaskColor(b.task) || this._clockColor(b.task);
                         svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-course${b.task.completed || b.end <= nowMin ? ' done' : ''}" style="fill:${color};stroke:${color}" data-id="${escapeHtml(b.task.id)}">${title}</path>`;
                     });
-                    missed.forEach(x => {
-                        const m0 = Math.max(x.start, off), m1 = Math.min(x.end, off + 720);
-                        if (m1 > m0) svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-missed" style="stroke:${x.color}" data-id="${escapeHtml(x.t.id)}"><title>${escapeHtml(x.label)}</title></path>`;
-                    });
                     past.forEach(x => {
                         const m0 = Math.max(x.start, off), m1 = Math.min(x.end, off + 720);
                         if (m1 > m0) svg += `<path d="${arc(m0, m1, 0, R)}" class="clock-track" style="fill:${x.color}" ${x.attr}><title>${escapeHtml(x.label)}</title></path>`;
+                    });
+                    // 時段已過還沒做的：畫在實際紀錄上面，才點得到
+                    missed.forEach((x, k) => {
+                        const d = clockRingPath(off, missedRings[k]);
+                        if (d) svg += `<path d="${d}" class="clock-missed" fill="${x.color}" data-id="${escapeHtml(x.t.id)}"><title>${escapeHtml(x.label)}</title></path>`;
                     });
                     // 任務扇形
                     // 兩個鐘面都放每個任務的路徑（不在這半天的是空的），拖曳跨過中午時才不用搬動元素
