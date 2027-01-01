@@ -194,7 +194,7 @@ test('計畫快照：任務分類加總、睡眠與用餐、第一件學業', ()
     assert.equal(p.min['睡覺'], 420); assert.ok(p.min['生活'] > 60);
 });
 
-test('休息倒數中 App 被關掉：重開後接著倒數，按結束才停；已在別台結束就補記預定長度', () => {
+test('休息倒數中 App 被關掉：重開後接著倒數，按結束才停；已在別台結束就照計時補記（v8.25.0）', () => {
     for (const live of [true, false]) {
         const app = timedApp([task('A')]);
         app.updateUI = app.renderRewardBar = () => {};
@@ -217,7 +217,7 @@ test('休息倒數中 App 被關掉：重開後接著倒數，按結束才停；
             assert.deepEqual(app.segs(), ['0-30 學業', '30-40 放鬆', '40-50 生活']);
         }
         const log = Object.values(app.catalog.reward).flatMap(d => d.log || []);
-        assert.equal(log.at(-1).e - s, (live ? 20 : 5) * MIN);
+        assert.equal(log.at(-1).e - s, (live ? 20 : 10) * MIN);
         lib.localStorage.removeItem('todoRewardRun');
         app._rewardClear();
     }

@@ -26,7 +26,7 @@ test('廁所、規劃：任務照樣執行中，時間不算進任務用時，�
     app.wait(5 * MIN).startBreak('規劃');
     app.wait(3 * MIN).endBreak();
     app.wait(2 * MIN);
-    assert.deepEqual(app.segs(), [['學業', 'A', 600], ['生活', '廁所', 95], ['學業', 'A', 300], ['復盤', '規劃', 180], ['學業', 'A', 120]]);
+    assert.deepEqual(app.segs(), [['學業', 'A', 600], ['生活', '', 95], ['學業', 'A', 300], ['復盤', '', 180], ['學業', 'A', 120]]);
     assert.equal(app.timeRun().ms, 17 * MIN);
     app._setRunning(null);
     assert.equal(app.getTaskById('A').actualTime, 17);
@@ -38,7 +38,7 @@ test('短的插入也到秒照記；5 秒內結束＝按錯，不留紀錄', () 
     app.wait(3 * SEC).endBreak();
     assert.deepEqual(app.segs(), [['學業', 'A', 15]]);
     app.startBreak('廁所'); app.wait(8 * SEC).endBreak(); app.wait(SEC);
-    assert.deepEqual(app.segs(), [['學業', 'A', 15], ['生活', '廁所', 8], ['學業', 'A', 1]]);
+    assert.deepEqual(app.segs(), [['學業', 'A', 15], ['生活', '', 8], ['學業', 'A', 1]]);
 });
 
 test('規劃中途去廁所：結束後回到任務；作息中去廁所：回到作息', () => {
@@ -54,7 +54,7 @@ test('插入時完成任務或停止：不會回到已完成的任務', () => {
     const app = mk([task('A')]);
     app._setRunning('A'); app.wait(20 * MIN).startBreak('廁所'); app.wait(MIN);
     app.updateTask('A', { completed: true, actualTime: 20 });
-    assert.equal(app.timeNow().n, '廁所');
+    assert.deepEqual([app.timeNow().k, app.timeNow().i, app.timeNow().n], ['生活', 1, undefined]);
     app.wait(MIN).endBreak();
     assert.equal(app.timeNow().k, '');
     app._setRunning('A'); app.startBreak('廁所'); app.stopTracking();

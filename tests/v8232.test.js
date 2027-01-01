@@ -35,7 +35,7 @@ test('手動作息、別的任務、插入計時進行中：不開始下一個�
     app = mk([task('A')]);
     app._setRunning('A'); app.wait(5).startBreak('規劃'); app.wait(5).updateTask('A', { completed: true });
     app._queueNext('A');
-    assert.deepEqual([app.started, now(app)], [0, ['復盤', '規劃']]);
+    assert.deepEqual([app.started, now(app)], [0, ['復盤', '']]);
 });
 
 test('沒有別的計時、只有剛做完的那個任務、睡眠時段：照舊', () => {

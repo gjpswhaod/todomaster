@@ -25,7 +25,7 @@
         });
       }
     </script>
-    <title>TodoMaster v8.24.1 -任務管理工具</title>
+    <title>TodoMaster v8.25.0 -任務管理工具</title>
     <style>
         * {
             margin: 0;
@@ -1787,7 +1787,7 @@
 </style>
 
     <script>
-        const APP_VERSION = 'v8.24.1';
+        const APP_VERSION = 'v8.25.0';
         const BACKUP_PICKER_ID = 'todomaster-backups';   // showDirectoryPicker 的 id：只讓選取視窗停在上次用過的位置，不保存資料夾授權（每次仍會詢問）
         const BLOCK_MINUTES = 30;         // 排程佔用的時間
         const BLOCK_FOCUS_MINUTES = 25;   // 其中專注的時間：和實際用時比較（統計、收支、計畫對照）一律用這個（v8.19.5）
@@ -1893,9 +1893,9 @@
             for (const k of ['blocks', 'dayCount', 'minis', 'in5', 'in10', 'out5', 'out10', 'outMin', 'unBlocks', 'unMinis', 'unDay']) out[k] = int(src[k]);
             out.miniLog = Array.isArray(src.miniLog) ? src.miniLog.filter(m => m && typeof m.id === 'string')
                 .map(m => ({ id: m.id, title: String(m.title || ''), t: Number(m.t) || 0 })).slice(-MINI_PER_REWARD) : [];
-            // log（v8.17.0）：實際使用過的獎勵 [{ s, e, min, title }]，s／e＝開始、結束（毫秒），min＝預定分鐘數
+            // log（v8.17.0）：實際使用過的獎勵 [{ s, e, min, title, over? }]，s／e＝開始、結束（毫秒），min＝預定分鐘數，over＝超時從存摺扣掉的分鐘（v8.25.0）
             const log = Array.isArray(src.log) ? src.log.filter(x => x && Number.isFinite(x.s) && Number.isFinite(x.e) && x.e >= x.s)
-                .map(x => ({ s: x.s, e: x.e, min: int(x.min), title: String(x.title || '') })) : [];
+                .map(x => ({ s: x.s, e: x.e, min: int(x.min), title: String(x.title || ''), ...(int(x.over) ? { over: int(x.over) } : {}) })) : [];
             if (log.length) out.log = log;
             return out;
         }
@@ -1907,7 +1907,7 @@
                     const start = Math.round((x.s - day0) / 60000), end = Math.max(start + 1, Math.round((x.e - day0) / 60000));
                     const used = Math.max(1, Math.round((x.e - x.s) / 60000));
                     return { start: Math.max(0, start), end: Math.min(24 * 60, end), title: x.title,
-                        label: `🎁 ${localTimeStr(new Date(x.s))}–${localTimeStr(new Date(x.e))} ${x.title}（獎勵 ${used} 分鐘，預定 ${x.min} 分鐘）` };
+                        label: `🎁 ${localTimeStr(new Date(x.s))}–${localTimeStr(new Date(x.e))} ${x.title}（獎勵 ${used} 分鐘，預定 ${x.min} 分鐘${x.over ? `，超時從存摺扣 ${x.over} 分鐘` : ''}）` };
                 }).filter(x => x.end > 0 && x.start < 24 * 60).sort((a, b) => a.start - b.start);
         }
         function computeRewardState(reward, today) {
@@ -4271,7 +4271,7 @@ function reply(obj) {
         // ===== 計時（v8.19.0）=====
         // catalog.time：每筆是「從這一刻起在做什麼」的切換點 { s, k, t?, n?, r?, w?, q?, ai?, tired?, auto?, of?, del?, at }，結束時間＝下一筆的開始 → 同一時間只會有一件事，
         // 兩台裝置各記各的，合併後照時間排好也不會重疊。s＝開始（毫秒）、k＝類別（TOGGL_KINDS；''＝沒在計時／未記錄）、t／n＝任務 id／名稱、r＝獎勵、
-        // w＝滑走的原因、q＝這段問過「有滑走嗎」、ai＝按「等 AI」幾次、tired＝從「累了」開始的休息、i＝插入的小事（TIME_BREAKS，v8.21.0；結束後回到前一件）、auto＝完成任務時自動停的（of＝停之前在做什麼）、del＝已刪除的切換點
+        // w＝滑走的原因、q＝這段問過「有滑走嗎」、ai＝按「等 AI」幾次、tired＝從「累了」開始的休息、i＝插入的小事（TIME_BREAKS，v8.21.0；結束後回到前一件；v8.25.0 起不寫名稱，由類別看出是規劃或廁所）、auto＝完成任務時自動停的（of＝停之前在做什麼）、del＝已刪除的切換點
         // catalog.plan['日期'] = { min: { 類別: 分鐘 }, first, at }：當天一早的計畫（之後改期、刪除都不影響），first＝第一件學業的預定時刻（分鐘）
         // catalog.share['k_<週次>'] = 每週彙整（timeWeek）；catalog.prefs.timeArch = { until, purge, at }：早於 until 的已封存、早於 purge 的已移除（毫秒）
         // 顏色＝使用者 Toggl 專案的顏色（v8.19.1，取自截圖）；任務卡片、鐘面、週、月都用這一組（taskColor）
@@ -4291,6 +4291,7 @@ function reply(obj) {
         // 插入計時（v8.21.0）：任務或作息進行中臨時去做的事，時間另外記，不算進任務用時
         const TIME_BREAKS = { 規劃: { emoji: '📝', k: '復盤' }, 廁所: { emoji: '🚻', k: '生活' } };
         const TIME_CUTS = [5, 10, 15, 20, 30, 45, 60, 90, 120];   // 時間軸「切出時段」的分鐘按鈕
+        const breakName = x => (Object.entries(TIME_BREAKS).find(([, b]) => b.k === x.k) || [x.n || x.k])[0];
         const breakText = n => `${(TIME_BREAKS[n] || { emoji: '⏱' }).emoji} ${n}`;
         const BREAK_MISCLICK_MS = 5000;
         // 停下來到開始下一件之間不超過 10 秒 → 併入前一件（v8.23.1）。畫面只顯示到秒，所以 10.x 秒也算 10 秒
@@ -4318,7 +4319,8 @@ function reply(obj) {
         }
         // 有效的切換點，依時間排序
         function timeEvents(time) {
-            return Object.entries(time || {}).filter(([, v]) => v && !v.del && Number.isFinite(v.s)).map(([id, v]) => ({ id, ...v }))
+            return Object.entries(time || {}).filter(([, v]) => v && !v.del && Number.isFinite(v.s))
+                .map(([id, v]) => ({ id, ...v, ...(v.i && TIME_BREAKS[v.n] ? { n: '' } : {}) }))   // v8.25.0 前的規劃、廁所帶名稱，一樣當空白
                 .sort((a, b) => a.s - b.s || a.at - b.at || (a.id < b.id ? -1 : 1));
         }
         // 拿掉不超過 10 秒的空檔（前後都有記錄才算；連續的未記錄合起來看），前一件就會接到下一件的開始
@@ -4344,6 +4346,16 @@ function reply(obj) {
                 if (!x.k && prev && !prev.k) { prev.e = e; prev.open = !next; return; }
                 out.push({ ...x, s, e: Math.max(s, e), s0: x.s, open: !next });
             });
+            return out;
+        }
+        // 時間軸與日、週視圖用（v8.25.0）：前後相連、同一類、都沒有任務或名稱的段併成一段。ids＝併進來的切換點；原本的切換點不刪，統計照舊
+        function mergePlainSegments(segs) {
+            const out = [], plain = x => x.k && !x.t && !x.n && !x.w && !x.r;
+            for (const x of segs) {
+                const prev = out[out.length - 1];
+                if (!prev || prev.k !== x.k || prev.e !== x.s || !plain(prev) || !plain(x)) { out.push({ ...x, ids: [x.id] }); continue; }
+                Object.assign(prev, { e: x.e, open: x.open, ai: (prev.ai || 0) + (x.ai || 0), i: prev.i && x.i ? 1 : 0, ids: [...prev.ids, x.id] });
+            }
             return out;
         }
         const timeStateAt = (time, ms) => timeEvents(time).filter(x => x.s <= ms).pop() || null;
@@ -7825,7 +7837,7 @@ function reply(obj) {
                 if (!on && !run) { this.showNotification('目前沒有在計時'); return; }
                 if (document.querySelector('.ask-modal')) return;
                 const nap = on && cur.k === '睡覺' && !cur.i;
-                const text = on ? `${run ? `「${this._timeTitle(run)}」\n` : ''}${cur.i ? breakText(cur.n) : `${TIME_KIND_META[cur.k].emoji} ${cur.k}`} 已計時 ${hmsText(this.timeRun().ms)}` : `「${this._timeTitle(run)}」`;
+                const text = on ? `${run ? `「${this._timeTitle(run)}」\n` : ''}${cur.i ? breakText(breakName(cur)) : `${TIME_KIND_META[cur.k].emoji} ${cur.k}`} 已計時 ${hmsText(this.timeRun().ms)}` : `「${this._timeTitle(run)}」`;
                 if (await this.askConfirm({ title: nap ? '要停止睡覺計時嗎？' : '要停止計時嗎？', text, ok: nap ? '☀️ 起床' : '⏹ 停止', cancel: '繼續計時' }) !== true) return;
                 const had = run ? run.timeIn || 0 : 0;
                 if (this.sleepStatus().buffer && this.runningTaskId) { this.stopTracking(); return; }   // 緩衝結束，toggleRunning 會說明
@@ -7841,7 +7853,7 @@ function reply(obj) {
                 let ms = Math.max(0, now - cur.s), since = cur.s;
                 if (cur.k) for (const x of timeSegments(this.catalog.time, now).reverse()) {
                     if (x.id === cur.id || (x.i && !cur.i)) continue;
-                    if (x.k !== cur.k || (x.t || '') !== (cur.t || '') || !!x.i !== !!cur.i || (cur.i && x.n !== cur.n)) break;
+                    if (x.k !== cur.k || (x.t || '') !== (cur.t || '') || !!x.i !== !!cur.i) break;
                     ms += x.e - x.s; since = x.s;
                 }
                 return { ms, since };
@@ -7849,9 +7861,9 @@ function reply(obj) {
             // --- 插入計時（v8.21.0）：執行中的任務不停，時間記到規劃或廁所；結束後回到原本那件接著計 ---
             startBreak(name) {
                 const cur = this.timeNow(), b = TIME_BREAKS[name];
-                if (!b || !cur || !cur.k || cur.r || (cur.i && cur.n === name)) return;
+                if (!b || !cur || !cur.k || cur.r || (cur.i && breakName(cur) === name)) return;
                 this._endAiWait();
-                this._track({ k: b.k, n: name, i: 1 }, { force: true });
+                this._track({ k: b.k, i: 1 }, { force: true });
                 this.renderTasks();
             }
             // 插入計時結束後要回到哪裡：手動點的作息 → 那一類；否則是執行中的任務；都沒有 → 停止
@@ -7872,10 +7884,10 @@ function reply(obj) {
             _breakBtns(cur) {
                 if (!cur || !cur.k || cur.r) return '';
                 const main = cur.i ? this._breakBack().val.k : cur.k;   // 本來就在復盤或睡覺 → 不用「規劃」
-                return Object.entries(TIME_BREAKS).filter(([n, b]) => !(cur.i && cur.n === n) && (n === '廁所' || (main !== b.k && main !== '睡覺')))
+                return Object.entries(TIME_BREAKS).filter(([n, b]) => !(cur.i && breakName(cur) === n) && (n === '廁所' || (main !== b.k && main !== '睡覺')))
                     .map(([n, b]) => `<button type="button" class="tb-kind tb-break" data-break="${n}" style="${kindStyle(b.k)}" title="${n}算${b.k}，不算進任務用時；結束後回到原本的事接著計時">${breakText(n)}</button>`).join('');
             }
-            _breakEndBtn(cur) { return `<button type="button" class="btn btn-primary" data-break-end>停止${escapeHtml(cur.n)}</button>`; }
+            _breakEndBtn(cur) { return `<button type="button" class="btn btn-primary" data-break-end>停止${escapeHtml(breakName(cur))}</button>`; }
             _bindTimer(box) {
                 box.querySelectorAll('[data-break]').forEach(b => { b.onclick = () => this.startBreak(b.dataset.break); });
                 box.querySelectorAll('[data-break-end]').forEach(b => { b.onclick = () => this.endBreak(); });
@@ -7896,7 +7908,7 @@ function reply(obj) {
                     const go = mine ? run : this.hasSubs(t) ? this.getSubtasks(t.id).find(x => !x.completed) : t;
                     const live = mine && cur && cur.k && (cur.i || cur.t === run.id);
                     const html = live
-                        ? `<span class="tb-label" style="${kindStyle(cur.k)}">${cur.i ? breakText(cur.n) : `${TIME_KIND_META[cur.k].emoji} 計時中`}</span><strong class="run-clock tb-min">${hmsText(this.timeRun().ms)}</strong>
+                        ? `<span class="tb-label" style="${kindStyle(cur.k)}">${cur.i ? breakText(breakName(cur)) : `${TIME_KIND_META[cur.k].emoji} 計時中`}</span><strong class="run-clock tb-min">${hmsText(this.timeRun().ms)}</strong>
                             ${cur.i ? this._breakEndBtn(cur) : ''}${this._breakBtns(cur)}<button type="button" class="btn btn-secondary" data-timer="stop">⏹ 停止計時</button>`
                         : go ? `<button type="button" class="btn btn-secondary" data-timer="go">▶ ${mine || this.trackedMinutes(go) ? '接著計時' : '開始計時'}${go !== t ? `：${escapeHtml(go.title)}` : ''}</button>` : '';
                     const key = html.replace(/(run-clock tb-min">)[^<]*/, '$1');   // 只有秒數不同就不重畫，焦點才不會跑掉
@@ -8108,7 +8120,7 @@ function reply(obj) {
                 const card = on && alive && cur.t === run.id;   // 下面就是這個任務的卡片，名稱不重複寫
                 bar.innerHTML = `
                     <div class="tb-now${on ? '' : ' idle'}" style="${on ? kindStyle(cur.k) : ''}">
-                        <div class="tb-info"><span class="tb-label">${inBreak ? breakText(cur.n) : on ? `${TIME_KIND_META[cur.k].emoji} ${cur.k}` : '⏸ 沒在計時'}</span><strong class="tb-min${on ? ' run-clock' : ''}">${on ? hmsText(ms) : cur ? hmText(mins) : ''}</strong>
+                        <div class="tb-info"><span class="tb-label">${inBreak ? breakText(breakName(cur)) : on ? `${TIME_KIND_META[cur.k].emoji} ${cur.k}` : '⏸ 沒在計時'}</span><strong class="tb-min${on ? ' run-clock' : ''}">${on ? hmsText(ms) : cur ? hmText(mins) : ''}</strong>
                             <span class="tb-title">${on ? `${card || inBreak ? '' : escapeHtml(cur.n || '')} <small>${localTimeStr(new Date(since))} 起</small>` : cur ? `<small>${localTimeStr(new Date(cur.s))} 起未記錄</small>` : '<small>開始任務或選作息就會計時</small>'}</span></div>
                         <div class="tb-acts">${study && !w ? btn('ai', '⏳ 等 AI') : ''}${study ? btn('tired', '😮‍💨 累了') : ''}${on || alive ? btn('stop', on && cur.k === '睡覺' && !inBreak ? '☀️ 起床' : '⏹ 停止') : ''}${btn('line', '🕘 時間軸')}<button type="button" class="btn btn-secondary" data-time="kinds" aria-expanded="${!!this._kindsOpen}" aria-controls="tbKinds">作息 ${this._kindsOpen ? '▴' : '▾'}</button></div>
                     </div>
@@ -8195,7 +8207,7 @@ function reply(obj) {
             // --- 日、週視圖：過去時間畫真實紀錄 ---
             // 某天有記錄的計時段（start、end 是分鐘）；那天沒有計時 → null
             _trackDay(day) {
-                const d0 = dayMs(day), d1 = dayMs(addDaysToDate(day, 1)), segs = timeSegments(this.catalog.time, this._now(), d0, d1);
+                const d0 = dayMs(day), d1 = dayMs(addDaysToDate(day, 1)), segs = mergePlainSegments(timeSegments(this.catalog.time, this._now(), d0, d1));
                 if (!segs.length) return null;
                 const m = ms => (ms - d0) / 60000;
                 return segs.filter(x => x.k && x.e - x.s >= 60000).map(x => ({ id: x.id, k: x.k, start: m(x.s), end: m(x.e), color: TIME_KIND_META[x.k].color,
@@ -8229,7 +8241,9 @@ function reply(obj) {
             }
             renderTimeline() {
                 const day = this._lineDay, now = this._now(), d0 = dayMs(day), d1 = dayMs(addDaysToDate(day, 1)), today = localDateStr(new Date(now));
-                const segs = timeSegments(this.catalog.time, now, d0, d1).filter(x => x.e - x.s >= 1000 || x.open || x.id === this._lineEdit);
+                const all = mergePlainSegments(timeSegments(this.catalog.time, now, d0, d1)), hit = all.find(x => x.ids.includes(this._lineEdit));
+                if (hit) this._lineEdit = hit.id;   // 要改的那段已併進前一段
+                const segs = all.filter(x => x.e - x.s >= 1000 || x.open || x.id === this._lineEdit);
                 $('timeDay').textContent = `${Number(day.slice(5, 7))}/${Number(day.slice(8))}（${WEEKDAY_LABELS[dayOfWeek(day)]}）`;
                 $('timeNext').disabled = day >= today;
                 const sum = {};
@@ -8764,6 +8778,10 @@ function reply(obj) {
                     const a = Math.abs(left);
                     timer.textContent = `${left < 0 ? '+' : ''}${String(Math.floor(a / 60)).padStart(2, '0')}:${String(a % 60).padStart(2, '0')}`;
                     timer.classList.toggle('over', left < 0);
+                    if (left < 0) {   // v8.25.0：超時從存摺扣，結束時才真的寫入
+                        const bank = rewardBankTotal(this.rewardState()), cut = this._overCharge(-left * 1000);
+                        $('rewardCheer').textContent = !bank ? '超時了，存摺是空的，不會再扣' : cut ? `超時從存摺扣 ${cut} 分，剩 ${bank - cut} 分` : `超時滿 1 分鐘起從存摺扣（現有 ${bank} 分）`;
+                    }
                     if (left <= 0 && !rang) {
                         rang = true;
                         this._remind(ctx.tired ? '⏰ 休息時間到！回來吧' : '⏰ 獎勵時間到！準備回來吧');
@@ -8778,14 +8796,18 @@ function reply(obj) {
                 if (this._rewardTimer) clearInterval(this._rewardTimer);
                 this._rewardTimer = null;
             }
-            // 記下實際用掉的獎勵時間（v8.17.0）；同一個開始時刻只留一筆
+            // 超時 ms 毫秒要從存摺扣幾分鐘：滿 1 分鐘才算，最多扣到 0（v8.25.0）
+            _overCharge(ms) { return Math.max(0, Math.min(Math.floor(ms / 60000), rewardBankTotal(this.rewardState()))); }
+            // 記下實際用掉的獎勵時間（v8.17.0）；同一個開始時刻只留一筆。超過預定的從存摺扣，回傳扣了幾分鐘（v8.25.0）
             logReward(s, e, min, title) {
-                const dev = this._rewardDev(), cut = this._now() - thresholds.purgeDays * 86400000;
-                dev.log = [...(dev.log || []).filter(x => x.s !== s && x.e >= cut), { s, e: Math.max(s, e), min, title }];
+                const dev = this._rewardDev(), old = (dev.log || []).find(x => x.s === s), over = old ? old.over || 0 : this._overCharge(e - s - min * 60000), cut = this._now() - thresholds.purgeDays * 86400000;
+                dev.log = [...(dev.log || []).filter(x => x.s !== s && x.e >= cut), { s, e: Math.max(s, e), min, title, ...(over ? { over } : {}) }];
+                if (!old) dev.outMin += over;
                 this._saveRewardDev(dev);
+                return old ? 0 : over;
             }
             // 開始使用時先記在本機；倒數中 App 被關掉（手機常見）→ 下次開啟時接著倒數，超時照樣看得到（v8.19.0）；
-            // 計時已經換成別的事（例如在別台結束了）→ 以預定長度補記
+            // 計時已經換成別的事（例如在別台結束了）→ 照計時的結束時刻補記（v8.25.0），沒有計時紀錄才用預定長度
             _rewardRecover() {
                 const x = lsReadJson('todoRewardRun', null);
                 if (!x || !Number.isFinite(x.s)) return;
@@ -8803,11 +8825,13 @@ function reply(obj) {
                     return;
                 }
                 try { localStorage.removeItem('todoRewardRun'); } catch (_) { /* ignore */ }
-                const e = Math.min(this._now(), x.s + x.min * 60000), cur = this.timeNow();
+                const cur = this.timeNow(), seg = timeSegments(this.catalog.time, this._now()).find(y => y.r && !y.open && Math.abs(y.s - x.s) < 5000);
+                const e = seg ? seg.e : Math.min(this._now(), x.s + x.min * 60000);
                 if (cur && cur.r && Math.abs(cur.s - x.s) < 5000) this._paint(Math.max(e, cur.s + 1), null, { k: '' });   // v8.19.0
                 this._resetIntensity(x.rewardId);
-                this.logReward(x.s, e, x.min, x.title);
+                this._overNote(this.logReward(x.s, e, x.min, x.title));
             }
+            _overNote(over) { if (over) this.showNotification(`⏰ 獎勵超時，從存摺扣 ${over} 分鐘（剩 ${rewardBankTotal(this.rewardState())} 分）`); }
             // 獎勵任務不會標成完成，用完一次就切回普通版（v8.19.1）
             _resetIntensity(id) {
                 const t = id ? this.getTaskById(id) : null;
@@ -8816,22 +8840,22 @@ function reply(obj) {
             _rewardFinishLog() {
                 const x = this._rewardRun;
                 this._rewardRun = null;
-                if (!x) return;
+                if (!x) return 0;
                 try { localStorage.removeItem('todoRewardRun'); } catch (_) { /* ignore */ }
                 let e = this._now();
                 const over = Math.round((e - x.s) / 60000) - x.min;
-                if (over >= 30 && !confirm(`這次獎勵比預定多了 ${over} 分鐘。要照實記錄嗎？\n\n確定：記到現在\n取消：只是忘了按結束，記預定的 ${x.min} 分鐘`)) {
+                if (over >= 30 && !confirm(`這次獎勵比預定多了 ${over} 分鐘。要照實記錄嗎？\n\n確定：記到現在，超時從存摺扣（最多扣到 0）\n取消：只是忘了按結束，記預定的 ${x.min} 分鐘`)) {
                     e = x.s + x.min * 60000;
                     this._paint(e, null, { k: '' });   // 計時也停在那時
                 }
                 this._resetIntensity(x.rewardId);
-                this.logReward(x.s, e, x.min, x.title);
+                return this.logReward(x.s, e, x.min, x.title);
             }
 
             _rewardDone() {
                 const ctx = this._rewardCtx, back = this._rewardRun && this._rewardRun.back;
                 this._rewardClear();
-                this._rewardFinishLog();
+                const over = this._rewardFinishLog();
                 if (back && (!back.t || (back.t === this.runningTaskId && this._runningAlive()))) this._track(back);
                 closeModal('rewardModal');
                 this._rewardCtx = null;
@@ -8841,6 +8865,7 @@ function reply(obj) {
                 else { this._trackTask(cur); this.renderRewardBar(); }   // v8.19.0：回到原本的任務，接著計時
                 const time = this.timeNow();
                 if (time && time.r) this._track({ k: '' });
+                this._overNote(over);
             }
 
             // 關掉獎勵視窗後（v8.2.7）：開始「時間排序上最早」的未完成任務（今天的任務＋剛做的那個任務；有時間的依時間，沒時間的排後面）；
